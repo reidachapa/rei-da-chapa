@@ -390,6 +390,23 @@
   .btn-compartilhar{background:linear-gradient(180deg,#6cb3f0,var(--blue));color:#fff;font-size:14px;padding:14px;font-weight:900}
   .textarea-copia{width:100%;min-height:200px;background:#0a0a0b;color:#e8e8e8;border:1px solid var(--gold-dark);border-radius:11px;padding:12px;font-family:'Courier New',monospace;font-size:12px;line-height:1.5;resize:vertical;outline:none}
   .aviso-copia{background:rgba(255,183,3,.12);border:1px solid rgba(255,183,3,.4);border-radius:10px;padding:10px 12px;font-size:12px;color:#ffb703;line-height:1.5}
+  #vmPreviaEstoque{color:var(--txt);margin-top:5px}
+  #vmPreviaEstoque h4{font-size:12px;color:var(--gold-2);margin:6px 0}
+  .vm-estoque-item{padding:8px 10px;margin-top:6px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;overflow-wrap:anywhere}
+  .vm-estoque-item dl{margin:4px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .vm-estoque-item dt,.vm-estoque-msg{color:var(--muted)}
+  .vm-estoque-item dd{margin:0;font-weight:700}
+  .vm-estoque-final{color:var(--green)}
+  .vm-estoque-alerta{color:var(--fire-2)}
+  .vm-catalogo-campo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  #vmProdutoCatalogo{font-size:16px}
+  #btnVmAddCatalogo:disabled{opacity:.45;cursor:not-allowed}
+  .vm-catalogo-lista{max-height:185px;overflow:auto;border:1px solid var(--iron-5);border-radius:8px;background:#181819}
+  .vm-catalogo-lista [role=option]{padding:8px 10px;min-height:42px;border-bottom:1px solid var(--iron-5);cursor:pointer;overflow-wrap:anywhere}
+  .vm-catalogo-lista [role=option]:last-child{border-bottom:0}
+  .vm-catalogo-lista [role=option]:hover,.vm-catalogo-lista [aria-selected=true]{background:#312815}
+  .vm-catalogo-lista small,.vm-catalogo-status{font-size:12px;color:var(--muted)}
+  .vm-catalogo-lista small{display:block}
   .produto-header{display:flex;gap:12px;align-items:center;background:linear-gradient(180deg,#181819,#121213);border:1px solid var(--iron-5);border-radius:12px;padding:12px}
   .produto-header-img{width:70px;height:70px;border-radius:12px;background:linear-gradient(180deg,#0a0a0c,#000);border:1px solid rgba(212,162,60,.3);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:32px;flex-shrink:0}
   .produto-header-img img{width:100%;height:100%;object-fit:cover}
@@ -7185,22 +7202,25 @@ setTimeout(function() {
         </div>
         <div class="campo">
           <label for="vmProdutoCatalogo">Adicionar do catálogo</label>
-          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px">
-            <select id="vmProdutoCatalogo" onchange="atualizarBloqueioVendaManual()"></select>
+          <div class="vm-catalogo-campo">
+            <input type="search" id="vmProdutoCatalogo" role="combobox" aria-autocomplete="list" aria-controls="vmSugestoesCatalogo" aria-expanded="false" autocomplete="off" autocapitalize="none" placeholder="Digite parte do nome" onfocus="mostrarSugestoesVendaManual()" oninput="buscarProdutosVendaManual()" onkeydown="navegarCatalogoVendaManual(event)">
             <button type="button" class="btn-mini azul" id="btnVmAddCatalogo" onclick="window.adicionarProdutoVendaManual()" disabled>Adicionar</button>
           </div>
+          <div id="vmSugestoesCatalogo" class="vm-catalogo-lista" role="listbox" aria-label="Produtos do catálogo" onclick="selecionarProdutoCatalogoVendaManual(event.target.closest('[role=option]')?.dataset.produtoId)" hidden></div>
+          <div id="vmStatusCatalogo" class="vm-catalogo-status" role="status" hidden></div>
           <div class="lista-itens-compra" id="vmItensLista" style="min-height:100px; max-height:250px; overflow-y:auto;"></div>
           <button type="button" class="btn-add-item-compra" id="btnVmAddItem" onclick="window.adicionarItemVendaManual()" style="margin-top:6px;">➕ Adicionar item manual</button>
         </div>
         <div class="campo aviso-copia">
           <label for="vmBaixarEstoque" style="display:flex;align-items:center;gap:8px;color:var(--txt);text-transform:none">
-            <input id="vmBaixarEstoque" type="checkbox" aria-describedby="vmAjudaEstoque" style="width:18px;min-height:18px;flex:none;margin:0;accent-color:var(--gold)">
+            <input id="vmBaixarEstoque" type="checkbox" aria-describedby="vmAjudaEstoque" onchange="window.renderVmPreviaEstoque()" style="width:18px;min-height:18px;flex:none;margin:0;accent-color:var(--gold)">
             Dar baixa no estoque
           </label>
           <div id="vmAjudaEstoque" style="font-size:12px;color:var(--muted)">
-            Marque só se a saída ainda falta no estoque. Ex.: de 10 Coca-Colas, vendeu 3. O saldo passa para 7. Se o app já mostra 7, deixe desmarcado.
+            Marque só se a saída ainda falta no estoque.
             Para lanches, confira se o pão e os ingredientes são os mesmos do cadastro atual.
           </div>
+          <div id="vmPreviaEstoque" aria-live="polite" hidden></div>
         </div>
         <div class="resumo-total-compra">
           <div class="linha-resumo total" style="font-size:15px; margin-top:0;">
@@ -7229,7 +7249,7 @@ window.renderVmItens = function() {
   const cont = document.getElementById('vmItensLista');
   if(!cont) return;
 
-  const prodOpts = '<datalist id="vmListaProd">' + produtos.map(p => `<option value="${esc(p.nome)}">`).join('') + '</datalist>';
+  const prodOpts = '<datalist id="vmListaProd">' + catalogoVendaManualOrdenado().map(p => `<option value="${esc(p.nome)}">`).join('') + '</datalist>';
 
   if(!window.vendaItensTemp.length) {
     cont.innerHTML = prodOpts + '<div style="color:var(--muted);font-size:12px;text-align:center;padding:16px;background:#171719;border:1px dashed var(--iron-5);border-radius:10px">Escolha um produto do catálogo ou adicione um item manual.</div>';
@@ -7266,6 +7286,7 @@ window.calcularTotaisVm = function() {
   const elCusto = document.getElementById('vmCustoDisplay');
   if(elTotal) elTotal.textContent = moeda(total);
   if(elCusto) elCusto.textContent = moeda(custo);
+  window.renderVmPreviaEstoque();
 };
 
 const vendasManuaisPendentes=new Map();
@@ -7311,41 +7332,178 @@ function projetarVendaManualComBaixa(dados,{loja,venda}){
     if(!dadosIguais(registrada.baixaEstoqueVendaManual,venda.baixaEstoqueVendaManual))throw new Error('Conflito no registro desta venda antiga.');
     return dados;
   }
-  for(const {colecao,id,qtd} of venda.baixaEstoqueVendaManual){
-    const item=(estado[colecao]||[]).find(p=>String(p.id)===id);
-    if(!item)throw erroBaixaVendaManual('Um item do estoque saiu do cadastro. Confira os produtos ou deixe a opção desmarcada.');
-    const ingrediente=colecao==='ingredientes';
-    const reservado=loja===lojaAtivaId
-      ? (ingrediente?reservadoIng(id):colecao==='paes'?reservadoPao(id):reservadoProprio(id))
-      : 0;
-    const saldo=Number(item.estoque)||0;
-    if(!(ingrediente&&item.semEstoque)&&saldo-reservado+1e-9<qtd){
+  for(const movimento of venda.baixaEstoqueVendaManual){
+    const {item,projetado,insuficiente}=calcularMovimentoVendaManual(estado,loja,movimento);
+    if(insuficiente){
       throw erroBaixaVendaManual('Estoque insuficiente de '+item.nome+'. Confira a quantidade ou deixe a opção desmarcada.');
     }
-    if(ingrediente){
-      consumirSaldoIngrediente(item,qtd);
-      if(!item.semEstoque)item.estoque=Math.max(0,item.estoque);
-    }else item.estoque=Math.max(0,saldo-qtd);
+    Object.assign(item,projetado);
   }
   historicoLoja.push(clonarDadosEstado(venda));
   return dados;
 }
+function calcularMovimentoVendaManual(estado,loja,{colecao,id,qtd}){
+  const item=(estado[colecao]||[]).find(p=>String(p.id)===id);
+  if(!item)throw erroBaixaVendaManual('Um item do estoque saiu do cadastro. Confira os produtos ou deixe a opção desmarcada.');
+  const ingrediente=colecao==='ingredientes';
+  const reservado=loja===lojaAtivaId
+    ? (ingrediente?reservadoIng(id):colecao==='paes'?reservadoPao(id):reservadoProprio(id))
+    : 0;
+  const saldo=Number(item.estoque)||0;
+  const disponivel=Math.max(0,saldo-reservado);
+  const insuficiente=!(ingrediente&&item.semEstoque)&&disponivel+1e-9<qtd;
+  const projetado={...item};
+  if(!insuficiente){
+    if(ingrediente){
+      consumirSaldoIngrediente(projetado,qtd);
+      if(!item.semEstoque)projetado.estoque=Math.max(0,projetado.estoque);
+    }else projetado.estoque=Math.max(0,saldo-qtd);
+  }
+  return {item,projetado,insuficiente,disponivel};
+}
+function itensPreenchidosVendaManual(){
+  return window.vendaItensTemp.filter(it=>it.nome.trim()&&Number.isFinite(it.qtd)&&it.qtd>0).map(it=>({
+    produtoId:it.produtoId??'manual',nome:it.nome.trim(),qtd:it.qtd,precoBase:it.valor||0,precoExtra:0,preco:it.valor||0,custoUnit:it.custo||0,ings:{}
+  }));
+}
+window.renderVmPreviaEstoque=function(){
+  const painel=$('#vmPreviaEstoque');
+  if(!painel)return;
+  painel.hidden=!$('#vmBaixarEstoque').checked;
+  if(painel.hidden){painel.textContent='';return}
+
+  const itens=itensPreenchidosVendaManual();
+  if(!itens.length){painel.textContent='Adicione um produto do catálogo para ver o saldo previsto.';return}
+  const pendente=vendasManuaisPendentes.get(lojaAtivaId);
+  if(pendente&&historico.some(p=>String(p.id)===String(pendente.id))){
+    painel.textContent='Baixa já registrada para esta venda.';
+    return;
+  }
+  try{
+    const movimentos=pendente?.baixaEstoqueVendaManual||planejarBaixaVendaManual(itens);
+    const estado={produtos,paes,ingredientes};
+    const projecoes=movimentos.map(movimento=>({movimento,...calcularMovimentoVendaManual(estado,lojaAtivaId,movimento)}));
+    projecoes.sort((a,b)=>compararTextoCadastro(a.item.nome,b.item.nome));
+    const linhas=projecoes.map(({movimento,item,projetado,insuficiente,disponivel})=>{
+      const ehIngrediente=movimento.colecao==='ingredientes';
+      const estimado=ehIngrediente&&item.semEstoque;
+      let detalhe;
+      if(estimado&&!window.EstoqueIngredientes.temSaldo(item)){
+        detalhe='<div class="vm-estoque-msg">Saldo não informado</div>';
+      }else{
+        const campo=estimado?'estoqueEstimado':'estoque';
+        const antes=Number(item[campo])||0;
+        const depois=Number(projetado[campo])||0;
+        const quantidade=valor=>{
+          const medida=ehIngrediente?window.EstoqueIngredientes.saldoParaExibicao(item,valor):{quantidade:valor,unidade:'un.'};
+          const unidade=medida.unidade==='un'?'un.':medida.unidade==='porção'&&medida.quantidade!==1?'porções':medida.unidade;
+          return esc(formatarQtdEstoque(medida.quantidade,unidade));
+        };
+        const saida=insuficiente?movimento.qtd:Math.max(0,antes-depois);
+        const saldoFinal=insuficiente
+          ? '<div><dt>Disponível</dt><dd>'+quantidade(disponivel)+'</dd></div>'
+          : '<div><dt>Vai ficar</dt><dd class="vm-estoque-final">'+quantidade(depois)+'</dd></div>';
+        detalhe='<dl><div><dt>'+(estimado?'Atual (estimado)':'Atual')+'</dt><dd>'+quantidade(antes)+'</dd></div>'+
+          '<div><dt>'+(insuficiente?'Saída pedida':'Saída')+'</dt><dd>'+quantidade(saida)+'</dd></div>'+saldoFinal+'</dl>'+
+          (insuficiente?'<div class="vm-estoque-alerta">Estoque insuficiente</div>':'');
+      }
+      return '<div class="vm-estoque-item"><strong>'+esc(item.nome)+'</strong>'+detalhe+'</div>';
+    });
+    painel.innerHTML='<h4>Previsão do estoque</h4>'+linhas.join('');
+  }catch(erro){
+    painel.textContent=erro.message;
+  }
+};
 async function gravarVendaManualComBaixa(loja,venda){
   while(salvandoRemoto)await promessaSincronizacao;
   return subirParaServidor({loja,venda});
 }
-function preencherCatalogoVendaManual(){
-  const seletor=$('#vmProdutoCatalogo');
-  const catalogo=produtos.filter(p=>p?.id!=null&&String(p.nome||'').trim()).sort((a,b)=>compararTextoCadastro(a.nome,b.nome));
-  seletor.innerHTML='<option value="">'+(catalogo.length?'Selecione um produto':'Catálogo sem produtos')+'</option>'+
-    catalogo.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nome+(p.categoria?' · '+p.categoria:''))+'</option>').join('');
-  seletor.value='';
+let produtoVmSelecionado='';
+let sugestoesVmCatalogo=[];
+let destaqueVmCatalogo=-1;
+function catalogoVendaManualOrdenado(){
+  return produtos.filter(p=>p?.id!=null&&String(p.nome||'').trim())
+    .sort((a,b)=>compararTextoCadastro(a.nome,b.nome)||compararTextoCadastro(a.categoria,b.categoria));
+}
+function fecharSugestoesVendaManual(){
+  const busca=$('#vmProdutoCatalogo');
+  $('#vmSugestoesCatalogo').hidden=true;
+  $('#vmStatusCatalogo').hidden=true;
+  busca.setAttribute('aria-expanded','false');
+  busca.removeAttribute('aria-activedescendant');
+  destaqueVmCatalogo=-1;
+  sugestoesVmCatalogo=[];
+}
+function limparBuscaCatalogoVendaManual(){
+  produtoVmSelecionado='';
+  $('#vmProdutoCatalogo').value='';
+  fecharSugestoesVendaManual();
+}
+function mostrarSugestoesVendaManual(){
+  if(produtoVmSelecionado)return;
+  const busca=$('#vmProdutoCatalogo');
+  const lista=$('#vmSugestoesCatalogo');
+  const status=$('#vmStatusCatalogo');
+  const palavras=normalizarNomeCadastro(busca.value).split(/\s+/).filter(Boolean);
+  sugestoesVmCatalogo=catalogoVendaManualOrdenado().filter(p=>{
+    const texto=normalizarNomeCadastro(p.nome+' '+(p.categoria||''));
+    return palavras.every(palavra=>texto.includes(palavra));
+  });
+  destaqueVmCatalogo=-1;
+  busca.removeAttribute('aria-activedescendant');
+  lista.innerHTML=sugestoesVmCatalogo.map((p,i)=>
+    '<div id="vmOpcaoCatalogo'+i+'" role="option" aria-selected="false" data-produto-id="'+esc(p.id)+'">'+
+    esc(p.nome)+(p.categoria?'<small>'+esc(p.categoria)+'</small>':'')+'</div>').join('');
+  lista.hidden=!sugestoesVmCatalogo.length;
+  busca.setAttribute('aria-expanded',String(!lista.hidden));
+  status.textContent=lista.hidden?'Nenhum produto encontrado.':'';
+  status.hidden=!status.textContent;
+}
+function buscarProdutosVendaManual(){
+  produtoVmSelecionado='';
+  mostrarSugestoesVendaManual();
+  atualizarBloqueioVendaManual();
+}
+function selecionarProdutoCatalogoVendaManual(id){
+  if(id==null)return;
+  const produto=produtos.find(p=>String(p?.id)===String(id));
+  if(!produto)return buscarProdutosVendaManual();
+  produtoVmSelecionado=String(produto.id);
+  $('#vmProdutoCatalogo').value=produto.nome;
+  fecharSugestoesVendaManual();
+  atualizarBloqueioVendaManual();
+}
+function navegarCatalogoVendaManual(evento){
+  if(evento.isComposing||evento.key==='Process')return;
+  const lista=$('#vmSugestoesCatalogo');
+  if(evento.key==='Escape'&&!lista.hidden){
+    evento.preventDefault();
+    fecharSugestoesVendaManual();
+  }else if(evento.key==='Enter'&&!lista.hidden){
+    evento.preventDefault();
+    selecionarProdutoCatalogoVendaManual(sugestoesVmCatalogo[Math.max(0,destaqueVmCatalogo)]?.id);
+  }else if(evento.key==='Enter'&&produtoVmSelecionado){
+    evento.preventDefault();
+    window.adicionarProdutoVendaManual();
+  }else if(evento.key==='ArrowDown'||evento.key==='ArrowUp'){
+    if(lista.hidden)mostrarSugestoesVendaManual();
+    if(!sugestoesVmCatalogo.length)return;
+    evento.preventDefault();
+    const ultimo=sugestoesVmCatalogo.length-1;
+    $('#vmOpcaoCatalogo'+destaqueVmCatalogo)?.setAttribute('aria-selected','false');
+    destaqueVmCatalogo=evento.key==='ArrowDown'?Math.min(ultimo,destaqueVmCatalogo+1):destaqueVmCatalogo<0?ultimo:Math.max(0,destaqueVmCatalogo-1);
+    const opcao=$('#vmOpcaoCatalogo'+destaqueVmCatalogo);
+    opcao.setAttribute('aria-selected','true');
+    $('#vmProdutoCatalogo').setAttribute('aria-activedescendant',opcao.id);
+    opcao.scrollIntoView({block:'nearest'});
+  }
 }
 function atualizarBloqueioVendaManual(){
   const modal=$('#modalVendaManual');
   const pendente=vendasManuaisPendentes.has(lojaAtivaId);
   modal.querySelectorAll('input,select,button:not(#btnSalvarVendaManual):not(#btnCancelarVendaManual)').forEach(el=>el.disabled=enviandoVendaManual||pendente);
-  $('#btnVmAddCatalogo').disabled=enviandoVendaManual||pendente||!$('#vmProdutoCatalogo').value;
+  $('#btnVmAddCatalogo').disabled=enviandoVendaManual||pendente||!produtoVmSelecionado;
+  if(enviandoVendaManual||pendente)fecharSugestoesVendaManual();
   $('#btnCancelarVendaManual').disabled=enviandoVendaManual;
   $('#btnCancelarVendaManual').textContent=pendente?'Fechar':'Cancelar';
   $('#btnSalvarVendaManual').disabled=enviandoVendaManual;
@@ -7365,7 +7523,7 @@ window.abrirVendaManual = function() {
   $('#vmPagamento').value=pendente?.pago?pendente.pagamento:'pix';
   $('#vmBaixarEstoque').checked=!!pendente?.baixaEstoqueVendaManual;
   window.vendaItensTemp=pendente?pendente.itens.map(it=>({produtoId:it.produtoId,nome:it.nome,qtd:it.qtd,valor:it.preco,custo:it.custoUnit})):[];
-  preencherCatalogoVendaManual();
+  limparBuscaCatalogoVendaManual();
   window.renderVmItens();
   atualizarBloqueioVendaManual();
   modal.classList.add('aberto');
@@ -7373,16 +7531,15 @@ window.abrirVendaManual = function() {
 
 window.adicionarProdutoVendaManual=function(){
   if(!souGerente()||enviandoVendaManual||vendasManuaisPendentes.has(lojaAtivaId))return;
-  const seletor=$('#vmProdutoCatalogo');
-  if(!seletor.value)return;
-  const produto=produtos.find(p=>String(p?.id)===seletor.value);
+  if(!produtoVmSelecionado)return;
+  const produto=produtos.find(p=>String(p?.id)===produtoVmSelecionado);
   if(!produto){
-    preencherCatalogoVendaManual();
+    limparBuscaCatalogoVendaManual();
     atualizarBloqueioVendaManual();
     return toast('Esse produto saiu do catálogo. Escolha outro ou adicione um item manual.');
   }
   window.vendaItensTemp.push({produtoId:produto.id,nome:produto.nome,qtd:1,valor:Number(produto.preco)||0,custo:Number(produto.custo)||0});
-  seletor.value='';
+  limparBuscaCatalogoVendaManual();
   window.renderVmItens();
   atualizarBloqueioVendaManual();
 };
@@ -7401,7 +7558,7 @@ window.atualizarVmNome = function(idx, valor) {
     window.vendaItensTemp[idx].valor = prod.preco;
     window.vendaItensTemp[idx].custo = prod.custo || 0;
     window.renderVmItens();
-  }
+  }else window.renderVmPreviaEstoque();
 };
 
 window.atualizarVmQtd = function(idx, valor) {
@@ -7433,9 +7590,7 @@ window.salvarVendaManual = async function() {
     const cliente=nome?clienteDoPedido({cliente:nome}):null;
     const metodo=$('#vmPagamento').value;
     const pago=$('#vmStatus').value==='true';
-    const itens=window.vendaItensTemp.filter(it=>it.nome.trim()&&Number.isFinite(it.qtd)&&it.qtd>0).map(it=>({
-      produtoId:it.produtoId??'manual',nome:it.nome.trim(),qtd:it.qtd,precoBase:it.valor||0,precoExtra:0,preco:it.valor||0,custoUnit:it.custo||0,ings:{}
-    }));
+    const itens=itensPreenchidosVendaManual();
     if(!itens.length)return toast('⚠️ Adicione pelo menos um item.');
     const total=arredondarCentavos(itens.reduce((s,it)=>s+it.qtd*it.preco,0));
     const custoTotal=arredondarCentavos(itens.reduce((s,it)=>s+it.qtd*it.custoUnit,0));

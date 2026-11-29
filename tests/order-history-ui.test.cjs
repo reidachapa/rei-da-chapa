@@ -25,19 +25,25 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], sal
   function $(seletor) {
     if (!nos.has(seletor)) {
       const classes = new Set();
+      const atributos = new Map();
       nos.set(seletor, {
-        value: '', checked: false, disabled: false, textContent: '', innerHTML: '',
+        id: seletor.replace(/^#/, ''), value: '', checked: false, disabled: false, hidden: false, textContent: '', innerHTML: '',
         classList: { add: nome => classes.add(nome), remove: nome => classes.delete(nome), contains: nome => classes.has(nome) },
         querySelectorAll: () => [],
+        setAttribute: (nome, valor) => atributos.set(nome, valor),
+        getAttribute: nome => atributos.get(nome),
+        removeAttribute: nome => atributos.delete(nome),
+        scrollIntoView() {},
         addEventListener(tipo, fn) { this[tipo] = fn; },
       });
     }
     return nos.get(seletor);
   }
-  const janela = { DatasPedido, __authPermitido: true, renderVmItens() {} };
+  const janela = { DatasPedido, EstoqueIngredientes, __authPermitido: true };
   const editar = trecho('let editandoHistId = null;', "$('#btnEditarDet').addEventListener");
-  const abrirManual = trecho('const vendasManuaisPendentes', 'async function gravarVendaManualComBaixa')
-    + trecho('function preencherCatalogoVendaManual', 'window.salvarVendaManual = async function()');
+  const inicioRenderManual = html.lastIndexOf('window.renderVmItens = function()');
+  const abrirManual = html.slice(inicioRenderManual, html.indexOf('async function gravarVendaManualComBaixa', inicioRenderManual))
+    + trecho("let produtoVmSelecionado='';", 'window.salvarVendaManual = async function()');
   const salvarManual = trecho('window.salvarVendaManual = async function()', '\n(function(){');
   const executar = new Function('deps', [
     'const {$, janela:window, filtros, historico, produtos, paes, ingredientes, salvar, avisos, EstoqueIngredientes} = deps;',
@@ -48,7 +54,10 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], sal
     'const souGerente=()=>true, clienteDoPedido=()=>null, uid=()=>"venda-historica-abcdef";',
     'const toast=texto=>avisos.push(texto), renderHistorico=()=>{}, renderClientes=()=>{}, renderDRE=()=>{}, renderStats=()=>{};',
     'const arredondarCentavos=v=>Math.round(v*100)/100;',
-    'const compararTextoCadastro=(a,b)=>a.localeCompare(b,"pt-BR"), esc=String;',
+    trecho('function normalizarNomeCadastro', 'function chaveOrdenacaoCategoriaCadastro'),
+    'const esc=String;',
+    'const moeda=valor=>valor.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});',
+    'const formatarQtdEstoque=(qtd,unidade)=>qtd.toLocaleString("pt-BR",{maximumFractionDigits:3})+" "+(unidade||"un.");',
     'const clonarDadosEstado=structuredClone, dadosIguais=(a,b)=>JSON.stringify(a)===JSON.stringify(b);',
     'const reservadoIng=()=>0,reservadoPao=()=>0,reservadoProprio=()=>0;',
     'const ehRefeicao=p=>p.tipoCadastro==="refeicao",usaLoteRefeicao=p=>ehRefeicao(p)&&p.rendimentoLote>0;',
@@ -67,7 +76,7 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], sal
       }
       return resultado;
     }`,
-    'return {abrirModalEditarHist,filtro:()=>histFiltro};',
+    'return {abrirModalEditarHist,filtro:()=>histFiltro,mostrarSugestoesVendaManual,buscarProdutosVendaManual,selecionarProdutoCatalogoVendaManual,navegarCatalogoVendaManual};',
   ].join('\n'));
   return { $, historico, avisos, janela, app: executar({ $, janela, filtros, historico, produtos, paes, ingredientes, salvar, avisos, EstoqueIngredientes }) };
 }
@@ -93,6 +102,92 @@ test('editar data e observação mantém os pagamentos divididos e a quitação 
   assert.equal(enviado.pagamento, 'misto');
   assert.equal(enviado.obs, 'Conferido com o comprovante');
   assert.equal(h.app.filtro(), 'todos');
+});
+
+test('a lista prevê a baixa agregada e atualiza com alterações de quantidade, sem mexer no estoque', () => {
+  const produto = { id: 'coca', nome: 'Coca-Cola', estoque: 10, preco: 7, custo: 4 };
+  const h = tela({ produtos: [produto] });
+  h.janela.abrirVendaManual();
+  const previa = h.$('#vmPreviaEstoque');
+  assert.equal(previa.hidden, true);
+  h.$('#vmBaixarEstoque').checked = true;
+  for (let i = 0; i < 2; i++) {
+    h.app.selecionarProdutoCatalogoVendaManual('coca');
+    h.janela.adicionarProdutoVendaManual();
+  }
+  h.janela.atualizarVmQtd(0, '2');
+  assert.equal(previa.hidden, false);
+  assert.equal((previa.innerHTML.match(/Coca-Cola/g) || []).length, 1);
+  assert.match(previa.innerHTML, /Atual[\s\S]*10 un\.[\s\S]*Saída[\s\S]*3 un\.[\s\S]*Vai ficar[\s\S]*7 un\./);
+  h.janela.atualizarVmQtd(0, '12');
+  assert.match(previa.innerHTML, /Estoque insuficiente/);
+  assert.doesNotMatch(previa.innerHTML, /Vai ficar/);
+  assert.equal(produto.estoque, 10);
+  h.$('#vmBaixarEstoque').checked = false;
+  h.janela.renderVmPreviaEstoque();
+  assert.equal(previa.hidden, true);
+});
+
+test('a previsão mostra a baixa estimada na unidade do ingrediente do lanche', () => {
+  const paes = [{ id: 'p', nome: 'Brioche', estoque: 6 }];
+  const ingredientes = [
+    { id: 's', nome: 'Molho', unidadeEstoque: 'g', estoqueEstimado: 650, consumoMedia: true, fatorConsumoMedia: 50, semEstoque: true },
+    { id: 'a', nome: 'Alface', unidadeEstoque: 'g', estoqueEstimado: null, semEstoque: true },
+  ];
+  const produtos = [{ id: 'h', nome: 'Hambúrguer', pao: 'p', ingredientes: { s: 1, a: 1 } }];
+  const h = tela({ produtos, paes, ingredientes });
+  h.janela.abrirVendaManual();
+  h.$('#vmBaixarEstoque').checked = true;
+  h.app.selecionarProdutoCatalogoVendaManual('h');
+  h.janela.adicionarProdutoVendaManual();
+  h.janela.atualizarVmQtd(0, '3');
+  const linhas = h.$('#vmPreviaEstoque').innerHTML;
+  assert.match(linhas, /Brioche[\s\S]*Vai ficar[\s\S]*3 un\./);
+  assert.match(linhas, /Molho[\s\S]*Atual \(estimado\)[\s\S]*650 g[\s\S]*150 g[\s\S]*500 g/);
+  assert.match(linhas, /Alface[\s\S]*Saldo não informado/);
+  assert.equal(ingredientes[0].estoqueEstimado, 650);
+  assert.equal(paes[0].estoque, 6);
+});
+
+test('sugestões em ordem alfabética permitem achar nomes com acento digitando sem acento', () => {
+  assert.ok(html.includes('id="vmProdutoCatalogo" role="combobox" aria-autocomplete="list"'));
+  const produtos = [
+    { id: 'z', nome: 'Zo Água 1 L', categoria: 'Bebidas', preco: 8, custo: 2 },
+    { id: 'b', nome: 'Água 500 ml', categoria: 'Bebidas', preco: 4, custo: 2 },
+    { id: 'a', nome: 'Abacaxi', categoria: 'Frutas', preco: 5, custo: 1 },
+  ];
+  const h = tela({ produtos });
+  h.janela.abrirVendaManual();
+  const busca = h.$('#vmProdutoCatalogo');
+  busca.value = 'agua';
+  h.app.buscarProdutosVendaManual();
+  const sugestoes = h.$('#vmSugestoesCatalogo').innerHTML;
+  assert.match(sugestoes, /Água 500 ml[\s\S]*Zo Água 1 L/);
+  assert.doesNotMatch(sugestoes, /Abacaxi/);
+  assert.equal(h.$('#btnVmAddCatalogo').disabled, true);
+  const tecla = key => h.app.navegarCatalogoVendaManual({ key, preventDefault() {} });
+  tecla('ArrowDown');
+  assert.equal(busca.getAttribute('aria-activedescendant'), 'vmOpcaoCatalogo0');
+  tecla('Enter');
+  assert.equal(busca.value, 'Água 500 ml');
+  assert.equal(h.$('#btnVmAddCatalogo').disabled, false);
+  h.janela.adicionarProdutoVendaManual();
+  assert.equal(h.janela.vendaItensTemp[0].produtoId, 'b');
+  assert.equal(h.janela.vendaItensTemp[0].valor, 4);
+  assert.equal(busca.value, '');
+});
+
+test('a previsão de estoque ordena nomes mesmo quando os produtos são incluídos em outra ordem', () => {
+  const produtos = [
+    { id: 'z', nome: 'Zé Cola', estoque: 10 },
+    { id: 'a', nome: 'Água', estoque: 10 },
+  ];
+  const h = tela({ produtos });
+  h.janela.abrirVendaManual();
+  h.$('#vmBaixarEstoque').checked = true;
+  h.janela.vendaItensTemp.push(...produtos.map(p=>({produtoId:p.id,nome:p.nome,qtd:1})));
+  h.janela.calcularTotaisVm();
+  assert.match(h.$('#vmPreviaEstoque').innerHTML, /Água[\s\S]*Zé Cola/);
 });
 
 test('venda antiga vai para o Caixa no dia de Brasília e a tentativa repetida conserva o ID', async () => {
@@ -129,12 +224,13 @@ test('selecionar produtos do catálogo preenche a venda antiga e permite corrigi
   const h = tela({ produtos, salvar: async () => ({ ok: true }) });
   h.janela.abrirVendaManual();
   const seletor = h.$('#vmProdutoCatalogo');
-  assert.match(seletor.innerHTML, /Água 500 ml[\s\S]*Refrigerante 2 L/);
-  seletor.value = 'refri';
+  h.app.mostrarSugestoesVendaManual();
+  assert.match(h.$('#vmSugestoesCatalogo').innerHTML, /Água 500 ml[\s\S]*Refrigerante 2 L/);
+  h.app.selecionarProdutoCatalogoVendaManual('refri');
   h.janela.adicionarProdutoVendaManual();
   assert.equal(seletor.value, '');
   assert.deepEqual(h.janela.vendaItensTemp[0], { produtoId: 'refri', nome: 'Refrigerante 2 L', qtd: 1, valor: 13, custo: 8 });
-  seletor.value = 'agua';
+  h.app.selecionarProdutoCatalogoVendaManual('agua');
   h.janela.adicionarProdutoVendaManual();
   Object.assign(h.janela.vendaItensTemp[0], { qtd: 2, valor: 12 });
   h.$('#vmData').value = '2025-10-31';
@@ -153,9 +249,9 @@ test('a baixa é opcional e soma as quantidades pelo produto do catálogo ao ten
   const baixa = h.$('#vmBaixarEstoque');
   assert.equal(baixa.checked, false);
   baixa.checked = true;
-  h.$('#vmProdutoCatalogo').value = 'coca';
+  h.app.selecionarProdutoCatalogoVendaManual('coca');
   h.janela.adicionarProdutoVendaManual();
-  h.$('#vmProdutoCatalogo').value = 'coca';
+  h.app.selecionarProdutoCatalogoVendaManual('coca');
   h.janela.adicionarProdutoVendaManual();
   h.janela.vendaItensTemp[0].qtd = 2;
   await h.janela.salvarVendaManual();
@@ -180,7 +276,7 @@ test('baixa de lanche usa o pão e ingredientes do cadastro e baixa só porçõe
   h.janela.abrirVendaManual();
   h.$('#vmBaixarEstoque').checked = true;
   for(const produto of produtos){
-    h.$('#vmProdutoCatalogo').value = produto.id;
+    h.app.selecionarProdutoCatalogoVendaManual(produto.id);
     h.janela.adicionarProdutoVendaManual();
   }
   await h.janela.salvarVendaManual();
@@ -195,7 +291,7 @@ test('venda antiga com baixa marcada pede correção antes de salvar quantidade 
   const h = tela({ produtos: [produto], salvar: async () => ({ ok: true }) });
   h.janela.abrirVendaManual();
   h.$('#vmBaixarEstoque').checked = true;
-  h.$('#vmProdutoCatalogo').value = 'coca';
+  h.app.selecionarProdutoCatalogoVendaManual('coca');
   h.janela.adicionarProdutoVendaManual();
   h.janela.vendaItensTemp[0].qtd = 3;
   await h.janela.salvarVendaManual();
