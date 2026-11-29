@@ -28,6 +28,9 @@ test('impressão no navegador discrimina juros e mantém total cobrado', () => {
   ctx.imprimirViaNavegadorDirect(pedido());
   assert.match(papel, /Juros:<\/b> \+ R\$ 2,50/);
   assert.match(papel, /TOTAL: R\$ 22,50/);
+  const semHora={...pedido(),horarioInformado:false};
+  ctx.imprimirViaNavegadorDirect(semHora);
+  assert.ok(papel.includes(new Date(semHora.data).toLocaleDateString('pt-BR') + ' - RETIRADA</div>'));
 });
 
 test('cupom térmico discrimina juros sem depender da conexão física', async () => {
@@ -37,6 +40,9 @@ test('cupom térmico discrimina juros sem depender da conexão física', async (
   const texto=Buffer.from(await ctx.gerarCupom(pedido())).toString('utf8');
   assert.match(texto,/Juros: \+ R\$ 2,50/);
   assert.match(texto,/TOTAL: R\$ 22,50/);
+  const semHora={...pedido(),horarioInformado:false};
+  const cupom=Buffer.from(await ctx.gerarCupom(semHora)).toString('utf8');
+  assert.ok(cupom.includes(new Date(semHora.data).toLocaleDateString('pt-BR') + ' - RETIRADA\n'));
 });
 
 test('ficha e mensagem pronta discriminam juros mesmo sem taxa ou desconto', () => {
@@ -49,14 +55,15 @@ test('ficha e mensagem pronta discriminam juros mesmo sem taxa ou desconto', () 
   assert.match(texto,/TOTAL DO PEDIDO ➡️ R\$ 22,50/);
 });
 
-test('snapshot enviado à fila compartilhada mantém juros e é uma cópia independente', () => {
-  const start=queue.indexOf('function montarSnapshotPedido('),end=queue.indexOf('\n  function chaveOutboxEvento',start);
+test('snapshot enviado à fila compartilhada mantém juros e ausência de horário e é uma cópia independente', () => {
+  const start=queue.indexOf('function montarSnapshotPedido('),end=queue.indexOf('\n  async function enfileirar',start);
   const ctx={clonarJson:v=>JSON.parse(JSON.stringify(v))};
   vm.createContext(ctx);
   vm.runInContext(queue.slice(start,end),ctx);
-  const p=pedido(),snap=ctx.montarSnapshotPedido(p,'pedido');
+  const p={...pedido(),horarioInformado:false},snap=ctx.montarSnapshotPedido(p,'pedido');
   assert.equal(snap.ticket.jurosPedido,2.5);
   assert.equal(snap.ticket.total,22.5);
+  assert.equal(snap.ticket.horarioInformado,false);
   p.jurosPedido=8;
   assert.equal(snap.ticket.jurosPedido,2.5);
 });

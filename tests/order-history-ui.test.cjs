@@ -195,6 +195,7 @@ test('venda antiga vai para o Caixa no dia de Brasília e a tentativa repetida c
   let resolver;
   const h = tela({ salvar: () => { tentativas++; return new Promise(resolve => { resolver = resolve; }); } });
   h.janela.abrirVendaManual();
+  assert.equal(h.$('#vmHora').value, '');
   h.$('#vmData').value = '2025-10-31';
   h.$('#vmHora').value = '23:45';
   h.janela.vendaItensTemp.push({ nome: 'Produto', qtd: 2, valor: 15, custo: 6 });
@@ -206,6 +207,10 @@ test('venda antiga vai para o Caixa no dia de Brasília e a tentativa repetida c
   await primeira;
   const pedido = h.historico[0];
   assert.equal(pedido.data, '2025-11-01T02:45:00.000Z');
+  assert.notEqual(pedido.horarioInformado, false);
+  h.$('#modalVendaManual').classList.remove('aberto');
+  h.janela.abrirVendaManual();
+  assert.equal(h.$('#vmHora').value, '23:45');
   const nova = h.janela.salvarVendaManual();
   assert.equal(h.historico.length, 1);
   assert.equal(h.historico[0].id, pedido.id);
@@ -214,6 +219,25 @@ test('venda antiga vai para o Caixa no dia de Brasília e a tentativa repetida c
   assert.equal(tentativas, 2);
   assert.equal(calcular({ historico: h.historico, despesas: [] }, '2025-10', valorDevido).recebido, 3000);
   assert.equal(calcular({ historico: h.historico, despesas: [] }, '2025-11', valorDevido).recebido, 0);
+});
+
+test('venda antiga sem horário conserva o dia no Caixa e reabre com a hora em branco', async () => {
+  let tentativas=0;
+  const h=tela({ salvar:async()=>({ok:++tentativas>1}) });
+  h.janela.abrirVendaManual();
+  h.$('#vmData').value='2025-10-31';
+  h.janela.vendaItensTemp.push({nome:'Produto',qtd:1,valor:15,custo:6});
+  await h.janela.salvarVendaManual();
+  const [pedido]=h.historico;
+  assert.equal(pedido.horarioInformado,false);
+  assert.equal(DatasPedido.diaBrasil(pedido.data),'2025-10-31');
+  h.$('#modalVendaManual').classList.remove('aberto');
+  h.janela.abrirVendaManual();
+  assert.equal(h.$('#vmHora').value,'');
+  assert.equal(h.$('#vmData').value,'2025-10-31');
+  await h.janela.salvarVendaManual();
+  assert.equal(h.historico.length,1);
+  assert.equal(calcular({historico:h.historico,despesas:[]},'2025-10',valorDevido).recebido,1500);
 });
 
 test('selecionar produtos do catálogo preenche a venda antiga e permite corrigir o preço da época', async () => {
