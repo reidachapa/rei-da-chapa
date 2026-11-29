@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { calcularFechamento, prepararRecebimento, simularRecebimento, resumo } = require('../order-adjustments.js');
+const { calcularFechamento, lerJurosPercentual, prepararRecebimento, simularRecebimento, resumo } = require('../order-adjustments.js');
 
 const data = '2026-11-15T12:00:00.000Z';
 function pedido(extra = {}) {
@@ -20,6 +20,40 @@ test('fechamento soma juros e entrega ao valor dos itens', () => {
   assert.equal(r.jurosPedido, 8.5);
   assert.equal(r.subtotal, 108.5);
   assert.equal(r.total, 113.5);
+});
+
+test('fechamento calcula juros percentuais sobre os itens após desconto e sem entrega', () => {
+  const r = calcularFechamento({ subtotalBruto: 100, descontoPedido: 10, jurosPercentual: '7,5', taxaEntrega: 5 });
+  assert.equal(r.jurosPedido, 6.75);
+  assert.equal(r.subtotal, 96.75);
+  assert.equal(r.total, 101.75);
+  assert.equal(r.taxaEntrega, 5);
+  assert.equal(Object.hasOwn(r, 'jurosPercentual'), false);
+});
+
+test('juros percentuais arredondam uma vez para centavos', () => {
+  assert.equal(calcularFechamento({ subtotalBruto: 12.6, jurosPercentual: 12.5 }).jurosPedido, 1.58);
+  assert.equal(calcularFechamento({ subtotalBruto: 27.4, jurosPercentual: 7.5 }).jurosPedido, 2.06);
+  assert.equal(calcularFechamento({ subtotalBruto: 10, jurosPercentual: 33.15 }).jurosPedido, 3.32);
+});
+
+test('itens totalmente descontados não geram juros sobre o valor da entrega', () => {
+  const r = calcularFechamento({ subtotalBruto: 20, descontoPedido: 40, jurosPercentual: 10, taxaEntrega: 5 });
+  assert.equal(r.jurosPedido, 0);
+  assert.equal(r.total, 5);
+});
+
+test('leitura de juros percentuais preserva a escala e aceita vírgula ou ponto decimal', () => {
+  for (const [entrada, valor] of [['7,5', 7.5], ['7.5', 7.5], ['10', 10], [10, 10], ['', 0], ['  ', 0]]) {
+    assert.equal(lerJurosPercentual(entrada), valor);
+  }
+  for (const entrada of ['abc', '-1', Infinity, '7,5.1', true]) {
+    assert(Number.isNaN(lerJurosPercentual(entrada)));
+  }
+});
+
+test('fechamento rejeita uma taxa percentual inválida', () => {
+  assert.throws(() => calcularFechamento({ subtotalBruto: 100, jurosPercentual: 'abc' }));
 });
 
 test('desconto de fechamento não reduz a taxa repassada ao motoboy', () => {

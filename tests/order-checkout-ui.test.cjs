@@ -71,17 +71,26 @@ test('carrinho vazio não abre fechamento',()=>{
   assert(!h.$('#modalFinalizar').classList.contains('aberto'));
 });
 
-test('desconto e juros independentes são aplicados juntos com entrega e sinal correto',()=>{
+test('juros em percentual incidem sobre os itens com desconto e aparecem em reais na prévia',()=>{
   const h=app();h.functions.abrirModalFinalizar();
   h.functions.tipo('entrega');h.$('#inpTaxaEntrega').value='5,00';h.$('#inpDescontoPedido').value='3,00';
   h.$('#inpJurosPedido').value='5,00';h.functions.atualizarTotalModal();
-  assert.equal(h.$('#modalTotal').textContent,'R$ 47,00');
-  assert.equal(h.functions.valoresModalPedido().jurosPedido,5);
+  assert.equal(h.$('#modalTotal').textContent,'R$ 43,85');
+  assert.equal(h.functions.valoresModalPedido().jurosPedido,1.85);
+  assert.match(h.$('#valorJurosPedido').textContent,/R\$ 1,85/);
   assert.equal(h.functions.valoresModalPedido().descontoPedido,3);
   h.$('#inpDescontoPedido').value='7,00';h.functions.atualizarTotalModal();
-  assert.equal(h.$('#modalTotal').textContent,'R$ 43,00');
+  assert.equal(h.$('#modalTotal').textContent,'R$ 39,65');
   assert.equal(h.$('#inpJurosPedido').value,'5,00');
-  assert.equal(h.functions.valoresModalPedido().jurosPedido,5);
+  assert.equal(h.functions.valoresModalPedido().jurosPedido,1.65);
+});
+
+test('a prévia informa juros inválidos e o fechamento recusa o valor',()=>{
+  const h=app();h.functions.abrirModalFinalizar();
+  h.$('#inpJurosPedido').value='dez';
+  h.functions.atualizarTotalModal();
+  assert.match(h.$('#valorJurosPedido').textContent,/percentual/i);
+  assert.throws(()=>h.functions.valoresModalPedido(),/percentual/i);
 });
 
 test('pagamento automático acompanha juros e conserva divisão digitada em outro método',()=>{
@@ -91,12 +100,12 @@ test('pagamento automático acompanha juros e conserva divisão digitada em outr
   h.functions.preencherPagamentoAoSelecionar(pix);
   assert.equal(pix.value,'45,00');
   h.$('#inpJurosPedido').value='3,00';h.functions.atualizarTotalModal();
-  assert.equal(pix.value,'48,00');
-  assert.match(h.$('#pgtoResumo').textContent,/Total pago: R\$ 48,00/);
+  assert.equal(pix.value,'46,20');
+  assert.match(h.$('#pgtoResumo').textContent,/Total pago: R\$ 46,20/);
   debito.value='10,00';h.functions.atualizarTotalModal();
-  assert.equal(pix.value,'38,00');
+  assert.equal(pix.value,'36,20');
   h.$('#inpDescontoPedido').value='3,00';h.functions.atualizarTotalModal();
-  assert.equal(pix.value,'35,00');assert.equal(debito.value,'10,00');
+  assert.equal(pix.value,'33,11');assert.equal(debito.value,'10,00');
   assert.equal(h.$('#inpJurosPedido').value,'3,00');
-  assert.match(h.$('#pgtoResumo').textContent,/Total pago: R\$ 45,00/);
+  assert.match(h.$('#pgtoResumo').textContent,/Total pago: R\$ 43,11/);
 });

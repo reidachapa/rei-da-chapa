@@ -11,10 +11,30 @@
     return Math.round((n + Number.EPSILON) * 100);
   }
   function dinheiro(valor) { return valor / 100; }
+  function lerJurosPercentual(valor) {
+    if (valor == null) return 0;
+    if (typeof valor === 'number') return Number.isFinite(valor) && valor >= 0 ? valor : NaN;
+    if (typeof valor !== 'string') return NaN;
+    var texto = valor.trim();
+    if (!texto) return 0;
+    if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(texto)) return NaN;
+    var taxa = Number(texto.replace(',', '.'));
+    return Number.isFinite(taxa) ? taxa : NaN;
+  }
   function calcularFechamento(op) {
     op = op || {};
     var bruto = centavos(op.subtotalBruto), desconto = Math.min(bruto, centavos(op.descontoPedido));
-    var juros = centavos(op.jurosPedido), taxa = centavos(op.taxaEntrega), subtotal = bruto - desconto + juros;
+    var liquido = bruto - desconto;
+    var juros;
+    if (op.jurosPercentual == null) juros = centavos(op.jurosPedido);
+    else {
+      var percentual = lerJurosPercentual(op.jurosPercentual);
+      if (!Number.isFinite(percentual)) throw new Error('Informe uma porcentagem de juros válida.');
+      var jurosCalculados = liquido * percentual / 100;
+      // Corrige o erro binário quando o resultado em centavos está no meio centavo.
+      juros = Math.round(jurosCalculados + jurosCalculados * Number.EPSILON);
+    }
+    var taxa = centavos(op.taxaEntrega), subtotal = liquido + juros;
     if (!Number.isSafeInteger(subtotal + taxa)) throw new Error('O valor informado é muito alto.');
     return { subtotalBruto: dinheiro(bruto), descontoPedido: dinheiro(desconto), jurosPedido: dinheiro(juros), subtotal: dinheiro(subtotal), taxaEntrega: dinheiro(taxa), total: dinheiro(subtotal + taxa) };
   }
@@ -98,5 +118,5 @@
     novo.log.push({ status: 'pagamento_recebido', data: data, metodo: op.metodo, valor: simulacao.totalReceber, ajusteTipo: ajusteTipo, ajusteValor: simulacao.valorAjuste, desconto: simulacao.desconto, juros: simulacao.juros });
     return novo;
   }
-  return { calcularFechamento: calcularFechamento, resumo: resumo, valorDevido: valorDevido, simularRecebimento: simularRecebimento, prepararRecebimento: prepararRecebimento };
+  return { calcularFechamento: calcularFechamento, lerJurosPercentual: lerJurosPercentual, resumo: resumo, valorDevido: valorDevido, simularRecebimento: simularRecebimento, prepararRecebimento: prepararRecebimento };
 });

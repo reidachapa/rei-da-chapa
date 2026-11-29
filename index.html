@@ -1254,7 +1254,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
       <div class="barra-topo" style="margin-bottom:12px">
         <input id="buscaHist" class="busca" placeholder="🔎 Buscar por número ou nome do cliente...">
         <button class="btn-mini azul" id="btnExportarCSV" style="min-height:44px">📥 Exportar CSV</button>
-        <button class="btn-mini" id="btnVendaManual" onclick="abrirVendaManual()" style="min-height:44px; background:linear-gradient(180deg,#d4a23c,#8a6a1e); color:#1a1206">➕ Lançar Venda</button>
+        <button class="btn-mini" id="btnVendaManual" onclick="abrirVendaManual()" style="min-height:44px; background:linear-gradient(180deg,#d4a23c,#8a6a1e); color:#1a1206">➕ Lançar venda antiga</button>
       </div>
       <div id="histStats" class="dre-cards" style="margin-bottom:12px"></div>
       <div id="histLista" class="hist-lista"></div>
@@ -1355,9 +1355,9 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
     <div class="campo ajuste-financeiro">
       <div class="dupla">
         <div class="campo"><label for="inpDescontoPedido">🏷️ Desconto (R$)</label><input id="inpDescontoPedido" type="text" inputmode="numeric" placeholder="0,00" value="0,00"></div>
-        <div class="campo campo-juros"><label for="inpJurosPedido">＋ Juros (R$)</label><input id="inpJurosPedido" type="text" inputmode="numeric" placeholder="0,00" value="0,00"></div>
+        <div class="campo campo-juros"><label for="inpJurosPedido">＋ Juros (%)</label><input id="inpJurosPedido" type="text" inputmode="decimal" placeholder="0" aria-describedby="valorJurosPedido"></div>
       </div>
-      <small style="color:var(--muted)">Pode preencher os dois: o desconto diminui e os juros somam ao total. A taxa de entrega é mantida.</small>
+      <small style="color:var(--muted)" id="valorJurosPedido" aria-live="polite"></small>
     </div>
     
     <div class="campo">
@@ -1543,6 +1543,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 </div></div>
 <div id="modalEditarHist" class="modal"><div class="modal-box" style="max-width:480px">
   <h3>✏️ Editar Pedido Histórico</h3>
+  <div class="campo"><label for="editHistData">Data do pedido</label><input id="editHistData" type="date"></div>
   <div class="campo"><label>Nome do Cliente</label><input id="editHistNome"></div>
   <div class="campo"><label>Telefone</label><input id="editHistTelefone"></div>
   <div class="dupla">
@@ -1766,7 +1767,8 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 </div></div>
 <script src="ingredient-stock.js?v=1.0.79"></script>
 <script src="purchase-pricing.js?v=1.0.79"></script>
-<script src="order-adjustments.js"></script>
+<script src="order-adjustments.js?v=1.0.84"></script>
+<script src="order-dates.js"></script>
 <script src="monthly-cash.js?v=1.0.83"></script>
 <script src="purchase-payables.js"></script>
 <script src="patrimonio.js"></script>
@@ -2697,10 +2699,22 @@ document.addEventListener('click',e=>{if(!e.target.closest('.autocomplete-wrap')
 
 function calcularTotalCarrinho(){const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0);let total=0;chaves.forEach(k=>{const it=getItemCarrinho(k);if(it){const ex=precoExtraItem(it.produto,it.ings);total+=(it.produto.preco+ex)*carrinho[k]}});return total}
 function arredondarCentavos(valor){return Math.round((Number(valor)||0)*100)/100}
-function valoresModalPedido(){return window.AjustesPedido.calcularFechamento({subtotalBruto:calcularTotalCarrinho(),descontoPedido:Math.max(0,lerMoeda($('#inpDescontoPedido')?.value||'')),jurosPedido:Math.max(0,lerMoeda($('#inpJurosPedido')?.value||'')),taxaEntrega:tipoSelecionado==='entrega'?Math.max(0,lerMoeda($('#inpTaxaEntrega')?.value||'')):0})}
+function valoresModalPedido(){
+  const jurosPercentual=window.AjustesPedido.lerJurosPercentual($('#inpJurosPedido').value);
+  if(!Number.isFinite(jurosPercentual))throw new Error('Informe um percentual de juros válido, como 5 ou 7,5.');
+  return window.AjustesPedido.calcularFechamento({
+    subtotalBruto:calcularTotalCarrinho(),
+    descontoPedido:Math.max(0,lerMoeda($('#inpDescontoPedido').value)),
+    jurosPercentual,
+    taxaEntrega:tipoSelecionado==='entrega'?Math.max(0,lerMoeda($('#inpTaxaEntrega')?.value||'')):0
+  });
+}
 
 function atualizarTotalModal(){
-  const modal=$('#modalFinalizar'),valores=valoresModalPedido();
+  const modal=$('#modalFinalizar'),rotuloJuros=$('#valorJurosPedido');
+  let valores;
+  try{valores=valoresModalPedido()}catch(erro){rotuloJuros.textContent=erro.message;return}
+  rotuloJuros.textContent='Juros de '+moeda(valores.jurosPedido)+' sobre os itens após o desconto.';
   $('#modalTotal').textContent=moeda(valores.total);
   const inputs=Array.from(document.querySelectorAll('#pgtoMultiplo .pgto-input'));
   const automaticos=inputs.filter(i=>i.dataset.autoPreenchido==='1');
@@ -2751,7 +2765,7 @@ function preencherPagamentoAoSelecionar(inp){
 $$('#pgtoMultiplo .pgto-linha').forEach(linha=>{const inp=linha.querySelector('.pgto-input');linha.addEventListener('click',e=>{if(e.target!==inp)inp.focus()});inp.addEventListener('input',()=>{delete inp.dataset.autoPreenchido;inp.value=formatarMoedaDigitada(inp.value);inp.setSelectionRange(inp.value.length,inp.value.length);atualizarResumoPgto()});inp.addEventListener('focus',()=>{pgtoSelecionado=inp.dataset.pgto;preencherPagamentoAoSelecionar(inp);atualizarResumoPgto()})});
 $('#inpTaxaEntrega').addEventListener('input',()=>{const el=$('#inpTaxaEntrega');el.value=formatarMoedaDigitada(el.value);atualizarTotalModal()});
 $('#inpDescontoPedido').addEventListener('input',()=>{const el=$('#inpDescontoPedido');el.value=formatarMoedaDigitada(el.value);atualizarTotalModal()});
-$('#inpJurosPedido').addEventListener('input',()=>{const el=$('#inpJurosPedido');el.value=formatarMoedaDigitada(el.value);atualizarTotalModal()});
+$('#inpJurosPedido').addEventListener('input',atualizarTotalModal);
 $('#btnConfirmarPedido').addEventListener('click',async()=>{
   if(checkoutFinalizando)return;
   checkoutFinalizando=true;
@@ -3680,7 +3694,22 @@ document.getElementById('comprasLista').addEventListener('click',async function(
 $('#histLista').addEventListener('click',e=>{const btn=e.target.closest('button[data-acao]');const card=e.target.closest('.hist-card');if(btn){e.stopPropagation();const{acao,id}=btn.dataset;if(acao==='ver')return abrirDetalhesPedido(id);if(acao==='reimprimir')return reimprimirPedidoHist(id);
 if(acao==='editar')return abrirModalEditarHist(id);if(acao==='excluir')return excluirPedidoHist(id)}if(card){const id=card.dataset.histId;if(id)abrirDetalhesPedido(id)}});
 let editandoHistId = null;
+let camposIniciaisEdicaoHist;
+function valoresSemDataEdicaoHist(){
+  const campos=['editHistNome','editHistTelefone','editHistTotal','editHistTaxa','editHistPagamento','editHistPago','editHistObs'];
+  return Object.fromEntries(campos.map(id=>[id,document.getElementById(id).value]));
+}
+function mostrarPedidoNoHistorico(p){
+  const instante=new Date(p.finalizadoEm||p.data);
+  const {ini,fim}=periodoHist(histFiltro);
+  if(instante<ini||instante>=fim){
+    histFiltro='todos';
+    $$('#histFiltros .dre-filtro').forEach(btn=>btn.classList.toggle('ativo',btn.dataset.filtro==='todos'));
+  }
+  renderHistorico();
+}
 function abrirModalEditarHist(id){
+  if(!souGerente()||$('#btnSalvarEditHist').disabled)return;
   const p = acharPedidoHist(id);
   if(!p) return;
   editandoHistId = id;
@@ -3692,74 +3721,117 @@ function abrirModalEditarHist(id){
   $('#editHistPagamento').value = ['pix','dinheiro','debito','credito'].includes(p.pagamento) ? p.pagamento : (pagamentosDoPedido(p)[0]?.[0] || 'pix');
   $('#editHistPago').value = p.pago ? 'true' : 'false';
   $('#editHistObs').value = p.obs || '';
+  const campoData=$('#editHistData');
+  campoData.value=window.DatasPedido.diaBrasil(p.finalizadoEm||p.data);
+  campoData.max=window.DatasPedido.diaBrasil(new Date());
+  campoData.disabled=!historico.includes(p);
+  camposIniciaisEdicaoHist=valoresSemDataEdicaoHist();
+  $('#btnFecharEditHist').textContent='Cancelar';
   $('#modalEditarHist').classList.add('aberto');
 }
 
-$('#btnFecharEditHist').addEventListener('click', () => { $('#modalEditarHist').classList.remove('aberto'); editandoHistId = null; });
+$('#btnFecharEditHist').addEventListener('click', () => { if($('#btnSalvarEditHist').disabled)return;$('#modalEditarHist').classList.remove('aberto'); editandoHistId = null; });
 
-$('#btnSalvarEditHist').addEventListener('click', () => {
-  if(!editandoHistId) return;
+async function confirmarEdicaoHist(p){
+  const botao=$('#btnSalvarEditHist');
+  botao.disabled=true;
+  try{
+    const resultado=await salvar();
+    if(!resultado?.ok){$('#btnFecharEditHist').textContent='Fechar';toast('⚠️ O servidor ainda não confirmou a edição. Tente salvar novamente.');return}
+    mostrarPedidoNoHistorico(p);
+    renderClientes();
+    renderDRE();
+    renderStats();
+    $('#modalEditarHist').classList.remove('aberto');
+    if($('#modalDetalhes').classList.contains('aberto'))$('#modalDetalhes').classList.remove('aberto');
+    editandoHistId=null;
+    toast('✏️ Pedido histórico editado!');
+  }catch(erro){
+    console.warn('Falha ao confirmar edição do pedido:',erro);
+    $('#btnFecharEditHist').textContent='Fechar';
+    toast('⚠️ O servidor ainda não confirmou a edição. Tente salvar novamente.');
+  }finally{
+    botao.disabled=false;
+  }
+}
+
+$('#btnSalvarEditHist').addEventListener('click', async () => {
+  if(!souGerente()||!editandoHistId||$('#btnSalvarEditHist').disabled)return;
+  if(!window.__authPermitido)return toast('⚠️ Conecte ao Supabase para salvar a alteração.');
   const p = acharPedidoHist(editandoHistId);
   if(!p) return;
-  
-  const novoTotal = lerMoeda($('#editHistTotal').value);
-  const novaTaxa = lerMoeda($('#editHistTaxa').value);
-  const minimoTotalAjustado=novaTaxa+(Number(p.jurosPedido)||0);
-  if(novoTotal<minimoTotalAjustado)return toast('Confira o total: ele precisa cobrir a taxa de entrega e os juros já registrados ('+moeda(minimoTotalAjustado)+').');
-  const nomeClienteEditado=$('#editHistNome').value.trim()||'Balcão';
-  const pagoEditado=$('#editHistPago').value==='true';
-  if(!pagoEditado&&nomeClienteEditado.toLocaleLowerCase('pt-BR')==='balcão')return toast('Informe o nome do cliente para registrar esta dívida.');
-  const clienteVinculado=p.clienteId!=null?clientes.find(function(c){return String(c.id)===String(p.clienteId)}):null;
-  const nomeClienteNormalizado=nomeClienteEditado.toLocaleLowerCase('pt-BR');
-  let clienteEditado=clienteVinculado&&String(clienteVinculado.nome||'').trim().toLocaleLowerCase('pt-BR')===nomeClienteNormalizado?clienteVinculado:(clientes.find(function(c){return String(c.nome||'').trim().toLocaleLowerCase('pt-BR')===nomeClienteNormalizado})||null);
-  if(!clienteEditado&&!pagoEditado){clienteEditado={id:uid(),numero:proxNumCliente(),nome:nomeClienteEditado,telefone:$('#editHistTelefone').value.trim(),enderecos:[],dataCadastro:new Date().toISOString()};clientes.push(clienteEditado);proximoNumeroCliente=proxNumCliente()}
-  const totalAnterior=Math.max(0,Number(p.total)||0);
-  const pagamentosAnteriores=Object.fromEntries(Object.entries(p.pagamentos||{}).filter(function(par){return Number(par[1])>0}).map(function(par){return[par[0],Number(par[1])]}));
-  const totalRecebidoAnterior=Object.values(pagamentosAnteriores).reduce(function(s,v){return s+v},0);
-  const saldoAnterior=Number(p.saldoDevido);
-  const teveAdicaoAnterior=!!(p.ultimaAlteracaoPedido&&p.ultimaAlteracaoPedido.tipo==='itens_adicionados')||!!(p.log||[]).some(function(l){return l.status==='itens_adicionados'});
-  const saldoAnteriorConfiavel=Number.isFinite(saldoAnterior)&&saldoAnterior>=0?saldoAnterior:(teveAdicaoAnterior?Math.max(0,totalAnterior-totalRecebidoAnterior):NaN);
-  const recebimentosParciaisValidos=p.pago===false&&p.pagamento!=='pendente'&&totalRecebidoAnterior>0&&saldoAnteriorConfiavel>0&&(Number.isFinite(saldoAnterior)||teveAdicaoAnterior)&&Math.abs(totalRecebidoAnterior+saldoAnteriorConfiavel-totalAnterior)<0.05;
-  const valorRecebidoPreservar=recebimentosParciaisValidos?totalRecebidoAnterior:0;
-  
-  p.cliente = nomeClienteEditado;
-  p.clienteId = clienteEditado?clienteEditado.id:null;
-  p.clienteNumero = clienteEditado?clienteEditado.numero:null;
-  p.telefone = $('#editHistTelefone').value.trim();
-  p.total = novoTotal;
-  p.taxaEntrega = novaTaxa;
-  p.subtotal = Math.max(0, novoTotal - novaTaxa);
-  p.subtotalBruto = arredondarCentavos(Math.max(0,p.subtotal+(Number(p.descontoPedido)||0)-(Number(p.jurosPedido)||0)));
-  p.lucro = p.subtotal - (p.custoTotal || 0);
-  if(pagoEditado){
-    p.pago=true;
-    p.pagamento=$('#editHistPagamento').value;
-    p.pagamentos={ [p.pagamento]: p.total };
-    p.saldoDevido=0;
-    p.troco=0;
-  }else if(valorRecebidoPreservar>0){
-    p.pagamentos=pagamentosAnteriores;
-    p.saldoDevido=Math.max(0,Math.round((Number(p.total)-valorRecebidoPreservar)*100)/100);
-    p.pago=p.saldoDevido<0.01;
-    const metodosRecebidos=Object.keys(p.pagamentos);
-    p.pagamento=metodosRecebidos.length===1?metodosRecebidos[0]:'misto';
-    p.troco=p.pago?Math.max(0,Math.round((valorRecebidoPreservar-Number(p.total))*100)/100):0;
-  }else{
-    p.pago=false;
-    p.pagamento='pendente';
-    p.pagamentos={};
-    p.saldoDevido=Math.max(0,Number(p.total)||0);
-    p.troco=0;
+  const campoData=$('#editHistData');
+  let datas=null;
+  try{if(!campoData.disabled)datas=window.DatasPedido.alterarDia(p,campoData.value)}catch(erro){return toast('⚠️ '+erro.message)}
+  const outrosCampos=valoresSemDataEdicaoHist();
+  const mudou=campo=>outrosCampos[campo]!==camposIniciaisEdicaoHist[campo];
+  const clienteAlterado=mudou('editHistNome')||mudou('editHistTelefone');
+  const financeiroAlterado=['editHistTotal','editHistTaxa','editHistPago','editHistPagamento'].some(mudou);
+  const pagoEditado=outrosCampos.editHistPago==='true';
+  let novoTotal,novaTaxa;
+  if(financeiroAlterado){
+    novoTotal=lerMoeda(outrosCampos.editHistTotal);
+    novaTaxa=lerMoeda(outrosCampos.editHistTaxa);
+    const minimo=novaTaxa+(Number(p.jurosPedido)||0);
+    if(novoTotal<minimo)return toast('Confira o total: ele precisa cobrir a taxa de entrega e os juros já registrados ('+moeda(minimo)+').');
   }
-  p.obs = $('#editHistObs').value.trim();
-  
-  salvar();
-  renderHistorico();
-  renderClientes();
-  renderDRE();
-  $('#modalEditarHist').classList.remove('aberto');
-  if($('#modalDetalhes').classList.contains('aberto')) $('#modalDetalhes').classList.remove('aberto');
-  toast('✏️ Pedido histórico editado!');
+  if(clienteAlterado||financeiroAlterado){
+    const nome=outrosCampos.editHistNome.trim()||'Balcão';
+    const chave=nome.toLocaleLowerCase('pt-BR');
+    const pago=financeiroAlterado?pagoEditado:p.pago;
+    if(!pago&&chave==='balcão')return toast('Informe o nome do cliente para registrar esta dívida.');
+    const vinculado=p.clienteId!=null?clientes.find(c=>String(c.id)===String(p.clienteId)):null;
+    const nomeNormalizado=c=>String(c?.nome||'').trim().toLocaleLowerCase('pt-BR');
+    let cliente=nomeNormalizado(vinculado)===chave?vinculado:clientes.find(c=>nomeNormalizado(c)===chave);
+    const telefone=outrosCampos.editHistTelefone.trim();
+    if(!cliente&&!pago){
+      cliente={id:uid(),numero:proxNumCliente(),nome,telefone,enderecos:[],dataCadastro:new Date().toISOString()};
+      clientes.push(cliente);
+      proximoNumeroCliente=proxNumCliente();
+    }
+    p.cliente=nome;
+    p.clienteId=cliente?.id??null;
+    p.clienteNumero=cliente?.numero??null;
+    p.telefone=telefone;
+  }
+  if(financeiroAlterado){
+    const totalAnterior=Math.max(0,Number(p.total)||0);
+    const pagamentosAnteriores=Object.fromEntries(Object.entries(p.pagamentos||{}).filter(([,valor])=>Number(valor)>0).map(([metodo,valor])=>[metodo,Number(valor)]));
+    const recebidoAnterior=Object.values(pagamentosAnteriores).reduce((s,v)=>s+v,0);
+    const saldoAnterior=Number(p.saldoDevido);
+    const teveAdicao=p.ultimaAlteracaoPedido?.tipo==='itens_adicionados'||(p.log||[]).some(l=>l.status==='itens_adicionados');
+    const saldoConfiavel=Number.isFinite(saldoAnterior)&&saldoAnterior>=0?saldoAnterior:(teveAdicao?Math.max(0,totalAnterior-recebidoAnterior):NaN);
+    const parcial=p.pago===false&&p.pagamento!=='pendente'&&recebidoAnterior>0&&saldoConfiavel>0&&Math.abs(recebidoAnterior+saldoConfiavel-totalAnterior)<0.05;
+
+    p.total=novoTotal;
+    p.taxaEntrega=novaTaxa;
+    p.subtotal=Math.max(0,novoTotal-novaTaxa);
+    p.subtotalBruto=arredondarCentavos(Math.max(0,p.subtotal+(Number(p.descontoPedido)||0)-(Number(p.jurosPedido)||0)));
+    p.lucro=p.subtotal-(p.custoTotal||0);
+    if(pagoEditado){
+      p.pago=true;
+      p.pagamento=outrosCampos.editHistPagamento;
+      p.pagamentos={[p.pagamento]:p.total};
+      p.saldoDevido=0;
+      p.troco=0;
+    }else if(parcial){
+      p.pagamentos=pagamentosAnteriores;
+      p.saldoDevido=Math.max(0,arredondarCentavos(p.total-recebidoAnterior));
+      p.pago=p.saldoDevido<0.01;
+      const metodos=Object.keys(p.pagamentos);
+      p.pagamento=metodos.length===1?metodos[0]:'misto';
+      p.troco=p.pago?Math.max(0,arredondarCentavos(recebidoAnterior-p.total)):0;
+    }else{
+      p.pago=false;
+      p.pagamento='pendente';
+      p.pagamentos={};
+      p.saldoDevido=Math.max(0,Number(p.total)||0);
+      p.troco=0;
+    }
+  }
+  if(mudou('editHistObs'))p.obs=outrosCampos.editHistObs.trim();
+  if(datas)Object.assign(p,datas);
+  return confirmarEdicaoHist(p);
 });
 
 $('#btnEditarDet').addEventListener('click', () => { 
@@ -4439,8 +4511,7 @@ function renderDRE() {
     const tipoPedido = p.tipo === 'entrega' ? 'entrega' : 'retirada';
     porTipo[tipoPedido] = (porTipo[tipoPedido] || 0) + subtotal;
     
-    const dataPedido = new Date(p.finalizadoEm || p.data);
-    const dia = Number.isNaN(dataPedido.getTime()) ? null : dataPedido.toISOString().slice(0, 10);
+    const dia = window.DatasPedido.diaBrasil(p.finalizadoEm || p.data);
     if (dia) {
       if (!porDia[dia]) porDia[dia] = { total: 0, custo: 0, qtd: 0, desp: 0, taxa: 0 };
       porDia[dia].total += subtotal;
@@ -6885,93 +6956,6 @@ document.addEventListener('click', function(e) {
     }
   }
 });
-document.addEventListener('click', function(e) {
-  
-  if (e.target && e.target.id === 'btnVendaManual') {
-    const agora = new Date();
-    document.getElementById('vmData').value = agora.toISOString().slice(0, 10);
-    document.getElementById('vmHora').value = agora.toTimeString().slice(0, 5);
-    document.getElementById('vmCliente').value = '';
-    document.getElementById('vmTotal').value = '';
-    document.getElementById('vmCusto').value = '';
-    document.getElementById('vmDescricao').value = '';
-    document.getElementById('vmStatus').value = 'true';
-    document.getElementById('vmPagamento').value = 'pix';
-    document.getElementById('modalVendaManual').classList.add('aberto');
-  }
-
-  if (e.target && e.target.id === 'btnFecharVendaManual') {
-    document.getElementById('modalVendaManual').classList.remove('aberto');
-  }
-
-  if (e.target && e.target.id === 'btnSalvarVendaManual') {
-    try {
-      const dataStr = document.getElementById('vmData').value;
-      const horaStr = document.getElementById('vmHora').value || '12:00';
-      const nome = document.getElementById('vmCliente').value.trim();
-      const total = lerMoeda(document.getElementById('vmTotal').value);
-      const custo = lerMoeda(document.getElementById('vmCusto').value);
-      const pgto = document.getElementById('vmPagamento').value;
-      const pago = document.getElementById('vmStatus').value === 'true';
-      const desc = document.getElementById('vmDescricao').value.trim();
-
-      if (!dataStr) return toast('⚠️ Informe a data');
-      if (!total || total <= 0) return toast('⚠️ Informe o valor total');
-
-      const dataCompleta = new Date(`${dataStr}T${horaStr}:00`).toISOString();
-
-      const vendaManual = {
-        id: uid(),
-        numero: 'M' + String(Date.now()).slice(-4),
-        numeroDia: 'M',
-        data: dataCompleta,
-        finalizadoEm: dataCompleta,
-        tipo: 'retirada',
-        cliente: nome || 'Venda Manual',
-        clienteId: null,
-        subtotal: total,
-        taxaEntrega: 0,
-        total: total,
-        custoTotal: custo,
-        lucro: total - custo,
-        pagamento: pgto,
-        pagamentos: {},
-        pago: pago,
-        status: 'finalizado',
-        itens: [
-          { 
-            produtoId: 'manual', 
-            nome: desc || 'Venda lançada manualmente', 
-            qtd: 1, 
-            precoBase: total, 
-            precoExtra: 0,
-            preco: total, 
-            custoUnit: custo,
-            ings: {}
-          }
-        ]
-      };
-      
-      vendaManual.pagamentos[pgto] = total;
-
-      historico.push(vendaManual);
-      
-      if (typeof recalcContadores === 'function') recalcContadores();
-      salvar(); 
-      
-      if (typeof renderHistorico === 'function') renderHistorico();
-      if (typeof renderDRE === 'function') renderDRE();
-      if (typeof renderStats === 'function') renderStats();
-      
-      document.getElementById('modalVendaManual').classList.remove('aberto');
-      toast('✅ Venda manual lançada com sucesso!');
-
-    } catch (err) {
-      console.error("Erro na venda manual:", err);
-      toast("Erro ao salvar: " + err.message);
-    }
-  }
-});
 window.vendaItensTemp = [];
 
 window.renderVmItens = function() {
@@ -7130,7 +7114,7 @@ setTimeout(function() {
     btn.id = 'btnVendaManual';
     btn.className = 'btn-mini';
     btn.style.cssText = 'min-height:44px; background:linear-gradient(180deg,#d4a23c,#8a6a1e); color:#1a1206; margin-left: 6px;';
-    btn.innerHTML = '➕ Lançar Venda';
+    btn.textContent = '➕ Lançar venda antiga';
     btn.onclick = function() { window.abrirVendaManual(); };
     barraHist.appendChild(btn);
   }
@@ -7140,13 +7124,13 @@ setTimeout(function() {
     const modalHtml = `
     <div id="modalVendaManual" class="modal">
       <div class="modal-box" style="max-width:480px">
-        <h3>📝 Lançar Venda Manual</h3>
+        <h3>📝 Lançar venda antiga</h3>
         <div class="aviso-copia" style="background:rgba(212,162,60,.08);border-color:var(--gold-dark);color:var(--gold-2)">
           💡 Use esta opção para registrar vendas antigas ou que não passaram pelo PDV.
         </div>
         <div class="dupla">
-          <div class="campo"><label>Data *</label><input id="vmData" type="date"></div>
-          <div class="campo"><label>Horário</label><input id="vmHora" type="time"></div>
+          <div class="campo"><label for="vmData">Data da venda *</label><input id="vmData" type="date"></div>
+          <div class="campo"><label for="vmHora">Horário</label><input id="vmHora" type="time"></div>
         </div>
         <div class="campo"><label>Nome do Cliente</label><input id="vmCliente" placeholder="Ex: João Silva (ou deixe em branco)"></div>
         <div class="dupla">
@@ -7181,8 +7165,8 @@ setTimeout(function() {
           </div>
         </div>
         <div class="modal-acoes" style="margin-top:15px;">
-          <button type="button" class="btn-fantasma" onclick="document.getElementById('modalVendaManual').classList.remove('aberto')">Cancelar</button>
-          <button type="button" class="btn-primario" onclick="window.salvarVendaManual()">💾 Lançar Venda</button>
+          <button type="button" id="btnCancelarVendaManual" class="btn-fantasma" onclick="document.getElementById('modalVendaManual').classList.remove('aberto')">Cancelar</button>
+          <button type="button" id="btnSalvarVendaManual" class="btn-primario" onclick="window.salvarVendaManual()">💾 Lançar venda</button>
         </div>
       </div>
     </div>`;
@@ -7236,16 +7220,33 @@ window.calcularTotaisVm = function() {
   if(elCusto) elCusto.textContent = moeda(custo);
 };
 
+const vendasManuaisPendentes=new Map();
+let enviandoVendaManual=false;
+function atualizarBloqueioVendaManual(){
+  const modal=$('#modalVendaManual');
+  const pendente=vendasManuaisPendentes.has(lojaAtivaId);
+  modal.querySelectorAll('input,select,button:not(#btnSalvarVendaManual):not(#btnCancelarVendaManual)').forEach(el=>el.disabled=enviandoVendaManual||pendente);
+  $('#btnCancelarVendaManual').disabled=enviandoVendaManual;
+  $('#btnCancelarVendaManual').textContent=pendente?'Fechar':'Cancelar';
+  $('#btnSalvarVendaManual').disabled=enviandoVendaManual;
+  $('#btnSalvarVendaManual').textContent=enviandoVendaManual?'Salvando…':pendente?'↻ Tentar salvar':'💾 Lançar venda';
+}
+
 window.abrirVendaManual = function() {
-  const agora = new Date();
-  document.getElementById('vmData').value = agora.toISOString().slice(0, 10);
-  document.getElementById('vmHora').value = agora.toTimeString().slice(0, 5);
-  document.getElementById('vmCliente').value = '';
-  document.getElementById('vmStatus').value = 'true';
-  document.getElementById('vmPagamento').value = 'pix';
-  window.vendaItensTemp = [];
+  const modal=$('#modalVendaManual');
+  if(!souGerente()||!modal||enviandoVendaManual||modal.classList.contains('aberto'))return;
+  const pendente=vendasManuaisPendentes.get(lojaAtivaId);
+  const agora=new Date();
+  $('#vmData').max=window.DatasPedido.diaBrasil(agora);
+  $('#vmData').value=window.DatasPedido.diaBrasil(pendente?.data||agora);
+  $('#vmHora').value=window.DatasPedido.horaBrasil(pendente?.data||agora);
+  $('#vmCliente').value=pendente?.cliente||'';
+  $('#vmStatus').value=pendente?.pago===false?'false':'true';
+  $('#vmPagamento').value=pendente?.pago?pendente.pagamento:'pix';
+  window.vendaItensTemp=pendente?pendente.itens.map(it=>({nome:it.nome,qtd:it.qtd,valor:it.preco,custo:it.custoUnit})):[];
   window.renderVmItens();
-  document.getElementById('modalVendaManual').classList.add('aberto');
+  atualizarBloqueioVendaManual();
+  modal.classList.add('aberto');
 };
 
 window.adicionarItemVendaManual = function() {
@@ -7278,53 +7279,57 @@ window.atualizarVmCusto = function(idx, valor) {
   window.calcularTotaisVm();
 };
 
-window.salvarVendaManual = function() {
-  try {
-    const dataStr = document.getElementById('vmData').value;
-    const horaStr = document.getElementById('vmHora').value || '12:00';
-    const nome = document.getElementById('vmCliente').value.trim();
-    const pgto = document.getElementById('vmPagamento').value;
-    const pago = document.getElementById('vmStatus').value === 'true';
-
-    if (!dataStr) return toast('⚠️ Informe a data');
-    const itensValidos = window.vendaItensTemp.filter(it => it.nome.trim() && it.qtd > 0);
-    if (itensValidos.length === 0) return toast('⚠️ Adicione pelo menos um item');
-
-    const dataCompleta = new Date(`${dataStr}T${horaStr}:00`).toISOString();
-    let totalVenda = 0;
-    let custoTotal = 0;
-    
-    const itensFormatados = itensValidos.map(it => {
-      const precoBase = it.valor || 0;
-      const custoUnit = it.custo || 0;
-      totalVenda += (it.qtd * precoBase);
-      custoTotal += (it.qtd * custoUnit);
-      return {
-        produtoId: 'manual', nome: it.nome, qtd: it.qtd, precoBase: precoBase, precoExtra: 0, preco: precoBase, custoUnit: custoUnit, ings: {}
-      };
-    });
-
-    const vendaManual = {
-      id: uid(), numero: 'M' + String(Date.now()).slice(-4), numeroDia: 'M', data: dataCompleta, finalizadoEm: dataCompleta,
-      tipo: 'retirada', cliente: nome || 'Venda Manual', clienteId: null, subtotal: totalVenda, taxaEntrega: 0, total: totalVenda,
-      custoTotal: custoTotal, lucro: totalVenda - custoTotal, pagamento: pgto, pagamentos: {}, pago: pago, status: 'finalizado', itens: itensFormatados
+window.salvarVendaManual = async function() {
+  if(!souGerente()||enviandoVendaManual)return;
+  if(!window.__authPermitido)return toast('⚠️ Conecte ao Supabase para salvar a venda.');
+  const loja=lojaAtivaId;
+  let venda=vendasManuaisPendentes.get(loja);
+  if(!venda){
+    const data=$('#vmData').value;
+    const hora=$('#vmHora').value||'12:00';
+    let instante;
+    try{instante=window.DatasPedido.criarData(data,hora)}catch(erro){return toast('⚠️ '+erro.message)}
+    const nome=$('#vmCliente').value.trim();
+    const cliente=nome?clienteDoPedido({cliente:nome}):null;
+    const metodo=$('#vmPagamento').value;
+    const pago=$('#vmStatus').value==='true';
+    const itens=window.vendaItensTemp.filter(it=>it.nome.trim()&&it.qtd>0).map(it=>({
+      produtoId:'manual',nome:it.nome.trim(),qtd:it.qtd,precoBase:it.valor||0,precoExtra:0,preco:it.valor||0,custoUnit:it.custo||0,ings:{}
+    }));
+    if(!itens.length)return toast('⚠️ Adicione pelo menos um item.');
+    const total=arredondarCentavos(itens.reduce((s,it)=>s+it.qtd*it.preco,0));
+    const custoTotal=arredondarCentavos(itens.reduce((s,it)=>s+it.qtd*it.custoUnit,0));
+    const id=uid();
+    venda={
+      id,numero:'M'+id.slice(-6),numeroDia:'M',data:instante,finalizadoEm:instante,tipo:'retirada',
+      cliente:cliente?.nome||nome||'Venda Manual',clienteId:cliente?.id??null,clienteNumero:cliente?.numero??null,
+      subtotal:total,taxaEntrega:0,total,custoTotal,lucro:arredondarCentavos(total-custoTotal),
+      pagamento:pago?metodo:'pendente',pagamentos:pago?{[metodo]:total}:{},
+      pago,saldoDevido:pago?0:total,status:'finalizado',itens
     };
-    
-    vendaManual.pagamentos[pgto] = totalVenda;
-    historico.push(vendaManual);
-    
-    if (typeof recalcContadores === 'function') recalcContadores();
-    salvar(); 
-    
-    if (typeof renderHistorico === 'function') renderHistorico();
-    if (typeof renderDRE === 'function') renderDRE();
-    if (typeof renderStats === 'function') renderStats();
-    
-    document.getElementById('modalVendaManual').classList.remove('aberto');
-    toast('✅ Venda manual lançada com sucesso!');
-  } catch (err) {
-    console.error(err);
-    toast("Erro ao salvar: " + err.message);
+    vendasManuaisPendentes.set(loja,venda);
+  }
+  if(!historico.some(p=>String(p.id)===String(venda.id)))historico.push(venda);
+  enviandoVendaManual=true;
+  atualizarBloqueioVendaManual();
+  try{
+    const resultado=await salvar();
+    if(!resultado?.ok){toast('⚠️ Venda ainda não confirmada. Toque em Tentar salvar para continuar.');return}
+    vendasManuaisPendentes.delete(loja);
+    if(loja===lojaAtivaId){
+      mostrarPedidoNoHistorico(venda);
+      renderClientes();
+      renderDRE();
+      renderStats();
+      $('#modalVendaManual').classList.remove('aberto');
+      toast('✅ Venda lançada no histórico!');
+    }
+  }catch(erro){
+    console.warn('Falha ao confirmar venda manual:',erro);
+    toast('⚠️ Venda ainda não confirmada. Toque em Tentar salvar para continuar.');
+  }finally{
+    enviandoVendaManual=false;
+    atualizarBloqueioVendaManual();
   }
 };
 (function(){
