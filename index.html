@@ -3839,7 +3839,20 @@ $('#btnEditarDet').addEventListener('click', () => {
   if(id) abrirModalEditarHist(id); 
 });
 function acharPedidoHist(id){return historico.find(p=>p.id===id)||pedidos.find(p=>p.id===id)}
-function excluirPedidoHist(id){if(!souGerente())return toast('🔒 Só o gerente');const p=acharPedidoHist(id);if(!p)return toast('Pedido não encontrado');if(!confirm(`⚠️ Excluir DEFINITIVAMENTE o pedido #${numeroPedidoExibicao(p)}?\n\nValor: ${moeda(p.total)}\nCliente: ${p.cliente||'Balcão'}\n\nEsta ação não pode ser desfeita!`))return;historico=historico.filter(x=>x.id!==id);pedidos=pedidos.filter(x=>x.id!==id);salvar();renderHistorico();renderTudo();$('#modalDetalhes').classList.remove('aberto');toast(`🗑️ Pedido #${numeroPedidoExibicao(p)} excluído do histórico`)}
+function excluirPedidoHist(id){
+  if(!souGerente())return toast('🔒 Só o gerente');
+  const p=acharPedidoHist(id);
+  if(!p)return toast('Pedido não encontrado');
+  const avisoEstoque=p.baixaEstoqueVendaManual?.length?'\n\nSe precisar devolver os itens, ajuste o estoque após excluir.':'';
+  if(!confirm(`⚠️ Excluir DEFINITIVAMENTE o pedido #${numeroPedidoExibicao(p)}?\n\nValor: ${moeda(p.total)}\nCliente: ${p.cliente||'Balcão'}${avisoEstoque}\n\nEsta ação não pode ser desfeita!`))return;
+  historico=historico.filter(x=>x.id!==id);
+  pedidos=pedidos.filter(x=>x.id!==id);
+  salvar();
+  renderHistorico();
+  renderTudo();
+  $('#modalDetalhes').classList.remove('aberto');
+  toast(`🗑️ Pedido #${numeroPedidoExibicao(p)} excluído do histórico`);
+}
 function abrirDetalhesPedido(id){const p=acharPedidoHist(id);if(!p)return toast('Pedido não encontrado');const dt=new Date(p.finalizadoEm||p.data);$('#detTitulo').textContent=`📋 Pedido #${numeroPedidoExibicao(p)} — ${dt.toLocaleString('pt-BR')}`;const pgto=labelPagamentosResumo(p);const pagsDet=pagamentosDoPedido(p);const pagsDetalheHtml=pagsDet.length>1?`<div class="hist-detalhe-linha"><span class="lbl">Divisão</span><span class="vl">${pagsDet.map(([k,v])=>{const L=PAGAMENTO_LABEL[k]||{txt:k};return `${esc(L.txt)}: ${moeda(v)}`}).join('<br>')}</span></div>`:'';const itensHtml=p.itens.map(it=>{const paoTxt=it.paoNome?`<div class="pao">🥖 ${esc(it.paoNome)}</div>`:'';let ingsTxt='';const ings=it.ings||{};const base=it.ingsBase||{};Object.entries(ings).filter(([_,v])=>v>0).forEach(([iid,q])=>{const bq=base[iid]||0;const dif=q-bq;const ic=iconeIng(iid);const nm=nomeIng(iid);if(dif>0)ingsTxt+=`<span class="add">+${dif} ${ic} ${esc(nm)}</span><br>`;else if(dif<0)ingsTxt+=`<span class="rem">−${Math.abs(dif)} ${ic} ${esc(nm)}</span><br>`;else ingsTxt+=`<span>${q}× ${ic} ${esc(nm)}</span><br>`});return `<div class="hist-item-bloco"><div class="nome"><span class="qtd">${it.qtd}×</span>${esc(it.nome)}</div>${paoTxt}${ingsTxt?`<div class="ings">${ingsTxt}</div>`:''}<div class="preco-item">${moeda(it.preco*it.qtd)}</div></div>`}).join('');const subtotal=p.subtotal!==undefined?p.subtotal:(p.total-(p.taxaEntrega||0));$('#detConteudo').innerHTML=`<div class="hist-detalhe-secao"><h4>👤 Cliente</h4><div class="hist-detalhe-linha"><span class="lbl">Nome</span><span class="vl">${esc(p.cliente||'Balcão')} ${p.clienteNumero?'(N° '+pad(p.clienteNumero)+')':''}</span></div>${p.telefone?`<div class="hist-detalhe-linha"><span class="lbl">Telefone</span><span class="vl">${esc(p.telefone)}</span></div>`:''}${p.endereco?`<div class="hist-detalhe-linha"><span class="lbl">Endereço</span><span class="vl">${esc(p.endereco)} ${esc(p.enderecoNumero||'')} ${esc(p.enderecoBairro||'')}</span></div>`:''}</div><div class="hist-detalhe-secao"><h4>📦 Itens</h4>${itensHtml}</div><div class="hist-detalhe-secao"><h4>💳 Pagamento & Tipo</h4><div class="hist-detalhe-linha"><span class="lbl">Tipo</span><span class="vl">${p.tipo==='entrega'?'🛵 Entrega':'🏪 Retirada'}</span></div>${p.motoboyNome?`<div class="hist-detalhe-linha"><span class="lbl">Entregue por</span><span class="vl">🛵 ${esc(p.motoboyNome)}</span></div>`:""}<div class="hist-detalhe-linha"><span class="lbl">Pagamento</span><span class="vl">${esc(pgto.txt)} ${p.pago?'✅ Pago':'❌ A receber'}</span></div>${pagsDetalheHtml}${p.troco>0?`<div class="hist-detalhe-linha"><span class="lbl">💰 Troco</span><span class="vl" style="color:var(--green)">${moeda(p.troco)}</span></div>`:''}${p.obs?`<div class="hist-detalhe-linha"><span class="lbl">Observação</span><span class="vl">${esc(p.obs)}</span></div>`:''}</div><div class="hist-detalhe-secao"><h4>💰 Financeiro</h4>${p.descontoPedido>0?`<div class="hist-detalhe-linha"><span class="lbl">Desconto aplicado</span><span class="vl">− ${moeda(p.descontoPedido)}</span></div>`:''}${p.jurosPedido>0?`<div class="hist-detalhe-linha"><span class="lbl">Juros aplicados</span><span class="vl">+ ${moeda(p.jurosPedido)}</span></div>`:''}<div class="hist-detalhe-linha"><span class="lbl">Receita sem taxa (com ajustes)</span><span class="vl">${moeda(subtotal)}</span></div>${p.taxaEntrega>0?`<div class="hist-detalhe-linha"><span class="lbl">🛵 Taxa recebida</span><span class="vl" style="color:var(--blue)">+${moeda(p.taxaEntrega)}</span></div><div class="hist-detalhe-linha"><span class="lbl">🛵 Taxa paga ao motoboy</span><span class="vl" style="color:var(--red)">−${moeda(p.taxaEntrega)}</span></div>`:''}<div class="hist-detalhe-linha"><span class="lbl"><b>Total cobrado do cliente</b></span><span class="vl" style="color:var(--gold-2)">${moeda(p.total)}</span></div><div class="hist-detalhe-linha"><span class="lbl">Custo produtos</span><span class="vl" style="color:var(--red)">−${moeda(p.custoTotal||0)}</span></div><div class="hist-detalhe-linha"><span class="lbl"><b>Lucro bruto (s/ taxa)</b></span><span class="vl" style="color:var(--green)">${moeda(subtotal-(p.custoTotal||0))}</span></div></div>`;$('#modalDetalhes').classList.add('aberto');$('#btnReimprimirDet').dataset.id=id;$('#btnExcluirDet').dataset.id=id;
 $('#btnEditarDet').dataset.id=id;}
 $('#btnFecharDet').addEventListener('click',()=>$('#modalDetalhes').classList.remove('aberto'));
@@ -5265,13 +5278,14 @@ function capturarEstado(){
     categoriasIngredientesEditadas:objetoLocalPDV('rei_chapa_catedit_ing'),
   };
 }
-async function subirParaServidor(){
+async function subirParaServidor(operacaoVendaManual = null){
   if(!window.__authPermitido||!supa){var erroConexao=new Error('Supabase indisponível. A alteração não foi salva.');toast('⚠️ Sem conexão confirmada com o Supabase. Esta alteração não foi salva.');return{ok:false,error:erroConexao}}
   salvarPendente=true;
   if(salvandoRemoto)return promessaSincronizacao;
   salvandoRemoto=true;
   let gravacaoConfirmadaNoEnvio=false;
   let notaCompraConfirmadaNoEnvio=false;
+  let vendaManualConfirmada=false;
   promessaSincronizacao=(async function(){
     try{
       do{
@@ -5282,26 +5296,45 @@ async function subirParaServidor(){
         let dadosBase=estadoBaseSincronizado&&clonarDadosEstado(estadoBaseSincronizado);
         let versaoBase=ultimaAtualizacao,mesclouDados=false,confirmada=false;
         if(!versaoBase||!dadosBase)throw new Error('Não foi possível confirmar a versão atual do servidor.');
+        if(operacaoVendaManual){
+          const {data:remoto,error}=await supa.from('estado').select('*').eq('id','atual').maybeSingle();
+          if(error)throw error;
+          if(!remoto?.dados)throw new Error('Não foi possível conferir o saldo atual do estoque.');
+          if(remoto.atualizado_em!==versaoBase){
+            dadosLocal=mesclarEstadosConcorrentes(dadosBase,dadosLocal,remoto.dados);
+            dadosBase=clonarDadosEstado(remoto.dados);
+            versaoBase=remoto.atualizado_em;
+            mesclouDados=true;
+          }
+        }
         for(let tentativa=0;tentativa<24;tentativa++){
           if(!window.ComprasDuplicadas)throw new Error('A conferência de notas repetidas não foi carregada. Atualize o app antes de salvar.');
-          window.ComprasDuplicadas.validarEstado(dadosBase,dadosLocal);
+          const dadosGravados=operacaoVendaManual
+            ? projetarVendaManualComBaixa(clonarDadosEstado(dadosLocal),operacaoVendaManual)
+            : dadosLocal;
+          window.ComprasDuplicadas.validarEstado(dadosBase,dadosGravados);
           const agora=new Date().toISOString();
           atualizacoesProprias.add(agora);
           setTimeout(function(){atualizacoesProprias.delete(agora)},60000);
-          const{data,error}=await supa.from('estado').update({dados:dadosLocal,atualizado_em:agora}).eq('id','atual').eq('atualizado_em',versaoBase).select('id');
+          const{data,error}=await supa.from('estado').update({dados:dadosGravados,atualizado_em:agora}).eq('id','atual').eq('atualizado_em',versaoBase).select('id');
           if(error){atualizacoesProprias.delete(agora);throw error}
           if(data&&data.length){
             confirmada=true;
             gravacaoConfirmadaNoEnvio=true;
-            if(notaCompraEmSincronizacaoId&&ehNotaCompraSalva(buscarNotaPorId(dadosLocal,notaCompraEmSincronizacaoId)))notaCompraConfirmadaNoEnvio=true;
+            const gravouVendaManual=!!operacaoVendaManual;
+            if(gravouVendaManual){
+              vendaManualConfirmada=true;
+              operacaoVendaManual=null;
+            }
+            if(notaCompraEmSincronizacaoId&&ehNotaCompraSalva(buscarNotaPorId(dadosGravados,notaCompraEmSincronizacaoId)))notaCompraConfirmadaNoEnvio=true;
             if(revisaoEnviada===revisaoLocal){
               ultimaAtualizacao=agora;
-              estadoBaseSincronizado=clonarDadosEstado(dadosLocal);
-              if(mesclouDados)aplicarDadosEstadoAtual(dadosLocal);
+              estadoBaseSincronizado=clonarDadosEstado(dadosGravados);
+              if(mesclouDados||gravouVendaManual)aplicarDadosEstadoAtual(dadosGravados);
             }else{
-              if(mesclouDados){var estadoAtual=clonarDadosEstado(capturarEstado()),estadoRebaseado=mesclarEstadosConcorrentes(dadosEnviados,estadoAtual,dadosLocal);aplicarDadosEstadoAtual(estadoRebaseado)}
+              if(mesclouDados||gravouVendaManual){var estadoAtual=clonarDadosEstado(capturarEstado()),estadoRebaseado=mesclarEstadosConcorrentes(dadosEnviados,estadoAtual,dadosGravados);aplicarDadosEstadoAtual(estadoRebaseado)}
               ultimaAtualizacao=agora;
-              estadoBaseSincronizado=clonarDadosEstado(dadosLocal);
+              estadoBaseSincronizado=clonarDadosEstado(dadosGravados);
               estadoLocalSujo=true;
               salvarPendente=true;
             }
@@ -5313,7 +5346,7 @@ async function subirParaServidor(){
           if(!remoto||!remoto.dados)throw new Error('O estado atual não pôde ser relido; nenhuma cópia foi substituída.');
           if(remoto.atualizado_em===versaoBase)throw new Error('O Supabase não confirmou a gravação. Confira a conexão e a permissão de atualização; sua nota continua como rascunho.');
           const notaId=notaCompraEmSincronizacaoId;
-          if(notaId&&revisaoEnviada===revisaoLocal&&notaCompraIgual(buscarNotaPorId(dadosLocal,notaId),buscarNotaPorId(remoto.dados,notaId))){
+          if(!operacaoVendaManual&&notaId&&revisaoEnviada===revisaoLocal&&notaCompraIgual(buscarNotaPorId(dadosLocal,notaId),buscarNotaPorId(remoto.dados,notaId))){
             notaCompraConfirmadaNoEnvio=true;
             const estadoIdempotente=mesclarEstadosConcorrentes(dadosBase,dadosLocal,remoto.dados);
             if(dadosIguais(estadoIdempotente,remoto.dados)){
@@ -5347,9 +5380,10 @@ async function subirParaServidor(){
     }catch(e){
       console.warn('Falha ao sincronizar estado:',e);
       salvarPendente=false;
+      if(e?.code==='VENDA_ANTIGA_ESTOQUE')return{ok:false,error:e};
       toast(e&&e.code==='COMPRA_DUPLICADA'?'⚠️ '+e.message+' Confira o histórico no servidor e não crie outra nota com os mesmos dados. Os campos continuam apenas nesta tela.':gravacaoConfirmadaNoEnvio?'⚠️ Uma gravação foi confirmada, mas as alterações seguintes não. Elas continuam só na memória desta tela; confira antes de tentar salvar de novo.':'⚠️ O Supabase não confirmou a gravação. Ela não foi salva; os campos continuam apenas nesta tela.');
       if(typeof window.__falharRascunhoCompraSincronizacao==='function')window.__falharRascunhoCompraSincronizacao();
-      return{ok:false,conflict:!!(e&&(e.code==='COMPRA_DUPLICADA'||/Conflito|editada em dois aparelhos/.test(e.message||''))),persisted:notaCompraConfirmadaNoEnvio,error:e};
+      return{ok:false,conflict:!!(e&&(e.code==='COMPRA_DUPLICADA'||/Conflito|editada em dois aparelhos/.test(e.message||''))),persisted:notaCompraConfirmadaNoEnvio,vendaManualConfirmada,error:e};
     }finally{
       salvandoRemoto=false;
       promessaSincronizacao=null;
@@ -7150,9 +7184,23 @@ setTimeout(function() {
           </div>
         </div>
         <div class="campo">
-          <label>🛒 Itens da Venda</label>
+          <label for="vmProdutoCatalogo">Adicionar do catálogo</label>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px">
+            <select id="vmProdutoCatalogo" onchange="atualizarBloqueioVendaManual()"></select>
+            <button type="button" class="btn-mini azul" id="btnVmAddCatalogo" onclick="window.adicionarProdutoVendaManual()" disabled>Adicionar</button>
+          </div>
           <div class="lista-itens-compra" id="vmItensLista" style="min-height:100px; max-height:250px; overflow-y:auto;"></div>
-          <button type="button" class="btn-add-item-compra" id="btnVmAddItem" onclick="window.adicionarItemVendaManual()" style="margin-top:6px;">➕ Adicionar Item</button>
+          <button type="button" class="btn-add-item-compra" id="btnVmAddItem" onclick="window.adicionarItemVendaManual()" style="margin-top:6px;">➕ Adicionar item manual</button>
+        </div>
+        <div class="campo aviso-copia">
+          <label for="vmBaixarEstoque" style="display:flex;align-items:center;gap:8px;color:var(--txt);text-transform:none">
+            <input id="vmBaixarEstoque" type="checkbox" aria-describedby="vmAjudaEstoque" style="width:18px;min-height:18px;flex:none;margin:0;accent-color:var(--gold)">
+            Dar baixa no estoque
+          </label>
+          <div id="vmAjudaEstoque" style="font-size:12px;color:var(--muted)">
+            Marque só se a saída ainda falta no estoque. Ex.: de 10 Coca-Colas, vendeu 3. O saldo passa para 7. Se o app já mostra 7, deixe desmarcado.
+            Para lanches, confira se o pão e os ingredientes são os mesmos do cadastro atual.
+          </div>
         </div>
         <div class="resumo-total-compra">
           <div class="linha-resumo total" style="font-size:15px; margin-top:0;">
@@ -7184,7 +7232,7 @@ window.renderVmItens = function() {
   const prodOpts = '<datalist id="vmListaProd">' + produtos.map(p => `<option value="${esc(p.nome)}">`).join('') + '</datalist>';
 
   if(!window.vendaItensTemp.length) {
-    cont.innerHTML = prodOpts + '<div style="color:var(--muted);font-size:12px;text-align:center;padding:16px;background:#171719;border:1px dashed var(--iron-5);border-radius:10px">Nenhum item. Toque em <b>➕ Adicionar</b>.</div>';
+    cont.innerHTML = prodOpts + '<div style="color:var(--muted);font-size:12px;text-align:center;padding:16px;background:#171719;border:1px dashed var(--iron-5);border-radius:10px">Escolha um produto do catálogo ou adicione um item manual.</div>';
     window.calcularTotaisVm();
     return;
   }
@@ -7222,10 +7270,82 @@ window.calcularTotaisVm = function() {
 
 const vendasManuaisPendentes=new Map();
 let enviandoVendaManual=false;
+function erroBaixaVendaManual(mensagem){
+  return Object.assign(new Error(mensagem),{code:'VENDA_ANTIGA_ESTOQUE'});
+}
+function planejarBaixaVendaManual(itens){
+  const movimentos=new Map();
+  function incluir(colecao,id,qtd){
+    if(!Number.isFinite(qtd)||qtd<=0)return;
+    const chave=colecao+'|'+id;
+    const movimento=movimentos.get(chave)||{colecao,id:String(id),qtd:0};
+    movimento.qtd+=qtd;
+    movimentos.set(chave,movimento);
+  }
+  for(const item of itens){
+    const produto=produtos.find(p=>String(p.id)===String(item.produtoId));
+    if(!produto)throw erroBaixaVendaManual('Para dar baixa, adicione '+item.nome+' pelo catálogo ou deixe a opção desmarcada.');
+    if(produto.isIng){
+      incluir('ingredientes',produto.ingredienteId||String(produto.id).replace(/^ing_/,''),item.qtd);
+      continue;
+    }
+    if(usaLoteRefeicao(produto)){
+      incluir('produtos',produto.id,item.qtd);
+      continue;
+    }
+    if(produto.pao)incluir('paes',produto.pao,item.qtd);
+    else if(!ehRefeicao(produto))incluir('produtos',produto.id,item.qtd);
+    for(const [id,qtd] of Object.entries(produto.ingredientes||{})){
+      incluir('ingredientes',id,Number(qtd)*item.qtd);
+    }
+  }
+  if(!movimentos.size)throw erroBaixaVendaManual('Os itens desta venda não têm saldo para descontar. Deixe a opção desmarcada para registrar a venda.');
+  return Array.from(movimentos.values());
+}
+function projetarVendaManualComBaixa(dados,{loja,venda}){
+  const estado=dados.porLoja?.[loja];
+  if(!estado)throw new Error('A loja da venda não foi encontrada.');
+  const historicoLoja=estado.historico||(estado.historico=[]);
+  const registrada=historicoLoja.find(p=>String(p.id)===String(venda.id));
+  if(registrada){
+    if(!dadosIguais(registrada.baixaEstoqueVendaManual,venda.baixaEstoqueVendaManual))throw new Error('Conflito no registro desta venda antiga.');
+    return dados;
+  }
+  for(const {colecao,id,qtd} of venda.baixaEstoqueVendaManual){
+    const item=(estado[colecao]||[]).find(p=>String(p.id)===id);
+    if(!item)throw erroBaixaVendaManual('Um item do estoque saiu do cadastro. Confira os produtos ou deixe a opção desmarcada.');
+    const ingrediente=colecao==='ingredientes';
+    const reservado=loja===lojaAtivaId
+      ? (ingrediente?reservadoIng(id):colecao==='paes'?reservadoPao(id):reservadoProprio(id))
+      : 0;
+    const saldo=Number(item.estoque)||0;
+    if(!(ingrediente&&item.semEstoque)&&saldo-reservado+1e-9<qtd){
+      throw erroBaixaVendaManual('Estoque insuficiente de '+item.nome+'. Confira a quantidade ou deixe a opção desmarcada.');
+    }
+    if(ingrediente){
+      consumirSaldoIngrediente(item,qtd);
+      if(!item.semEstoque)item.estoque=Math.max(0,item.estoque);
+    }else item.estoque=Math.max(0,saldo-qtd);
+  }
+  historicoLoja.push(clonarDadosEstado(venda));
+  return dados;
+}
+async function gravarVendaManualComBaixa(loja,venda){
+  while(salvandoRemoto)await promessaSincronizacao;
+  return subirParaServidor({loja,venda});
+}
+function preencherCatalogoVendaManual(){
+  const seletor=$('#vmProdutoCatalogo');
+  const catalogo=produtos.filter(p=>p?.id!=null&&String(p.nome||'').trim()).sort((a,b)=>compararTextoCadastro(a.nome,b.nome));
+  seletor.innerHTML='<option value="">'+(catalogo.length?'Selecione um produto':'Catálogo sem produtos')+'</option>'+
+    catalogo.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nome+(p.categoria?' · '+p.categoria:''))+'</option>').join('');
+  seletor.value='';
+}
 function atualizarBloqueioVendaManual(){
   const modal=$('#modalVendaManual');
   const pendente=vendasManuaisPendentes.has(lojaAtivaId);
   modal.querySelectorAll('input,select,button:not(#btnSalvarVendaManual):not(#btnCancelarVendaManual)').forEach(el=>el.disabled=enviandoVendaManual||pendente);
+  $('#btnVmAddCatalogo').disabled=enviandoVendaManual||pendente||!$('#vmProdutoCatalogo').value;
   $('#btnCancelarVendaManual').disabled=enviandoVendaManual;
   $('#btnCancelarVendaManual').textContent=pendente?'Fechar':'Cancelar';
   $('#btnSalvarVendaManual').disabled=enviandoVendaManual;
@@ -7243,10 +7363,28 @@ window.abrirVendaManual = function() {
   $('#vmCliente').value=pendente?.cliente||'';
   $('#vmStatus').value=pendente?.pago===false?'false':'true';
   $('#vmPagamento').value=pendente?.pago?pendente.pagamento:'pix';
-  window.vendaItensTemp=pendente?pendente.itens.map(it=>({nome:it.nome,qtd:it.qtd,valor:it.preco,custo:it.custoUnit})):[];
+  $('#vmBaixarEstoque').checked=!!pendente?.baixaEstoqueVendaManual;
+  window.vendaItensTemp=pendente?pendente.itens.map(it=>({produtoId:it.produtoId,nome:it.nome,qtd:it.qtd,valor:it.preco,custo:it.custoUnit})):[];
+  preencherCatalogoVendaManual();
   window.renderVmItens();
   atualizarBloqueioVendaManual();
   modal.classList.add('aberto');
+};
+
+window.adicionarProdutoVendaManual=function(){
+  if(!souGerente()||enviandoVendaManual||vendasManuaisPendentes.has(lojaAtivaId))return;
+  const seletor=$('#vmProdutoCatalogo');
+  if(!seletor.value)return;
+  const produto=produtos.find(p=>String(p?.id)===seletor.value);
+  if(!produto){
+    preencherCatalogoVendaManual();
+    atualizarBloqueioVendaManual();
+    return toast('Esse produto saiu do catálogo. Escolha outro ou adicione um item manual.');
+  }
+  window.vendaItensTemp.push({produtoId:produto.id,nome:produto.nome,qtd:1,valor:Number(produto.preco)||0,custo:Number(produto.custo)||0});
+  seletor.value='';
+  window.renderVmItens();
+  atualizarBloqueioVendaManual();
 };
 
 window.adicionarItemVendaManual = function() {
@@ -7255,7 +7393,9 @@ window.adicionarItemVendaManual = function() {
 };
 
 window.atualizarVmNome = function(idx, valor) {
-  window.vendaItensTemp[idx].nome = valor;
+  const item=window.vendaItensTemp[idx];
+  if(item.nome!==valor)delete item.produtoId;
+  item.nome=valor;
   const prod = produtos.find(p => p.nome.toLowerCase() === valor.toLowerCase());
   if(prod) {
     window.vendaItensTemp[idx].valor = prod.preco;
@@ -7293,8 +7433,8 @@ window.salvarVendaManual = async function() {
     const cliente=nome?clienteDoPedido({cliente:nome}):null;
     const metodo=$('#vmPagamento').value;
     const pago=$('#vmStatus').value==='true';
-    const itens=window.vendaItensTemp.filter(it=>it.nome.trim()&&it.qtd>0).map(it=>({
-      produtoId:'manual',nome:it.nome.trim(),qtd:it.qtd,precoBase:it.valor||0,precoExtra:0,preco:it.valor||0,custoUnit:it.custo||0,ings:{}
+    const itens=window.vendaItensTemp.filter(it=>it.nome.trim()&&Number.isFinite(it.qtd)&&it.qtd>0).map(it=>({
+      produtoId:it.produtoId??'manual',nome:it.nome.trim(),qtd:it.qtd,precoBase:it.valor||0,precoExtra:0,preco:it.valor||0,custoUnit:it.custo||0,ings:{}
     }));
     if(!itens.length)return toast('⚠️ Adicione pelo menos um item.');
     const total=arredondarCentavos(itens.reduce((s,it)=>s+it.qtd*it.preco,0));
@@ -7307,22 +7447,35 @@ window.salvarVendaManual = async function() {
       pagamento:pago?metodo:'pendente',pagamentos:pago?{[metodo]:total}:{},
       pago,saldoDevido:pago?0:total,status:'finalizado',itens
     };
+    if($('#vmBaixarEstoque').checked){
+      try{venda.baixaEstoqueVendaManual=planejarBaixaVendaManual(itens)}
+      catch(erro){return toast('⚠️ '+erro.message)}
+    }
     vendasManuaisPendentes.set(loja,venda);
   }
-  if(!historico.some(p=>String(p.id)===String(venda.id)))historico.push(venda);
+  const baixa=!!venda.baixaEstoqueVendaManual;
+  if(!baixa&&!historico.some(p=>String(p.id)===String(venda.id)))historico.push(venda);
   enviandoVendaManual=true;
   atualizarBloqueioVendaManual();
   try{
-    const resultado=await salvar();
-    if(!resultado?.ok){toast('⚠️ Venda ainda não confirmada. Toque em Tentar salvar para continuar.');return}
+    const resultado=baixa?await gravarVendaManualComBaixa(loja,venda):await salvar();
+    if(!resultado?.ok&&!resultado?.vendaManualConfirmada){
+      if(resultado?.error?.code==='VENDA_ANTIGA_ESTOQUE'){
+        vendasManuaisPendentes.delete(loja);
+        return toast('⚠️ '+resultado.error.message);
+      }
+      return toast('⚠️ Venda ainda não confirmada. Toque em Tentar salvar para continuar.');
+    }
     vendasManuaisPendentes.delete(loja);
     if(loja===lojaAtivaId){
-      mostrarPedidoNoHistorico(venda);
-      renderClientes();
-      renderDRE();
-      renderStats();
       $('#modalVendaManual').classList.remove('aberto');
-      toast('✅ Venda lançada no histórico!');
+      toast(baixa?'✅ Venda lançada e estoque atualizado!':'✅ Venda lançada no histórico!');
+      try{
+        mostrarPedidoNoHistorico(venda);
+        renderClientes();
+        renderDRE();
+        renderStats();
+      }catch(erro){console.warn('A venda foi salva, mas a tela não atualizou:',erro)}
     }
   }catch(erro){
     console.warn('Falha ao confirmar venda manual:',erro);
