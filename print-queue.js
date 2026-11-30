@@ -86,7 +86,7 @@
       if (pedido[campo] !== undefined) ticket[campo] = clonarJson(pedido[campo]);
     });
     ticket.itens = (pedido.itens || []).map(item => ({
-      qtd: item.qtd, nome: item.nome, paoNome: item.paoNome, preco: item.preco
+      qtd: item.qtd, nome: item.nome, paoNome: item.paoNome, preco: item.preco, descontoItem: item.descontoItem
     }));
     if (pedido.ultimaAlteracaoPedido) ticket.ultimaAlteracaoPedido = clonarJson(pedido.ultimaAlteracaoPedido);
     return { id: String(pedido.id), numero: pedido.numero, numeroDia: pedido.numeroDia, ticket };

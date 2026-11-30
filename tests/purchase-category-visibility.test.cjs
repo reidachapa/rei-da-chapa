@@ -44,5 +44,31 @@ assert.doesNotMatch(modal.innerHTML, /Insumos \/ Compras/, 'categoria excluída 
 assert.deepStrictEqual(JSON.parse(stored.rei_chapa_hide_desp), ['insumo'], 'a exclusão continua salva');
 assert(categorias.some((item) => item.value === 'insumo'), 'a opção antiga continua disponível para preservar registros existentes');
 
+const inicioCategoriasItem = html.lastIndexOf('function getCatsParaItem()');
+const fimCategoriasItem = html.indexOf('function buscarCatalogoCompra(', inicioCategoriasItem);
+const inicioComparadores = html.indexOf('function normalizarNomeCadastro(');
+const fimComparadores = html.indexOf('function ordenarCategoriasCadastro(', inicioComparadores);
+assert(inicioCategoriasItem >= 0 && fimCategoriasItem > inicioCategoriasItem);
+assert(inicioComparadores >= 0 && fimComparadores > inicioComparadores);
+const listarCategorias = new Function(
+  'document', 'window', 'produtos',
+  html.slice(inicioComparadores, fimComparadores)
+    + html.slice(inicioCategoriasItem, fimCategoriasItem)
+    + '\nreturn {produtos:getCatsParaItem(),ingredientes:getCatsIngredienteCompra()};'
+);
+const porItem = listarCategorias(
+  { getElementById: () => ({ options: [
+    { value: 'molhos', textContent: '🍅 Molhos' },
+    { value: 'carnes', textContent: '🥩 Carnes' },
+    { value: 'alface', textContent: '🥬 Alface' },
+    { value: 'oculta', textContent: 'Oculta', disabled: true },
+  ] }) },
+  { __appMemoryStorage: { getItem: key => key.includes('ocultas') ? '["Antiga"]' : '["Refrigerante","Cervejas","Conhaque"]' } },
+  [{ categoria: 'Antiga' }]
+);
+assert.deepEqual(porItem.produtos.filter(c => ['Refrigerante','Cervejas','Conhaque'].includes(c.v)).map(c => c.v), ['Cervejas','Conhaque','Refrigerante']);
+assert(!porItem.produtos.some(c => c.v === 'Antiga'));
+assert.deepEqual(porItem.ingredientes.map(c => c.v), ['alface','carnes','molhos']);
+
 console.log('Purchase category visibility scenarios passed.');
 

@@ -4,7 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 const DatasPedido = require('../order-dates.js');
 const { calcular } = require('../monthly-cash.js');
-const { valorDevido } = require('../order-adjustments.js');
+const AjustesPedido = require('../order-adjustments.js');
+const { valorDevido } = AjustesPedido;
 const EstoqueIngredientes = require('../ingredient-stock.js');
 
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -15,7 +16,7 @@ function trecho(inicio, fim) {
   return html.slice(a, b);
 }
 
-function tela({ historico = [], produtos = [], paes = [], ingredientes = [], salvar } = {}) {
+function tela({ historico = [], produtos = [], paes = [], ingredientes = [], clientes = [], salvar } = {}) {
   const nos = new Map();
   const avisos = [];
   const filtros = [
@@ -39,15 +40,15 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], sal
     }
     return nos.get(seletor);
   }
-  const janela = { DatasPedido, EstoqueIngredientes, __authPermitido: true };
+  const janela = { DatasPedido, EstoqueIngredientes, AjustesPedido, __authPermitido: true };
   const editar = trecho('let editandoHistId = null;', "$('#btnEditarDet').addEventListener");
   const inicioRenderManual = html.lastIndexOf('window.renderVmItens = function()');
   const abrirManual = html.slice(inicioRenderManual, html.indexOf('async function gravarVendaManualComBaixa', inicioRenderManual))
     + trecho("let produtoVmSelecionado='';", 'window.salvarVendaManual = async function()');
   const salvarManual = trecho('window.salvarVendaManual = async function()', '\n(function(){');
   const executar = new Function('deps', [
-    'const {$, janela:window, filtros, historico, produtos, paes, ingredientes, salvar, avisos, EstoqueIngredientes} = deps;',
-    'const document={getElementById:id=>$("#"+id)}, $$=()=>filtros, lojaAtivaId="teste", clientes=[];',
+    'const {$, janela:window, filtros, historico, produtos, paes, ingredientes, clientes, salvar, avisos, EstoqueIngredientes} = deps;',
+    'const document={getElementById:id=>$("#"+id)}, $$=()=>filtros, lojaAtivaId="teste";',
     'let histFiltro="hoje";',
     'const periodoHist=f=>f==="hoje"?{ini:new Date("2026-11-29"),fim:new Date("2026-11-30")}:{ini:new Date(0),fim:new Date("2100-01-01")};',
     'const acharPedidoHist=id=>historico.find(p=>p.id===id), pagamentosDoPedido=p=>Object.entries(p.pagamentos||{});',
@@ -55,6 +56,7 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], sal
     'const toast=texto=>avisos.push(texto), renderHistorico=()=>{}, renderClientes=()=>{}, renderDRE=()=>{}, renderStats=()=>{};',
     'const arredondarCentavos=v=>Math.round(v*100)/100;',
     trecho('function normalizarNomeCadastro', 'function chaveOrdenacaoCategoriaCadastro'),
+    trecho('function lerMoeda(', 'function lerDescontoNota('),
     'const esc=String;',
     'const moeda=valor=>valor.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});',
     'const formatarQtdEstoque=(qtd,unidade)=>qtd.toLocaleString("pt-BR",{maximumFractionDigits:3})+" "+(unidade||"un.");',
@@ -76,9 +78,9 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], sal
       }
       return resultado;
     }`,
-    'return {abrirModalEditarHist,filtro:()=>histFiltro,mostrarSugestoesVendaManual,buscarProdutosVendaManual,selecionarProdutoCatalogoVendaManual,navegarCatalogoVendaManual};',
+    'return {abrirModalEditarHist,filtro:()=>histFiltro,mostrarSugestoesVendaManual,buscarProdutosVendaManual,selecionarProdutoCatalogoVendaManual,navegarCatalogoVendaManual,buscarClientesVendaManual,selecionarClienteVendaManual};',
   ].join('\n'));
-  return { $, historico, avisos, janela, app: executar({ $, janela, filtros, historico, produtos, paes, ingredientes, salvar, avisos, EstoqueIngredientes }) };
+  return { $, historico, avisos, janela, app: executar({ $, janela, filtros, historico, produtos, paes, ingredientes, clientes, salvar, avisos, EstoqueIngredientes }) };
 }
 
 test('editar data e observação mantém os pagamentos divididos e a quitação registrada', async () => {
@@ -238,6 +240,52 @@ test('venda antiga sem horário conserva o dia no Caixa e reabre com a hora em b
   await h.janela.salvarVendaManual();
   assert.equal(h.historico.length,1);
   assert.equal(calcular({historico:h.historico,despesas:[]},'2025-10',valorDevido).recebido,1500);
+});
+
+test('venda antiga aplica desconto por item e juros percentuais sobre o líquido, inclusive no Caixa', async () => {
+  const h = tela({ salvar: async () => ({ ok: true }) });
+  h.janela.abrirVendaManual();
+  h.$('#vmData').value = '2025-10-31';
+  h.janela.vendaItensTemp.push(
+    { nome: 'Coca-Cola', qtd: 2, valor: 10, custo: 4 },
+    { nome: 'Água', qtd: 1, valor: 5, custo: 2 }
+  );
+  h.janela.atualizarVmDesconto(0, '3,00');
+  h.janela.atualizarVmDesconto(1, '6,00');
+  h.$('#vmJuros').value = '10';
+  h.janela.calcularTotaisVm();
+  assert.match(h.$('#vmTotalDisplay').textContent, /18,70/);
+  await h.janela.salvarVendaManual();
+  const [pedido] = h.historico;
+  assert.equal(pedido.subtotalBruto, 25);
+  assert.equal(pedido.descontoPedido, 8);
+  assert.equal(pedido.jurosPedido, 1.7);
+  assert.equal(pedido.total, 18.7);
+  assert.equal(pedido.itens[0].descontoItem, 3);
+  assert.equal(pedido.itens[1].total, 0);
+  assert.equal(pedido.lucro, 8.7);
+  assert.equal(calcular({ historico: h.historico, despesas: [] }, '2025-10', valorDevido).recebido, 1870);
+});
+
+test('busca pelo telefone distingue clientes com o mesmo nome e salva o ID escolhido', async () => {
+  const clientes = [
+    { id: 1, numero: 12, nome: 'João Silva', telefone: '(37) 99100-1414' },
+    { id: 2, numero: 18, nome: 'João Silva', telefone: '(37) 99100-1515' },
+  ];
+  const h = tela({ clientes, salvar: async () => ({ ok: true }) });
+  h.janela.abrirVendaManual();
+  h.$('#vmCliente').value = 'joao';
+  h.app.buscarClientesVendaManual();
+  assert.match(h.$('#vmSugestoesCliente').innerHTML, /1414[\s\S]*1515/);
+  h.$('#vmCliente').value = '1515';
+  h.app.buscarClientesVendaManual();
+  assert.doesNotMatch(h.$('#vmSugestoesCliente').innerHTML, /1414/);
+  h.app.selecionarClienteVendaManual('2');
+  assert.equal(h.$('#vmCliente').value, 'João Silva');
+  h.janela.vendaItensTemp.push({ nome: 'Coca-Cola', qtd: 1, valor: 10, custo: 4 });
+  await h.janela.salvarVendaManual();
+  assert.equal(h.historico[0].clienteId, 2);
+  assert.equal(h.historico[0].clienteNumero, 18);
 });
 
 test('selecionar produtos do catálogo preenche a venda antiga e permite corrigir o preço da época', async () => {

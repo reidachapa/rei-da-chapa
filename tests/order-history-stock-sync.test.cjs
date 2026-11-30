@@ -4,6 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const ComprasDuplicadas = require('../purchase-duplicates.js');
+const NumerosHistorico = require('../order-history-numbering.js');
 
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const inicioMerge = html.indexOf('function clonarDadosEstado(');
@@ -106,7 +107,7 @@ function criarServidor(base) {
 function criarAparelho(servidor, base) {
   let dadosLocais = structuredClone(base);
   const contexto = vm.createContext({
-    window: { __authPermitido: true, ComprasDuplicadas },
+    window: { __authPermitido: true, ComprasDuplicadas, NumerosHistorico },
     ComprasDuplicadas, supa: servidor.supa,
     estadoBaseSincronizado: structuredClone(base), ultimaAtualizacao: servidor.versao,
     salvandoRemoto: false, salvarPendente: false, promessaSincronizacao: null,
@@ -122,6 +123,7 @@ function criarAparelho(servidor, base) {
   vm.runInContext(codigo, contexto);
   return {
     salvar: operacaoVenda => contexto.subirParaServidor(operacaoVenda),
+    alterar: fn => { fn(dadosLocais); contexto.revisaoLocal++; },
     get dados() { return structuredClone(dadosLocais); },
   };
 }
@@ -140,6 +142,8 @@ test('duas vendas antigas independentes gravam juntas com suas baixas ao reconci
   assert.equal(servidor.tentativas.length, 3);
   assert.deepEqual(servidor.gravacoes.map(({ porLoja: { loja1 } }) => [loja1.historico.length, loja1.produtos[0].estoque]), [[1, 8], [2, 6]]);
   assert.deepEqual(servidor.dados.porLoja.loja1.historico.map(venda => venda.id).sort(), ['venda-a', 'venda-b']);
+  assert.deepEqual(servidor.dados.porLoja.loja1.historico.map(venda => venda.numeroHistorico).sort(), [1, 2]);
+  assert.equal(servidor.dados.porLoja.loja1.contadores.historico, 2);
   assert.deepEqual(servidor.dados.porLoja.loja2, base.porLoja.loja2);
 });
 
@@ -153,7 +157,7 @@ test('confirmar de novo depois de perder a resposta preserva uma baixa e a alter
   assert.equal((await aparelho.salvar(tentativa)).ok, false);
   assert.deepEqual(aparelho.dados, base, 'uma resposta perdida não deve baixar o estoque local em separado');
   assert.equal(servidor.dados.porLoja.loja1.produtos[0].estoque, 8);
-  assert.deepEqual(servidor.dados.porLoja.loja1.historico, [tentativa.venda]);
+  assert.deepEqual(servidor.dados.porLoja.loja1.historico, [{...tentativa.venda,numeroHistorico:1}]);
   servidor.alterarPorOutroAparelho(dados => {
     dados.porLoja.loja1.clientes.push({ id: 'outro-cliente', nome: 'Outro cliente' });
   });
@@ -162,9 +166,38 @@ test('confirmar de novo depois de perder a resposta preserva uma baixa e a alter
   assert(servidor.leituras > 0);
   const loja = servidor.dados.porLoja.loja1;
   assert.equal(loja.produtos[0].estoque, 8);
-  assert.deepEqual(loja.historico, [tentativa.venda]);
+  assert.deepEqual(loja.historico, [{...tentativa.venda,numeroHistorico:1}]);
   assert.deepEqual(loja.clientes, [{ id: 'outro-cliente', nome: 'Outro cliente' }]);
   assert.deepEqual(aparelho.dados, servidor.dados);
+});
+
+test('identifica a venda já numerada pelo mesmo ID após perder a resposta sem dar baixa', async () => {
+  const base=criarEstado(10);
+  const servidor=criarServidor(base);
+  const aparelho=criarAparelho(servidor,base);
+  const {baixaEstoqueVendaManual,...venda}=operacao('venda-sem-baixa').venda;
+  aparelho.alterar(dados=>dados.porLoja.loja1.historico.push(venda));
+  servidor.perderProximaResposta=true;
+
+  assert.equal((await aparelho.salvar()).ok,false);
+  assert.equal(aparelho.dados.porLoja.loja1.historico[0].numeroHistorico,undefined);
+  assert.equal((await aparelho.salvar()).ok,true);
+  assert.deepEqual(aparelho.dados.porLoja.loja1.historico,[{...venda,numeroHistorico:1}]);
+  assert.equal(servidor.dados.porLoja.loja1.produtos[0].estoque,10);
+});
+
+test('a primeira edição de data preserva o número já previsto para um pedido legado', async () => {
+  const base=criarEstado(10);
+  base.porLoja.loja1.historico=[
+    {id:'legada-a',numero:5,data:'2026-10-26T23:01:00Z'},
+    {id:'legada-b',numero:5,data:'2026-10-26T23:29:00Z'},
+  ];
+  const servidor=criarServidor(base);
+  const aparelho=criarAparelho(servidor,base);
+  aparelho.alterar(dados=>{dados.porLoja.loja1.historico[0].data='2026-10-28T23:01:00Z';});
+
+  assert.equal((await aparelho.salvar()).ok,true);
+  assert.deepEqual(aparelho.dados.porLoja.loja1.historico.map(v=>[v.numero,v.numeroHistorico]),[[5,1],[5,2]]);
 });
 
 test('concorrência sem saldo recusa a segunda venda antiga sem publicar o pedido nem uma baixa parcial', async () => {

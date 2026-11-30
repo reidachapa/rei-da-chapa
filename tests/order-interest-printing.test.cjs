@@ -29,8 +29,10 @@ test('impressão no navegador discrimina juros e mantém total cobrado', () => {
   assert.match(papel, /Juros:<\/b> \+ R\$ 2,50/);
   assert.match(papel, /TOTAL: R\$ 22,50/);
   const semHora={...pedido(),horarioInformado:false};
+  semHora.itens[0].descontoItem=1.25;
   ctx.imprimirViaNavegadorDirect(semHora);
   assert.ok(papel.includes(new Date(semHora.data).toLocaleDateString('pt-BR') + ' - RETIRADA</div>'));
+  assert.match(papel,/Desconto do item de R\$ 1,25/);
 });
 
 test('cupom térmico discrimina juros sem depender da conexão física', async () => {
@@ -41,8 +43,10 @@ test('cupom térmico discrimina juros sem depender da conexão física', async (
   assert.match(texto,/Juros: \+ R\$ 2,50/);
   assert.match(texto,/TOTAL: R\$ 22,50/);
   const semHora={...pedido(),horarioInformado:false};
+  semHora.itens[0].descontoItem=1.25;
   const cupom=Buffer.from(await ctx.gerarCupom(semHora)).toString('utf8');
   assert.ok(cupom.includes(new Date(semHora.data).toLocaleDateString('pt-BR') + ' - RETIRADA\n'));
+  assert.match(cupom,/Desconto do item de R\$ 1,25/);
 });
 
 test('ficha e mensagem pronta discriminam juros mesmo sem taxa ou desconto', () => {
@@ -60,10 +64,13 @@ test('snapshot enviado à fila compartilhada mantém juros e ausência de horár
   const ctx={clonarJson:v=>JSON.parse(JSON.stringify(v))};
   vm.createContext(ctx);
   vm.runInContext(queue.slice(start,end),ctx);
-  const p={...pedido(),horarioInformado:false},snap=ctx.montarSnapshotPedido(p,'pedido');
+  const p={...pedido(),horarioInformado:false};
+  p.itens[0].descontoItem=1.25;
+  const snap=ctx.montarSnapshotPedido(p,'pedido');
   assert.equal(snap.ticket.jurosPedido,2.5);
   assert.equal(snap.ticket.total,22.5);
   assert.equal(snap.ticket.horarioInformado,false);
+  assert.equal(snap.ticket.itens[0].descontoItem,1.25);
   p.jurosPedido=8;
   assert.equal(snap.ticket.jurosPedido,2.5);
 });
