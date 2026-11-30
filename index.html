@@ -11,7 +11,6 @@
     return api;
   }
   window.__appMemoryStorage=criarArmazenamento();
-  window.__appSessionMemoryStorage=criarArmazenamento();
 })();
 </script>
 <meta charset="UTF-8">
@@ -13196,9 +13195,9 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 
   function salvarContextoDaTela() {
     var ativa = document.querySelector('.view.ativo');
-    if (!ativa) return false;
+    if (!ativa) return;
     var nomeTela = ativa.id.replace(/^view-/, '');
-    if (!/^[a-z]+$/.test(nomeTela)) return false;
+    if (!/^[a-z]+$/.test(nomeTela)) return;
     var rolagens = [];
     Array.prototype.forEach.call(ativa.querySelectorAll('[id]'), function (el) {
       if (el.scrollTop > 0) rolagens.push({ id: el.id, top: el.scrollTop });
@@ -13210,21 +13209,25 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
       scrollTela: ativa.scrollTop || 0,
       rolagens: rolagens
     };
-    try { window.__appSessionMemoryStorage.setItem(chaveContextoAtualizacao, JSON.stringify(contexto)); return true; }
-    catch (e) { console.warn('Não consegui guardar a tela antes de atualizar:', e); return false; }
+    try { window.sessionStorage.setItem(chaveContextoAtualizacao, JSON.stringify(contexto)); }
+    catch (e) {
+      limparContextoDaTela();
+      console.warn('Não consegui guardar a tela antes de atualizar:', e);
+    }
   }
   function limparContextoDaTela() {
-    try { window.__appSessionMemoryStorage.removeItem(chaveContextoAtualizacao); } catch (e) {}
+    try { window.sessionStorage.removeItem(chaveContextoAtualizacao); } catch (e) {}
   }
   function aplicarContextoDaTela(contexto) {
     var destino = document.getElementById('view-' + contexto.tela);
-    if (!destino) { limparContextoDaTela(); return; }
+    if (!destino) return;
     var atual = document.querySelector('.view.ativo');
     if (!atual || atual !== destino) {
       var tab = document.querySelector('.tabs .tab[data-tab="' + contexto.tela + '"], #modalMaisMenu .tab[data-tab="' + contexto.tela + '"]');
       if (tab) tab.click();
     }
     function restaurarRolagem() {
+      if (document.querySelector('.view.ativo') !== destino) return;
       try { window.scrollTo(0, Math.max(0, Number(contexto.scrollY) || 0)); } catch (e) {}
       destino.scrollTop = Math.max(0, Number(contexto.scrollTela) || 0);
       (contexto.rolagens || []).forEach(function (posicao) {
@@ -13232,7 +13235,6 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
         if (el && destino.contains(el)) el.scrollTop = Math.max(0, Number(posicao.top) || 0);
       });
     }
-    limparContextoDaTela();
     if (typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(function () { window.requestAnimationFrame(restaurarRolagem); });
     } else window.setTimeout(restaurarRolagem, 0);
@@ -13240,13 +13242,13 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
   }
   function restaurarContextoDaTela() {
     var contexto;
-    try { contexto = JSON.parse(window.__appSessionMemoryStorage.getItem(chaveContextoAtualizacao) || 'null'); }
+    try { contexto = JSON.parse(window.sessionStorage.getItem(chaveContextoAtualizacao) || 'null'); }
     catch (e) { limparContextoDaTela(); return; }
-    if (!contexto || !contexto.tela || !document.getElementById('view-' + contexto.tela)) { limparContextoDaTela(); return; }
+    limparContextoDaTela();
+    if (!contexto || !contexto.tela || !document.getElementById('view-' + contexto.tela)) return;
     if (contexto.precisaGerente && !souGerente()) {
       window.setTimeout(function () {
-        if (typeof abrirModalSenha !== 'function') { limparContextoDaTela(); return; }
-        abrirModalSenha(function () { aplicarContextoDaTela(contexto); }, limparContextoDaTela);
+        if (typeof abrirModalSenha === 'function') abrirModalSenha(function () { aplicarContextoDaTela(contexto); });
       }, 250);
       return;
     }
@@ -13287,17 +13289,15 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
   }
   async function confirmarAtualizacao() {
     if (atualizacaoEmCurso) return;
-    if (!await guardarRetomadaAoSair()) {
-      if (statusAtualizacao) { statusAtualizacao.textContent = 'Não consegui confirmar o rascunho no Supabase. A tela continua aberta; confira a conexão e tente atualizar novamente.'; statusAtualizacao.style.display = 'block'; }
-      return;
-    }
-    if (!salvarContextoDaTela()) {
-      if (statusAtualizacao) { statusAtualizacao.textContent = 'Não consegui guardar a tela atual. Feche esta mensagem e tente de novo.'; statusAtualizacao.style.display = 'block'; }
-      return;
-    }
     atualizarIndicadorAtualizacao(true);
-    if (statusAtualizacao) { statusAtualizacao.textContent = 'Preparando a atualização com segurança…'; statusAtualizacao.style.display = 'block'; }
     try {
+      if (!await guardarRetomadaAoSair()) {
+        atualizarIndicadorAtualizacao(false);
+        if (statusAtualizacao) { statusAtualizacao.textContent = 'Não consegui confirmar o rascunho no Supabase. A tela continua aberta; confira a conexão e tente atualizar novamente.'; statusAtualizacao.style.display = 'block'; }
+        return;
+      }
+      salvarContextoDaTela();
+      if (statusAtualizacao) { statusAtualizacao.textContent = 'Preparando a atualização com segurança…'; statusAtualizacao.style.display = 'block'; }
       if ('serviceWorker' in navigator) {
         var registro = window.__reiChapaServiceWorkerRegistration || await navigator.serviceWorker.getRegistration();
         if (registro) {

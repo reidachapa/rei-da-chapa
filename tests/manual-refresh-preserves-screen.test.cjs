@@ -21,15 +21,16 @@ function classList(initial = []) {
   };
 }
 
-function criarAmbiente({ storage = new Map(), telaInicial = 'pedidos', scrollY = 0, scrollView = 0, scrollLista = 0 } = {}) {
+function criarAmbiente({ storage = new Map(), telaInicial = 'pedidos', scrollY = 0, scrollView = 0, scrollLista = 0, rascunhoConfirmado = true } = {}) {
   const eventsWindow = {};
   const eventsDocument = {};
   const views = {};
   let telaAtiva = telaInicial;
   let reloads = 0;
   let guardadas = 0;
+  let senhaPendente;
   const lista = { id: 'listaPedidos', scrollTop: scrollLista, parentElement: null, nodeType: 1 };
-  for (const nome of ['vendas', 'pedidos', 'clientes']) {
+  for (const nome of ['vendas', 'pedidos', 'clientes', 'compras']) {
     views[nome] = {
       id: 'view-' + nome,
       scrollTop: nome === telaInicial ? scrollView : 0,
@@ -81,11 +82,12 @@ function criarAmbiente({ storage = new Map(), telaInicial = 'pedidos', scrollY =
     scrollTo(_x, y) { this.scrollY = y; },
   };
   const run = new Function('window', 'document', 'navigator', 'guardarRetomadaAoSair', 'souGerente', 'abrirModalSenha', 'console', refreshHandler);
-  run(window, document, {}, () => { guardadas += 1; }, () => false, () => {}, { warn() {} });
+  run(window, document, {}, async () => { guardadas += 1; return rascunhoConfirmado; }, () => false, confirmar => { senhaPendente = confirmar; }, { warn() {} });
   return {
     window, document, modal, button, continueButton, updateButton, status,
     eventsWindow, eventsDocument, views, tabs, lista,
     get telaAtiva() { return telaAtiva; },
+    get senhaPendente() { return senhaPendente; },
     get reloads() { return reloads; },
     get guardadas() { return guardadas; },
   };
@@ -108,8 +110,7 @@ async function main() {
   app.window.scrollY = 248;
   app.button.onclick();
   assert.equal(app.modal.classList.contains('aberto'), true, 'o botão pequeno abre a confirmação');
-  app.updateButton.onclick();
-  await Promise.resolve();
+  await app.updateButton.onclick();
   assert.equal(app.guardadas, 1, 'o rascunho de compra é protegido antes de atualizar');
   assert.equal(app.reloads, 1, 'a página só recarrega após confirmar no botão da mensagem');
   assert.equal(app.modal.classList.contains('atualizando'), true, 'o estado de atualização fica visível');
@@ -125,6 +126,34 @@ async function main() {
   assert.equal(restored.window.scrollY, 248, 'a posição da página é restaurada');
   assert.equal(restored.lista.scrollTop, 136, 'a rolagem interna da lista é restaurada');
   assert.equal(storage.has('rei_chapa_contexto_tela_atualizacao_v1'), false, 'o contexto de tela é consumido após restaurar');
+
+  const origemCompras = criarAmbiente({ storage, telaInicial: 'compras' });
+  origemCompras.button.onclick();
+  await origemCompras.updateButton.onclick();
+  const aposRecarga = criarAmbiente({ storage, telaInicial: 'vendas' });
+  aposRecarga.eventsWindow.reiChapaDadosCarregados();
+  assert.equal(aposRecarga.telaAtiva, 'vendas', 'a tela protegida espera pela senha');
+  assert.equal(storage.has('rei_chapa_contexto_tela_atualizacao_v1'), false, 'a nova página consome o contexto mesmo que a senha seja cancelada');
+  aposRecarga.senhaPendente();
+  assert.equal(aposRecarga.telaAtiva, 'compras', 'a tela de compras volta após confirmar a senha');
+
+  const pendente = criarAmbiente({ rascunhoConfirmado: false });
+  pendente.button.onclick();
+  await pendente.updateButton.onclick();
+  assert.equal(pendente.reloads, 0, 'uma compra com rascunho ainda não confirmado bloqueia a atualização');
+  assert.equal(pendente.updateButton.disabled, false);
+  assert.match(pendente.status.textContent, /rascunho no Supabase/);
+
+  const semSessao = criarAmbiente({ storage: null });
+  semSessao.button.onclick();
+  await semSessao.updateButton.onclick();
+  assert.equal(semSessao.reloads, 1, 'uma restrição de armazenamento da tela ainda permite atualizar com o rascunho protegido');
+
+  const toqueDuplo = criarAmbiente();
+  toqueDuplo.button.onclick();
+  await Promise.all([toqueDuplo.updateButton.onclick(), toqueDuplo.updateButton.onclick()]);
+  assert.equal(toqueDuplo.guardadas, 1);
+  assert.equal(toqueDuplo.reloads, 1);
 }
 
 main().then(() => console.log('Manual refresh and screen restoration scenarios passed.'));
