@@ -7,6 +7,7 @@ const { calcular } = require('../monthly-cash.js');
 const AjustesPedido = require('../order-adjustments.js');
 const { valorDevido } = AjustesPedido;
 const EstoqueIngredientes = require('../ingredient-stock.js');
+const NumerosHistorico = require('../order-history-numbering.js');
 
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8').replace(/\r\n/g, '\n');
 function trecho(inicio, fim) {
@@ -104,6 +105,31 @@ test('editar data e observação mantém os pagamentos divididos e a quitação 
   assert.equal(enviado.pagamento, 'misto');
   assert.equal(enviado.obs, 'Conferido com o comprovante');
   assert.equal(h.app.filtro(), 'todos');
+});
+
+test('o filtro mantém a posição na sequência do Histórico e a busca com # usa o número exibido', () => {
+  const historico = [
+    { id: 'antiga', numero: 1, numeroDia: 1, numeroHistorico: 8, data: '2026-12-01T23:00:00Z' },
+    { id: 'segunda', numero: 3, numeroDia: 1, numeroHistorico: 9, data: '2026-12-02T03:36:00Z' },
+    { id: 'terceira', numero: 2, numeroDia: 2, numeroHistorico: 10, data: '2026-12-02T03:37:00Z' },
+  ];
+  const consultar = new Function('window', 'historico', `
+    const contadores={historico:10}, numeroPedidoExibicao=p=>p.numeroDia;
+    let histFiltro, histBusca;
+    const periodoHist=filtro=>({ini:new Date(filtro==='hoje'?'2026-12-02':'2026-01-01'),fim:new Date('2027-01-01')});
+    ${trecho('function numerosPedidosHistorico()', "var comprasFiltro='hoje';")}
+    return (filtro, busca) => {
+      histFiltro=filtro;
+      histBusca=busca;
+      return pedidosFiltradosHist().map(p=>[p.id,numeroPedidoNoHistorico(p)]);
+    };
+  `)({ NumerosHistorico }, historico);
+  assert.deepEqual(consultar('hoje', ''), [['terceira', 3], ['segunda', 2]]);
+  assert.deepEqual(consultar('todos', '#2'), [['segunda', 2]]);
+  historico[1].pago = true;
+  assert.deepEqual(consultar('todos', '#2'), [['segunda', 2]]);
+  historico.splice(1, 1);
+  assert.deepEqual(consultar('todos', '#2'), [['terceira', 2]]);
 });
 
 test('a lista prevê a baixa agregada e atualiza com alterações de quantidade, sem mexer no estoque', () => {

@@ -1809,7 +1809,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 <script src="purchase-pricing.js?v=1.0.79"></script>
 <script src="order-adjustments.js?v=1.0.84"></script>
 <script src="order-dates.js"></script>
-<script src="order-history-numbering.js"></script>
+<script src="order-history-numbering.js?v=2"></script>
 <script src="monthly-cash.js?v=1.0.83"></script>
 <script src="purchase-payables.js"></script>
 <script src="purchase-supplier-rank.js"></script>
@@ -3692,9 +3692,23 @@ document.getElementById('buscaEstoqueProdutos').addEventListener('input',functio
 });
 
 function periodoHist(filtro){const agora=new Date();const hoje=new Date(agora.getFullYear(),agora.getMonth(),agora.getDate());if(filtro==='hoje')return{ini:hoje,fim:new Date(hoje.getTime()+86400000),label:'Hoje'};if(filtro==='ontem'){const ontem=new Date(hoje.getTime()-86400000);return{ini:ontem,fim:hoje,label:'Ontem'}}if(filtro==='semana'){const ini=new Date(hoje.getTime()-6*86400000);return{ini,fim:new Date(hoje.getTime()+86400000),label:'Últimos 7 dias'}}if(filtro==='mes'){const ini=new Date(agora.getFullYear(),agora.getMonth(),1);return{ini,fim:new Date(hoje.getTime()+86400000),label:'Este mês'}}return{ini:new Date(0),fim:new Date(8640000000000),label:'Todo o período'}}
-function numerosPedidosHistorico(){return window.NumerosHistorico?.prever({historico,contadores}).numeros}
+function numerosPedidosHistorico(){return window.NumerosHistorico?.numerosExibidos({historico,contadores})}
 function numeroPedidoNoHistorico(p,numeros=numerosPedidosHistorico()){return numeros?.get(String(p?.id))??numeroPedidoExibicao(p)}
-function pedidosFiltradosHist(numeros=numerosPedidosHistorico()){const{ini,fim}=periodoHist(histFiltro);return historico.filter(p=>{const d=new Date(p.finalizadoEm||p.data);if(!(d>=ini&&d<fim))return false;if(histBusca){const t=histBusca.toLowerCase();const nome=(p.cliente||'').toLowerCase();const num=[numeroPedidoNoHistorico(p,numeros),numeroPedidoExibicao(p),p.numero].join(' ').toLowerCase();if(!nome.includes(t)&&!num.includes(t.replace(/^#/,'')))return false}return true}).sort((a,b)=>new Date(b.finalizadoEm||b.data)-new Date(a.finalizadoEm||a.data))}
+function pedidosFiltradosHist(numeros=numerosPedidosHistorico()){
+  const {ini,fim}=periodoHist(histFiltro);
+  const termo=histBusca.toLowerCase();
+  const numeroExato=/^#\s*(\d+)$/.exec(termo);
+  return historico.filter(p=>{
+    const data=new Date(p.finalizadoEm||p.data);
+    if(!(data>=ini&&data<fim))return false;
+    if(!termo)return true;
+    const numeroHistorico=numeroPedidoNoHistorico(p,numeros);
+    if(numeroExato)return Number(numeroHistorico)===Number(numeroExato[1]);
+    const nome=(p.cliente||'').toLowerCase();
+    const referencias=[numeroHistorico,numeroPedidoExibicao(p),p.numero].join(' ').toLowerCase();
+    return nome.includes(termo)||referencias.includes(termo.replace(/^#/,''));
+  }).sort((a,b)=>new Date(b.finalizadoEm||b.data)-new Date(a.finalizadoEm||a.data));
+}
 var comprasFiltro='hoje';
 var comprasBusca='';
 function periodoCompras(filtro){const agora=new Date();const hoje=new Date(agora.getFullYear(),agora.getMonth(),agora.getDate());if(filtro==='hoje')return{ini:hoje,fim:new Date(hoje.getTime()+86400000),label:'Hoje'};if(filtro==='ontem'){const ontem=new Date(hoje.getTime()-86400000);return{ini:ontem,fim:hoje,label:'Ontem'}}if(filtro==='semana'){const ini=new Date(hoje.getTime()-6*86400000);return{ini,fim:new Date(hoje.getTime()+86400000),label:'7 dias'}}if(filtro==='mes'){const ini=new Date(agora.getFullYear(),agora.getMonth(),1);return{ini,fim:new Date(hoje.getTime()+86400000),label:'Este mês'}}return{ini:new Date(0),fim:new Date(8640000000000),label:'Todo o período'}}

@@ -69,5 +69,11 @@
     return mudou;
   }
 
-  return { prever, aplicar };
+  function numerosExibidos(loja) {
+    const ordem = Array.from(prever(loja).numeros);
+    ordem.sort((a, b) => a[1] - b[1]);
+    return new Map(ordem.map(([id], indice) => [id, indice + 1]));
+  }
+
+  return { prever, aplicar, numerosExibidos };
 });

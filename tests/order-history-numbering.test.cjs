@@ -62,3 +62,21 @@ test('um histórico vazio conserva a última numeração de vendas excluídas', 
   assert.equal(NumerosHistorico.aplicar(loja), false);
   assert.equal(NumerosHistorico.aplicar({}), false);
 });
+
+test('o número exibido acompanha as vendas restantes após excluir e receber novos registros', () => {
+  const loja = {
+    contadores: { historico: 10 },
+    historico: [
+      { id: 'nova', numeroHistorico: 10, data: '2026-12-02' },
+      { id: 'primeira', numeroHistorico: 8, data: '2026-12-02' },
+      { id: 'segunda', numeroHistorico: 9, data: '2026-12-02' },
+    ],
+    pedidos: [{ id: 'em-andamento', numero: 11 }],
+  };
+  assert.deepEqual(NumerosHistorico.numerosExibidos(loja), new Map([['primeira', 1], ['segunda', 2], ['nova', 3]]));
+  loja.historico.pop();
+  loja.historico.push({ id: 'retroativa', data: '2026-10-02' });
+  const estado = structuredClone(loja);
+  assert.deepEqual(NumerosHistorico.numerosExibidos(loja), new Map([['primeira', 1], ['nova', 2], ['retroativa', 3]]));
+  assert.deepEqual(loja, estado);
+});
