@@ -80,6 +80,7 @@
   }
 
   function renderizar() {
+    window.atualizarAvisoContas?.();
     if (!souGerente()) {
       notaEmAviso = null;
       alerta.hidden = true;

@@ -982,6 +982,9 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 #gridProdutosCat .card-produto { display:grid !important; grid-template-columns:50px minmax(0,1fr) 88px !important; grid-template-rows:auto auto !important; align-items:center !important; gap:2px 8px !important; width:100% !important; max-width:100% !important; min-width:0 !important; box-sizing:border-box !important; overflow:hidden !important; min-height:76px !important; height:auto !important; padding:8px 10px !important; text-align:left !important; position:relative !important; }
 #gridProdutosCat .card-img { grid-column:1; grid-row:1 / span 2; width:50px !important; height:50px !important; margin:0 !important; }
 #gridProdutosCat .card-nome { grid-column:2; grid-row:1; text-align:left !important; font-size:13px !important; line-height:1.2 !important; margin:0 !important; }
+#gridProdutosCat .card-titulo { grid-column:2; grid-row:1; min-width:0; position:relative; z-index:2; }
+#gridProdutosCat .card-titulo .card-nome { min-height:0; justify-content:flex-start; overflow-wrap:anywhere; }
+#gridProdutosCat .card-marca { display:block; margin-top:2px; color:var(--gold-2); font-size:10px; font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
 #gridProdutosCat .card-preco-area { grid-column:3; grid-row:1 / span 2; display:block !important; margin:0 !important; min-width:0 !important; max-width:100% !important; }
 #gridProdutosCat .card-preco-placa { box-sizing:border-box !important; width:100% !important; min-width:0 !important; padding:6px 5px !important; background:rgba(63,185,114,.14) !important; border-radius:8px !important; }
 #gridProdutosCat .preco-atual { display:block !important; color:#79e3a2 !important; font-size:18px !important; font-weight:900 !important; white-space:nowrap !important; }
@@ -2427,6 +2430,7 @@ function renderVendas(preservarCategorias){
     }
     
     const classeEst=disp<=0?'zerado':disp<=3?'baixo':(p.pao?'pao':'');
+    const ing=p.isIng?getIng(p.ingredienteId||String(p.id).replace(/^ing_/,'')):null;
     let textoEst;
     if(p.pao){
       if(disp<=0) textoEst='ESGOTADO';
@@ -2438,7 +2442,6 @@ function renderVendas(preservarCategorias){
         textoEst=`🥖 ${det}`;
       }
      } else if(p.isIng) {
-       const ing=getIng(p.ingredienteId||String(p.id).replace(/^ing_/,''));
        textoEst=ing?textoSaldoIngrediente(ing,true):'Saldo não informado';
      } else if(ehRefeicao(p)&&!usaLoteRefeicao(p)) {
        textoEst='🍽️ Estoque controlado pelos ingredientes';
@@ -2446,7 +2449,10 @@ function renderVendas(preservarCategorias){
        textoEst=disp<=0?'ESGOTADO':`${formatarQtdMedida(disp)} em estoque`;
     }
     
-     btn.innerHTML=`${seloFome}${seloPromo}<div class="card-coroa">⚜️ 👑 ⚜️</div>${pesoHtml}<div class="card-img">${p.imagem?`<img src="${esc(p.imagem)}" alt="">`:'<span class="sem-img">'+esc(p.icone||(ehRefeicao(p)?'🍽️':'🍔'))+'</span>'}</div><div class="card-nome">${esc(p.nome)}</div><div class="card-preco-area">${precoHtml}</div><div class="card-estoque ${classeEst}">${esc(textoEst)}</div>`;
+    const marca=String((ing||p).marca||'').trim();
+    const nomeHtml=`<div class="card-nome">${esc(p.nome)}</div>`;
+    const tituloHtml=marca?`<div class="card-titulo">${nomeHtml}<small class="card-marca"><span aria-hidden="true">🏷️</span> ${esc(marca)}</small></div>`:nomeHtml;
+    btn.innerHTML=`${seloFome}${seloPromo}<div class="card-coroa">⚜️ 👑 ⚜️</div>${pesoHtml}<div class="card-img">${p.imagem?`<img src="${esc(p.imagem)}" alt="">`:'<span class="sem-img">'+esc(p.icone||(ehRefeicao(p)?'🍽️':'🍔'))+'</span>'}</div>${tituloHtml}<div class="card-preco-area">${precoHtml}</div><div class="card-estoque ${classeEst}">${esc(textoEst)}</div>`;
     if(p.imagem){const cardImg=btn.querySelector('.card-img');if(cardImg){cardImg.classList.add('tem-foto');cardImg.style.setProperty('--foto-produto','url('+JSON.stringify(String(p.imagem))+')')}}
     
     btn.addEventListener('click',()=>abrirPersonalizar(p.id,false));
@@ -8221,26 +8227,47 @@ window.salvarVendaManual = async function() {
 (function(){
 
   // ===== 1) AVISO FLUTUANTE DE CONTAS =====
+  const avisosContasDispensados = new Set();
+  let contaNoAviso = null;
+
+  function dispensarAvisoContas() {
+    avisosContasDispensados.add(String(lojaAtivaId));
+    window.atualizarAvisoContas();
+  }
+
+  function abrirContaDoAviso() {
+    if (!souGerente() || !contaNoAviso || contaNoAviso.loja !== String(lojaAtivaId)) return;
+    const nota = despesas.find(d => d && String(d.id) === contaNoAviso.id && d.status === 'pendente');
+    if (!nota) {
+      window.atualizarAvisoContas();
+      return;
+    }
+    const avulsa = nota.tipoRegistro !== 'compra' && ehDespesaAvulsa(nota);
+    dispensarAvisoContas();
+    const aba = avulsa ? 'despesas' : 'compras';
+    document.querySelector('.tab[data-tab="' + aba + '"]')?.click();
+    if (avulsa) abrirModalDespesaAvulsa(nota.id);
+    else window.abrirModalDespesa(nota);
+  }
+
   function injetarAvisoContas(){
     if(document.getElementById('avisoContas')) return;
     var el = document.createElement('div');
     el.id = 'avisoContas';
-    el.style.cssText = 'display:none;position:fixed;top:74px;right:14px;z-index:900;'+
-      'background:linear-gradient(180deg,#ff8a3a,#c94e10);color:#fff;padding:10px 14px;'+
-      'border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;'+
+    el.style.cssText = 'display:none;position:fixed;top:74px;right:14px;z-index:190;'+
+      'background:linear-gradient(180deg,#ff8a3a,#c94e10);color:#fff;padding:4px 6px;'+
+      'border-radius:10px;font-size:12px;font-weight:800;'+
       'box-shadow:0 6px 20px rgba(255,106,26,.5);font-family:inherit;'+
-      'border:1px solid rgba(255,255,255,.35);align-items:center;gap:8px;max-width:280px;'+
+      'border:1px solid rgba(255,255,255,.35);align-items:center;gap:4px;max-width:min(330px,calc(100% - 28px));'+
       'transition:transform .15s';
-    el.innerHTML = '<span style="font-size:16px">💰</span><span id="avisoContasTexto">—</span>';
+    el.innerHTML = '<button id="btnAbrirAvisoContas" type="button" style="display:flex;align-items:center;gap:8px;padding:6px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0">'+
+      '<span aria-hidden="true" style="font-size:16px">💰</span><span id="avisoContasTexto" style="overflow-wrap:anywhere"></span><span style="flex:none;text-decoration:underline">Abrir</span></button>'+
+      '<button id="btnFecharAvisoContas" type="button" aria-label="Fechar aviso de contas a pagar" style="flex:none;min-width:40px;min-height:42px;border:1px solid rgba(255,255,255,.35);border-radius:6px;background:rgba(0,0,0,.12);color:inherit;font-size:22px;cursor:pointer">×</button>';
     el.onmouseenter = function(){ el.style.transform='scale(1.03)'; };
     el.onmouseleave = function(){ el.style.transform='scale(1)'; };
-    el.onclick = function(){
-      var tabC = document.querySelector('.tab[data-tab="compras"]');
-      if(tabC) tabC.click();
-      setTimeout(function(){
-        var sel = document.getElementById('comprasStatus');
-        if(sel){ sel.value='pendente'; sel.dispatchEvent(new Event('change')); }
-      }, 250);
+    el.onclick = function(evento){
+      if (evento?.target?.closest('#btnFecharAvisoContas')) dispensarAvisoContas();
+      else abrirContaDoAviso();
     };
     document.body.appendChild(el);
   }
@@ -8250,28 +8277,23 @@ window.salvarVendaManual = async function() {
     var el = document.getElementById('avisoContas');
     if(!el) return;
 
-    // Só aparece pra gerente
-    var ehG = (typeof souGerente === 'function') ? souGerente() : (typeof role !== 'undefined' && role === 'gerente');
-    if(!ehG){ el.style.display='none'; return; }
+    contaNoAviso = null;
+    const loja = String(lojaAtivaId);
+    if(!souGerente() || avisosContasDispensados.has(loja)){ el.style.display='none'; return; }
 
-    var pend = (typeof despesas !== 'undefined' ? despesas : []).filter(function(d){ return d.status==='pendente'; });
-    if(!pend.length){ el.style.display='none'; return; }
+    const prazo = nota => window.VencimentosCompras?.dataValida(nota.vencimento) ? nota.vencimento : '9999-12-31';
+    const pendentes = despesas.filter(d => d && d.id != null && d.status === 'pendente')
+      .sort((a,b) => prazo(a).localeCompare(prazo(b)) ||
+        String(a.data || '').localeCompare(String(b.data || '')) || String(a.id).localeCompare(String(b.id)));
+    const nota = pendentes[0];
+    if(!nota){ el.style.display='none'; return; }
 
-    var total = pend.reduce(function(s,d){ return s + (d.valor||0); }, 0);
-    var texto;
-
-    if(pend.length === 1){
-      var d = pend[0];
-      var nfTxt = d.nf ? ('NF '+d.nf) : (d.fornecedor || 'sem NF');
-      texto = nfTxt + ' · ' + moeda(d.valor||0);
-    } else {
-      var nfs = pend.filter(function(d){return d.nf;}).slice(0,2).map(function(d){return 'NF '+d.nf;});
-      var extra = pend.length > 2 ? ' +' + (pend.length-2) : '';
-      texto = pend.length + ' contas · ' + moeda(total);
-      if(nfs.length) texto += ' (' + nfs.join(', ') + extra + ')';
-    }
-
-    document.getElementById('avisoContasTexto').textContent = 'A pagar: ' + texto;
+    contaNoAviso = { loja, id: String(nota.id) };
+    const titulo = nota.nf ? 'NF ' + nota.nf : nota.fornecedor || nota.descricao || 'Conta';
+    const outras = pendentes.length - 1;
+    const descricao = titulo + ' · ' + moeda(Number(nota.valor) || 0);
+    document.getElementById('avisoContasTexto').textContent = 'A pagar: ' + descricao +
+      (outras ? ' · +' + outras + (outras === 1 ? ' conta' : ' contas') : '');
     el.style.display = 'flex';
   };
 
