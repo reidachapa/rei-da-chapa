@@ -473,6 +473,17 @@
   .compra-vencimento-aviso:is([data-situacao="proximo"],[data-situacao="hoje"]) .compra-vencimento-sinal{animation:pulsar-vencimento 1.8s ease-in-out infinite}
   @keyframes pulsar-vencimento{50%{opacity:.55;transform:scale(1.20)}}
   @media(prefers-reduced-motion:reduce){.compra-vencimento-aviso .compra-vencimento-sinal{animation:none!important}}
+  #painelAvisosContas{position:fixed;top:74px;right:14px;z-index:190;display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(330px,calc(100% - 28px));pointer-events:none}
+  .aviso-flutuante-conta{display:none;align-items:center;gap:4px;max-width:100%;padding:4px 6px;border:1px solid rgba(255,255,255,.35);border-radius:10px;color:#fff;font-size:12px;font-weight:800;pointer-events:auto}
+  .aviso-flutuante-compras{background:linear-gradient(180deg,#ff8a3a,#c94e10);box-shadow:0 6px 20px rgba(255,106,26,.5)}
+  .aviso-flutuante-despesas{background:linear-gradient(180deg,#6650b5,#41327d);box-shadow:0 6px 20px rgba(98,72,177,.45)}
+  .aviso-flutuante-despesas[data-situacao="vencido"]{background:linear-gradient(180deg,#a62e44,#7a1c30);border-color:#ff939c;animation:pulsar-despesa-vencida 1.8s ease-in-out infinite}
+  @keyframes pulsar-despesa-vencida{0%,100%{box-shadow:0 4px 12px rgba(232,72,77,.4)}50%{box-shadow:0 5px 24px rgba(232,72,77,.85)}}
+  @media(prefers-reduced-motion:reduce){.aviso-flutuante-despesas[data-situacao="vencido"]{animation:none}}
+  .aviso-conta-abrir{display:flex;align-items:center;gap:8px;min-width:0;padding:6px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+  .aviso-conta-texto{overflow-wrap:anywhere}
+  .aviso-conta-comando{flex:none;text-decoration:underline}
+  .aviso-conta-fechar{flex:none;min-width:40px;min-height:42px;border:1px solid rgba(255,255,255,.35);border-radius:6px;background:rgba(0,0,0,.12);color:inherit;font-size:22px;cursor:pointer}
   #listaComprasAPagar{display:grid;gap:8px;margin-top:12px;max-height:52vh;overflow:auto}
   .compra-a-pagar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;min-height:54px;text-align:left;align-items:baseline;background:var(--iron-2,#242428);color:var(--txt);border:1px solid var(--iron-5);border-radius:10px;padding:10px;font:inherit;cursor:pointer;overflow-wrap:anywhere}
   .compra-a-pagar small,.compra-prazo-semData{color:var(--muted)}
@@ -1697,6 +1708,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 <div id="modalDespesaAvulsa" class="modal"><form class="modal-box" id="formDespesaAvulsa" style="max-width:520px">
   <h3 id="tituloDespesaAvulsa">💸 Lançar despesa</h3>
   <div class="dupla"><div class="campo"><label>Data *</label><input id="despAvulsaData" type="date" required></div><div class="campo"><label>Status</label><select id="despAvulsaStatus"><option value="pago">✅ Pago</option><option value="pendente">⏳ A pagar</option></select></div></div>
+  <div class="campo"><label for="despAvulsaVencimento">Vencimento (opcional)</label><input id="despAvulsaVencimento" type="date"></div>
   <div class="dupla" id="despAvulsaPagamentoCampos">
     <div class="campo"><label for="despAvulsaPagoEm">Data do pagamento</label><input id="despAvulsaPagoEm" type="date" aria-describedby="despAvulsaPagoEmAjuda"><small id="despAvulsaPagoEmAjuda">Em branco, usa a data da despesa.</small></div>
     <div class="campo"><label for="despAvulsaOrigemPagamento">Saiu de</label><select id="despAvulsaOrigemPagamento"><option value="">Não informado</option><option value="dinheiro">Dinheiro em caixa</option><option value="banco">Banco</option></select></div>
@@ -1814,7 +1826,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 <script src="order-dates.js"></script>
 <script src="order-history-numbering.js?v=2"></script>
 <script src="monthly-cash.js?v=1.0.83"></script>
-<script src="purchase-payables.js"></script>
+<script src="purchase-payables.js?v=2"></script>
 <script src="purchase-supplier-rank.js"></script>
 <script src="patrimonio.js"></script>
 <script src="dre-periods.js"></script>
@@ -6415,6 +6427,7 @@ function abrirModalDespesaAvulsa(id){
   despesaAvulsaValorManual=d?Number(d.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
   document.getElementById('despAvulsaValor').value=despesaAvulsaValorManual;
   document.getElementById('despAvulsaStatus').value=d?(d.status||'pago'):'pago';
+  document.getElementById('despAvulsaVencimento').value=d?.vencimento||'';
   document.getElementById('despAvulsaPagoEm').value=d?.pagoEm?window.CaixaMensal.diaBrasil(d.pagoEm):'';
   document.getElementById('despAvulsaOrigemPagamento').value=d?.origemPagamento||'';
   document.getElementById('despAvulsaObs').value=d?(d.obs||''):'';
@@ -6462,10 +6475,12 @@ function salvarDespesaAvulsa(e){
   if(!data||!cat||!desc||!Number.isFinite(valor)||valor<0)return toast('⚠️ Preencha data, categoria e descrição. O valor pode ficar em branco ou ser zero.');
   var abastecimento=ehCombustivel&&(litros!==null||precoPorLitro!==null||placa)?{litros:litros,precoPorLitro:precoPorLitro,placa:placa}:null;
   const status=document.getElementById('despAvulsaStatus').value||'pago';
+  const vencimento=document.getElementById('despAvulsaVencimento')?.value||null;
+  if(vencimento&&!window.VencimentosCompras.dataValida(vencimento))return toast('⚠️ Informe uma data de vencimento válida.');
   const pagoEm=status==='pago'?(document.getElementById('despAvulsaPagoEm').value||null):null;
   const origem=document.getElementById('despAvulsaOrigemPagamento').value;
   const origemPagamento=status==='pago'&&['dinheiro','banco'].includes(origem)?origem:null;
-  var d={id:ant?ant.id:'gasto_'+(typeof uid==='function'?uid():Date.now()),tipoRegistro:'despesa',descricao:desc,subcategoria:desc,categoria:cat,categoriaNome:ant&&ant.categoria===cat&&ant.categoriaNome||categoriaNome,fornecedor:'',nf:String(nf).trim(),abastecimento:abastecimento,status:status,pagoEm:pagoEm,origemPagamento:origemPagamento,obs:document.getElementById('despAvulsaObs').value.trim(),desconto:0,itens:itens,valor:valor,data:data,criadoEm:ant&&ant.criadoEm||new Date().toISOString()};
+  var d={id:ant?ant.id:'gasto_'+(typeof uid==='function'?uid():Date.now()),tipoRegistro:'despesa',descricao:desc,subcategoria:desc,categoria:cat,categoriaNome:ant&&ant.categoria===cat&&ant.categoriaNome||categoriaNome,fornecedor:'',nf:String(nf).trim(),abastecimento:abastecimento,status:status,vencimento:vencimento,pagoEm:pagoEm,origemPagamento:origemPagamento,obs:document.getElementById('despAvulsaObs').value.trim(),desconto:0,itens:itens,valor:valor,data:data,criadoEm:ant&&ant.criadoEm||new Date().toISOString()};
   if(ant)Object.assign(ant,d);else despesas.push(d);
   salvar();
   document.getElementById('modalDespesaAvulsa').classList.remove('aberto');
@@ -6476,6 +6491,7 @@ function salvarDespesaAvulsa(e){
 }
 function renderDespesasAvulsas(){
   if(!souGerente())return;
+  window.atualizarAvisoContas?.();
   var lista=(despesas||[]).flatMap(function(d){return ehDespesaAvulsa(d)?[d]:despesasVinculadasDeCompra(d)}),meses={};
   lista.forEach(function(d){if(d.data)meses[String(d.data).slice(0,7)]=true});
   var mesSel=document.getElementById('filtroMesDespesas'),mesesOrdenados=Object.keys(meses).sort().reverse();
@@ -6494,6 +6510,8 @@ function renderDespesasAvulsas(){
   var box=document.getElementById('listaDespesasAvulsas');
   if(!box)return;
   if(!filtradas.length){box.innerHTML='<div class="dre-vazio">Nenhuma despesa encontrada neste filtro.</div>';return}
+  const apiPrazos=window.VencimentosCompras;
+  const hoje=window.CaixaMensal.diaBrasil(new Date());
   box.innerHTML=filtradas.map(function(d){
     var info=DESPESA_LABEL[d.categoria]||DESPESA_LABEL.outro,categoriaHistorica=rotuloCategoriaFinanceira(d);
     var dt=d.data?new Date(d.data+'T12:00:00').toLocaleDateString('pt-BR'):'';
@@ -6501,9 +6519,13 @@ function renderDespesasAvulsas(){
     var resumo=itens.slice(0,3).map(function(it){return esc(it.qtd||1)+'× '+esc(it.nome)+' — '+moeda((Number(it.qtd)||0)*(Number(it.valor)||0))}).join(' · ')+(itens.length>3?' · +'+(itens.length-3)+' itens':'');
     var detalhes=formatarDetalhesFinanceirosDespesa(d);
     var referenciaNota=d.notaCompraId!=null?' · '+esc(referenciaDespesaDeCompra(d)):'';
+    const dataVencimento=d.status==='pendente'&&apiPrazos?.formatarData(d.vencimento);
+    const situacao=dataVencimento?apiPrazos.situacaoVencimento?.(d.vencimento,hoje)?.situacao:'';
+    const rotuloPrazo=situacao==='vencido'?'Vencido em ':situacao==='hoje'?'Vence hoje, ':'Vence em ';
+    const prazo=dataVencimento?(situacao==='vencido'?'<small><span class="compra-prazo-vencido">'+rotuloPrazo+esc(dataVencimento)+'</span></small>':'<small>'+rotuloPrazo+esc(dataVencimento)+'</small>'):'';
     var acoes=d.notaCompraId!=null?botaoVerNotaDaDespesa(d.notaCompraId):
       '<button type="button" class="btn-mini azul" data-acao="editar-despesa" data-id="'+esc(d.id)+'">✏️</button><button type="button" class="btn-mini vermelho" data-acao="excluir-despesa" data-id="'+esc(d.id)+'">🗑️</button>';
-    return '<div class="desp-item"><div class="desp-icone">'+esc(info.e)+'</div><div class="desp-info"><strong>'+esc(d.descricao||d.subcategoria||'Despesa')+'</strong><small>'+esc(categoriaHistorica==='—'?info.txt:categoriaHistorica)+' · '+dt+' · '+(d.status==='pendente'?'⏳ A pagar':'✅ Pago')+referenciaNota+(detalhes?' · '+detalhes:'')+(d.obs?' · '+esc(d.obs):'')+'</small>'+(resumo?'<small class="desp-itens-resumo">📦 '+resumo+'</small>':'')+'</div><div class="desp-valor">'+moeda(d.valor||0)+'</div><div class="desp-acoes">'+acoes+'</div></div>';
+    return '<div class="desp-item"><div class="desp-icone">'+esc(info.e)+'</div><div class="desp-info"><strong>'+esc(d.descricao||d.subcategoria||'Despesa')+'</strong><small>'+esc(categoriaHistorica==='—'?info.txt:categoriaHistorica)+' · '+dt+' · '+(d.status==='pendente'?'⏳ A pagar':'✅ Pago')+referenciaNota+(detalhes?' · '+detalhes:'')+(d.obs?' · '+esc(d.obs):'')+'</small>'+prazo+(resumo?'<small class="desp-itens-resumo">📦 '+resumo+'</small>':'')+'</div><div class="desp-valor">'+moeda(d.valor||0)+'</div><div class="desp-acoes">'+acoes+'</div></div>';
   }).join('');
 }
 document.getElementById('btnNovaDespesaPagina').addEventListener('click',function(){abrirModalDespesaAvulsa(null)});document.getElementById('btnCancelarDespesaAvulsa').addEventListener('click',function(){document.getElementById('modalDespesaAvulsa').classList.remove('aberto')});document.getElementById('modalDespesaAvulsa').addEventListener('click',function(e){if(e.target===this)this.classList.remove('aberto')});document.getElementById('formDespesaAvulsa').addEventListener('submit',salvarDespesaAvulsa);document.getElementById('despAvulsaValor').addEventListener('input',function(e){e.target.value=formatarMoedaDigitada(e.target.value);e.target.setSelectionRange(e.target.value.length,e.target.value.length)});document.getElementById('filtroMesDespesas').addEventListener('change',function(e){despesasAvulsasMes=e.target.value;renderDespesasAvulsas()});document.getElementById('filtroStatusDespesas').addEventListener('change',renderDespesasAvulsas);document.getElementById('buscaDespesasAvulsas').addEventListener('input',renderDespesasAvulsas);
@@ -8227,74 +8249,89 @@ window.salvarVendaManual = async function() {
 (function(){
 
   // ===== 1) AVISO FLUTUANTE DE CONTAS =====
-  const avisosContasDispensados = new Set();
-  let contaNoAviso = null;
+  const gruposAvisos = [
+    { aba:'compras', id:'avisoContas', texto:'avisoContasTexto', abrir:'btnAbrirAvisoContas', fechar:'btnFecharAvisoContas', icone:'💰', dispensados:new Set(), conta:null },
+    { aba:'despesas', id:'avisoDespesas', texto:'avisoDespesasTexto', abrir:'btnAbrirAvisoDespesas', fechar:'btnFecharAvisoDespesas', icone:'🧾', dispensados:new Set(), conta:null },
+  ];
 
-  function dispensarAvisoContas() {
-    avisosContasDispensados.add(String(lojaAtivaId));
+  function grupoDaConta(nota) {
+    return nota.tipoRegistro !== 'compra' && ehDespesaAvulsa(nota) ? 'despesas' : 'compras';
+  }
+  function dispensarAvisoContas(grupo) {
+    grupo.dispensados.add(String(lojaAtivaId));
     window.atualizarAvisoContas();
   }
 
-  function abrirContaDoAviso() {
-    if (!souGerente() || !contaNoAviso || contaNoAviso.loja !== String(lojaAtivaId)) return;
-    const nota = despesas.find(d => d && String(d.id) === contaNoAviso.id && d.status === 'pendente');
+  function abrirContaDoAviso(grupo) {
+    const conta = grupo.conta;
+    if (!souGerente() || !conta || conta.loja !== String(lojaAtivaId)) return;
+    const nota = despesas.find(d => d && String(d.id) === conta.id && d.status === 'pendente' && grupoDaConta(d) === grupo.aba);
     if (!nota) {
       window.atualizarAvisoContas();
       return;
     }
-    const avulsa = nota.tipoRegistro !== 'compra' && ehDespesaAvulsa(nota);
-    dispensarAvisoContas();
-    const aba = avulsa ? 'despesas' : 'compras';
-    document.querySelector('.tab[data-tab="' + aba + '"]')?.click();
-    if (avulsa) abrirModalDespesaAvulsa(nota.id);
+    dispensarAvisoContas(grupo);
+    document.querySelector('.tab[data-tab="' + grupo.aba + '"]')?.click();
+    if (grupo.aba === 'despesas') abrirModalDespesaAvulsa(nota.id);
     else window.abrirModalDespesa(nota);
   }
 
-  function injetarAvisoContas(){
-    if(document.getElementById('avisoContas')) return;
-    var el = document.createElement('div');
-    el.id = 'avisoContas';
-    el.style.cssText = 'display:none;position:fixed;top:74px;right:14px;z-index:190;'+
-      'background:linear-gradient(180deg,#ff8a3a,#c94e10);color:#fff;padding:4px 6px;'+
-      'border-radius:10px;font-size:12px;font-weight:800;'+
-      'box-shadow:0 6px 20px rgba(255,106,26,.5);font-family:inherit;'+
-      'border:1px solid rgba(255,255,255,.35);align-items:center;gap:4px;max-width:min(330px,calc(100% - 28px));'+
-      'transition:transform .15s';
-    el.innerHTML = '<button id="btnAbrirAvisoContas" type="button" style="display:flex;align-items:center;gap:8px;padding:6px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0">'+
-      '<span aria-hidden="true" style="font-size:16px">💰</span><span id="avisoContasTexto" style="overflow-wrap:anywhere"></span><span style="flex:none;text-decoration:underline">Abrir</span></button>'+
-      '<button id="btnFecharAvisoContas" type="button" aria-label="Fechar aviso de contas a pagar" style="flex:none;min-width:40px;min-height:42px;border:1px solid rgba(255,255,255,.35);border-radius:6px;background:rgba(0,0,0,.12);color:inherit;font-size:22px;cursor:pointer">×</button>';
-    el.onmouseenter = function(){ el.style.transform='scale(1.03)'; };
-    el.onmouseleave = function(){ el.style.transform='scale(1)'; };
+  function injetarAvisoContas(grupo){
+    let painel = document.getElementById('painelAvisosContas');
+    if (!painel) {
+      painel = document.createElement('div');
+      painel.id = 'painelAvisosContas';
+      document.body.appendChild(painel);
+    }
+    const el = document.createElement('div');
+    el.id = grupo.id;
+    el.className = 'aviso-flutuante-conta aviso-flutuante-' + grupo.aba;
+    el.innerHTML = '<button id="'+grupo.abrir+'" type="button" class="aviso-conta-abrir">'+
+      '<span aria-hidden="true" style="font-size:16px">'+grupo.icone+'</span><span id="'+grupo.texto+'" class="aviso-conta-texto"></span><span class="aviso-conta-comando">Abrir</span></button>'+
+      '<button id="'+grupo.fechar+'" type="button" class="aviso-conta-fechar" aria-label="Fechar aviso de '+grupo.aba+' a pagar">×</button>';
     el.onclick = function(evento){
-      if (evento?.target?.closest('#btnFecharAvisoContas')) dispensarAvisoContas();
-      else abrirContaDoAviso();
+      if (evento?.target?.closest('#' + grupo.fechar)) dispensarAvisoContas(grupo);
+      else abrirContaDoAviso(grupo);
     };
-    document.body.appendChild(el);
+    painel.appendChild(el);
+    return el;
+  }
+
+  function textoAvisoDespesa(nota, situacao, api) {
+    if (situacao === 'vencido') return 'Vencida em ' + api.formatarData(nota.vencimento) + ': ';
+    return situacao === 'hoje' ? 'Vence hoje: ' : 'Despesa a pagar: ';
   }
 
   window.atualizarAvisoContas = function(){
-    if(!document.getElementById('avisoContas')) injetarAvisoContas();
-    var el = document.getElementById('avisoContas');
-    if(!el) return;
-
-    contaNoAviso = null;
     const loja = String(lojaAtivaId);
-    if(!souGerente() || avisosContasDispensados.has(loja)){ el.style.display='none'; return; }
-
-    const prazo = nota => window.VencimentosCompras?.dataValida(nota.vencimento) ? nota.vencimento : '9999-12-31';
-    const pendentes = despesas.filter(d => d && d.id != null && d.status === 'pendente')
+    const api = window.VencimentosCompras;
+    const prazo = nota => api?.dataValida(nota.vencimento) ? nota.vencimento : '9999-12-31';
+    const pendentes = souGerente() ? despesas.filter(d => d && d.id != null && d.status === 'pendente')
       .sort((a,b) => prazo(a).localeCompare(prazo(b)) ||
-        String(a.data || '').localeCompare(String(b.data || '')) || String(a.id).localeCompare(String(b.id)));
-    const nota = pendentes[0];
-    if(!nota){ el.style.display='none'; return; }
+        String(a.data || '').localeCompare(String(b.data || '')) || String(a.id).localeCompare(String(b.id))) : [];
+    const hoje = window.CaixaMensal?.diaBrasil(new Date());
+    for (const grupo of gruposAvisos) {
+      const el = document.getElementById(grupo.id) || injetarAvisoContas(grupo);
+      grupo.conta = null;
+      const contas = grupo.dispensados.has(loja) ? [] : pendentes.filter(nota => grupoDaConta(nota) === grupo.aba);
+      const nota = contas[0];
+      if(!nota){ el.style.display='none'; continue; }
 
-    contaNoAviso = { loja, id: String(nota.id) };
-    const titulo = nota.nf ? 'NF ' + nota.nf : nota.fornecedor || nota.descricao || 'Conta';
-    const outras = pendentes.length - 1;
-    const descricao = titulo + ' · ' + moeda(Number(nota.valor) || 0);
-    document.getElementById('avisoContasTexto').textContent = 'A pagar: ' + descricao +
-      (outras ? ' · +' + outras + (outras === 1 ? ' conta' : ' contas') : '');
-    el.style.display = 'flex';
+      grupo.conta = { loja, id: String(nota.id) };
+      const avulsa = grupo.aba === 'despesas';
+      const titulo = avulsa ? nota.descricao || nota.fornecedor || 'Despesa' :
+        nota.nf ? 'NF ' + nota.nf : nota.fornecedor || nota.descricao || 'Compra';
+      const situacao = avulsa ? api?.situacaoVencimento?.(nota.vencimento, hoje).situacao : '';
+      el.dataset.situacao = situacao || '';
+      const prefixo = avulsa ? textoAvisoDespesa(nota, situacao, api) : 'A pagar: ';
+      const vencimento = avulsa && (situacao === 'proximo' || situacao === 'futuro') ?
+        ' · Vence em ' + api.formatarData(nota.vencimento) : '';
+      const outras = contas.length - 1;
+      document.getElementById(grupo.texto).textContent = prefixo + titulo +
+        ' · ' + moeda(Number(nota.valor) || 0) + vencimento +
+        (outras ? ' · +' + outras + (outras === 1 ? ' conta' : ' contas') : '');
+      el.style.display = 'flex';
+    }
   };
 
   // ===== 2) LINHA "TOTAL DESCONTO POR ITEM" NO MODAL =====
@@ -8365,7 +8402,6 @@ window.salvarVendaManual = async function() {
 
   // ===== 6) INIT =====
   function init(){
-    injetarAvisoContas();
     injetarLinhaDescItens();
     window.atualizarAvisoContas();
   }

@@ -34,20 +34,26 @@ test('pendências de qualquer mês aparecem em ordem de vencimento, com as sem d
   ]);
 });
 
-function carregarAvisoContas(notas) {
+function carregarAvisoContas(notas, hoje = '2026-12-02') {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const inicio = html.indexOf('  // ===== 1) AVISO FLUTUANTE DE CONTAS =====');
   const fim = html.indexOf('  // ===== 2) LINHA "TOTAL DESCONTO POR ITEM"', inicio);
   assert(inicio >= 0 && fim > inicio);
   const texto = { textContent: '' };
-  const elementos = new Map([['avisoContasTexto', texto]]);
+  const textoDespesas = { textContent: '' };
+  const elementos = new Map([['avisoContasTexto', texto], ['avisoDespesasTexto', textoDespesas]]);
   const destinos = [];
   const abas = [];
-  const window = { VencimentosCompras: vencimentos(), abrirModalDespesa: nota => destinos.push(nota.id) };
+  const window = {
+    VencimentosCompras: vencimentos(),
+    CaixaMensal: { diaBrasil: () => hoje },
+    abrirModalDespesa: nota => destinos.push(nota.id),
+  };
+  const registrar = elemento => elementos.set(elemento.id, elemento);
   const document = {
-    createElement: () => ({ style: {} }),
+    createElement: () => ({ style: {}, dataset: {}, appendChild: registrar }),
     getElementById: id => elementos.get(id),
-    body: { appendChild: elemento => elementos.set(elemento.id, elemento) },
+    body: { appendChild: registrar },
     querySelector: seletor => ({ click: () => abas.push(seletor) }),
   };
   new Function('window', 'document', 'despesas', 'lojaAtivaId', 'souGerente', 'moeda',
@@ -56,7 +62,8 @@ function carregarAvisoContas(notas) {
     nota => nota.tipoRegistro === 'despesa', id => destinos.push(id), fn => fn()
   );
   window.atualizarAvisoContas();
-  return { aviso: elementos.get('avisoContas'), texto, destinos, abas, renderizar: window.atualizarAvisoContas };
+  return { aviso: elementos.get('avisoContas'), texto, avisoDespesas: elementos.get('avisoDespesas'),
+    textoDespesas, destinos, abas, renderizar: window.atualizarAvisoContas };
 }
 
 test('o aviso abre a nota anunciada, some durante o uso e volta ao reabrir se ainda está pendente', () => {
@@ -94,8 +101,35 @@ test('o X fecha o aviso sem abrir conta e as pendências continuam disponíveis 
 
 test('quando a conta anunciada é uma despesa avulsa, o aviso abre a sua própria tela', () => {
   const tela = carregarAvisoContas([{ id: 'energia', descricao: 'Energia', status: 'pendente', tipoRegistro: 'despesa', valor: 80 }]);
-  tela.aviso.onclick();
+  assert.equal(tela.aviso.style.display, 'none');
+  tela.avisoDespesas.onclick();
   assert.deepEqual(tela.destinos, ['energia']);
   assert.deepEqual(tela.abas, ['.tab[data-tab="despesas"]']);
-  assert.equal(tela.aviso.style.display, 'none');
+  assert.equal(tela.avisoDespesas.style.display, 'none');
+});
+
+test('o aviso separado de despesas fica vencido só após a data e some quando a conta é paga', () => {
+  const notas = [
+    { id: 'aluguel', descricao: 'Aluguel', tipoRegistro: 'despesa', status: 'pendente', valor: 600, vencimento: '2026-12-02' },
+    { id: 'agua', descricao: 'Água', tipoRegistro: 'despesa', status: 'pendente', valor: 50, vencimento: '2026-12-15' },
+    { id: 'compra', fornecedor: 'Fornecedor A', tipoRegistro: 'compra', status: 'pendente', valor: 90 },
+  ];
+  const noDia = carregarAvisoContas(notas, '2026-12-02');
+  assert.equal(noDia.avisoDespesas.dataset.situacao, 'hoje');
+  assert.match(noDia.textoDespesas.textContent, /Vence hoje.*Aluguel/);
+  const apos = carregarAvisoContas(notas, '2026-12-03');
+  assert.equal(apos.avisoDespesas.dataset.situacao, 'vencido');
+  assert.match(apos.textoDespesas.textContent, /Vencida em 02\/12\/2026.*Aluguel.*\+1 conta/);
+  assert.match(apos.texto.textContent, /Fornecedor A/);
+  assert.doesNotMatch(apos.texto.textContent, /Aluguel/);
+  apos.avisoDespesas.onclick({ target: { closest: seletor => seletor === '#btnFecharAvisoDespesas' ? {} : null } });
+  assert.equal(apos.avisoDespesas.style.display, 'none');
+  assert.equal(apos.aviso.style.display, 'flex');
+  assert.equal(carregarAvisoContas(notas, '2026-12-03').avisoDespesas.style.display, 'flex');
+  notas[0].status = 'pago';
+  noDia.renderizar();
+  assert.match(noDia.textoDespesas.textContent, /Água.*15\/12\/2026/);
+  notas[1].status = 'pago';
+  noDia.renderizar();
+  assert.equal(noDia.avisoDespesas.style.display, 'none');
 });
