@@ -1,0 +1,241 @@
+export type Registro = Record<string, unknown>;
+type Adicional = { id: string; nome: string; preco: number };
+type AdicionalPublico = Adicional & { quantidadeDisponivel: number | null };
+type ProdutoPublico = {
+  id: string;
+  nome: string;
+  categoria: string;
+  descricao: string;
+  preco: number;
+  quantidadeDisponivel: number | null;
+  imagem?: string;
+  adicionais: AdicionalPublico[];
+};
+type Produto = { publico: ProdutoPublico; insumos: Map<string, number> };
+type Catalogo = { produtos: Produto[]; estoque: Map<string, number> };
+export type ItemSolicitado = { produtoId: string; quantidade: number; adicionais: string[] };
+export type ItemCotado = { produtoId: string; nome: string; quantidade: number; preco: number; adicionais: Adicional[] };
+
+export const MAXIMO_TOTAL_CENTAVOS = 2_000_000;
+const MAXIMO_PRECO_CENTAVOS = 500_000;
+const SECOES = new Set([
+  'agua', 'aperitivo', 'aperitivo bebida', 'bebida', 'cerveja', 'chiclete', 'chocolate', 'cigarro isqueiro',
+  'combo', 'conhaque', 'coquetel alcoolico', 'destilado', 'doce', 'drink', 'drink pronto', 'eletronico',
+  'energetico', 'gelo', 'gin', 'hamburguer', 'hamburgueres', 'hamburguer artesanal', 'hamburgueres artesanais', 'higiene pessoal',
+  'isotonico', 'lanche', 'licor', 'mercearia', 'petisco', 'pipoca', 'porcao', 'porcoes', 'produto de limpeza',
+  'refeicao', 'refeicoes', 'refrigerante', 'salgado', 'sanduiche', 'sobremesa', 'suco', 'tempero', 'vinho',
+  'vodka', 'whisky', 'whiskey',
+]);
+const CATEGORIAS_ADICIONAIS = new Set(['carne', 'queijo', 'salada', 'molho']);
+const NOME_ADICIONAL = /^(bacon|cheddar|mussarela|mucarela|ovo|ovos|queijo|requeijao)(?: |$)/;
+const MEDIDA_FISICA = /^(g|gr|grama|gramas|kg|kilo|kilos|quilo|quilos|quilograma|quilogramas|mg|ml|l|litro|litros)$/;
+const FORMATO_ID = /^[a-zA-Z0-9_-]{1,100}$/;
+const FORMATO_UUID = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
+
+export class Falha extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function objeto(valor: unknown): Registro {
+  return valor && typeof valor === 'object' && !Array.isArray(valor) ? valor as Registro : {};
+}
+
+function registros(valor: unknown): Registro[] {
+  return Array.isArray(valor) ? valor.map(objeto) : [];
+}
+
+function texto(valor: unknown, limite: number): string {
+  return typeof valor === 'string' ? valor.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limite) : '';
+}
+
+function normalizar(valor: unknown): string {
+  return texto(valor, 200).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function secaoPublica(nome: string): boolean {
+  const secao = normalizar(nome);
+  return SECOES.has(secao) || (secao.endsWith('s') && SECOES.has(secao.slice(0, -1)));
+}
+
+function numero(valor: unknown): number {
+  const n = typeof valor === 'number' || typeof valor === 'string' ? Number(valor) : 0;
+  return Number.isFinite(n) ? n : 0;
+}
+
+function centavos(valor: unknown): number {
+  const n = Math.round((numero(valor) + Number.EPSILON) * 100);
+  return n > 0 && n <= MAXIMO_PRECO_CENTAVOS ? n : 0;
+}
+
+function idValido(valor: unknown): valor is string {
+  return typeof valor === 'string' && FORMATO_ID.test(valor);
+}
+
+export function uuid(valor: unknown): string {
+  if (typeof valor !== 'string' || !FORMATO_UUID.test(valor)) {
+    throw new Falha('Identificador de pedido inválido.', 400, 'IDENTIFICADOR_INVALIDO');
+  }
+  return valor.toLowerCase();
+}
+
+function fotoPublica(valor: unknown, origem: string): string | undefined {
+  if (typeof valor !== 'string' || valor.length > 500) return;
+  try {
+    const url = new URL(valor);
+    if (url.origin === origem && !url.username && !url.password && !url.search && !url.hash &&
+      /^\/storage\/v1\/object\/public\/rei-catalogo-fotos\/[a-f\d]{64}\.(?:jpe?g|png|webp)$/.test(url.pathname)) {
+      return url.href;
+    }
+  } catch {
+    // Fotos antigas embutidas ou hospedadas em outros domínios ficam fora da vitrine.
+  }
+}
+
+function unidadeDeAdicional(ing: Registro): boolean {
+  if (ing.consumoMedia === true) return true;
+  if (MEDIDA_FISICA.test(normalizar(ing.unidadeEstoque))) return false;
+  return ing.modoCompra !== 'flexivel' || !MEDIDA_FISICA.test(normalizar(ing.unidade));
+}
+
+function saldoDisponivel(estoque: Map<string, number>, chave: string): number {
+  return (estoque.get(chave) ?? 0) + 1e-8;
+}
+
+function disponivel(estoque: Map<string, number>, chave: string, quantidade: number): boolean {
+  return saldoDisponivel(estoque, chave) >= quantidade;
+}
+
+function quantidadePublica(limite: number): number | null {
+  if (limite < 1) return 0;
+  const unidades = Math.floor(limite);
+  return Number.isSafeInteger(unidades) ? unidades : null;
+}
+
+function quantidadeDisponivelBase(estoque: Map<string, number>, insumos: Map<string, number>): number | null {
+  let limite = Infinity;
+  for (const [chave, consumo] of insumos) {
+    limite = Math.min(limite, saldoDisponivel(estoque, chave) / consumo);
+  }
+  return quantidadePublica(limite);
+}
+
+export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
+  const raiz = objeto(dados);
+  const loja = objeto(objeto(raiz.porLoja).l1);
+  const estoque = new Map<string, number>();
+  const opcoes: Adicional[] = [];
+  const ocultas = new Set(Array.isArray(raiz.categoriasPDVOcultas) ? raiz.categoriasPDVOcultas.map(normalizar) : []);
+  const ids = new Set<string>();
+  const produtos: Produto[] = [];
+
+  for (const pao of registros(loja.paes)) {
+    if (idValido(pao.id)) estoque.set('pao:' + pao.id, numero(pao.estoque));
+  }
+  for (const ing of registros(loja.ingredientes)) {
+    if (!idValido(ing.id) || estoque.has('ing:' + ing.id)) continue;
+    estoque.set('ing:' + ing.id, ing.semEstoque === true ? Infinity : numero(ing.estoque));
+    const nome = texto(ing.nome, 120);
+    const preco = centavos(ing.precoExtra);
+    if (nome && preco && unidadeDeAdicional(ing) &&
+      (CATEGORIAS_ADICIONAIS.has(normalizar(ing.categoria)) || NOME_ADICIONAL.test(normalizar(nome)))) {
+      opcoes.push({ id: 'ing_' + ing.id, nome, preco });
+    }
+  }
+
+  for (const registro of registros(loja.produtos)) {
+    const id = registro.id;
+    const nome = texto(registro.nome, 120);
+    const categoria = texto(registro.categoria, 70);
+    const preco = centavos(registro.preco);
+    if (!idValido(id) || ids.has(id) || id.startsWith('ing_') || registro.isIng ||
+      registro.ativo === false || registro.catalogoAtivo === false || !nome || !preco ||
+      !secaoPublica(categoria) || ocultas.has(normalizar(categoria))) continue;
+    ids.add(id);
+    const refeicao = registro.tipoCadastro === 'refeicao';
+    const comPao = !refeicao && idValido(registro.pao);
+    const insumos = new Map<string, number>();
+    if (!refeicao) {
+      for (const [ingrediente, regra] of Object.entries(objeto(registro.ingredientes))) {
+        const quantidade = numero(regra);
+        if (quantidade > 0) insumos.set('ing:' + ingrediente, quantidade);
+      }
+    }
+    if (comPao) {
+      insumos.set('pao:' + registro.pao, 1);
+    } else if (!refeicao || numero(registro.rendimentoLote) > 0) {
+      estoque.set('prod:' + id, numero(registro.estoque));
+      insumos.set('prod:' + id, 1);
+    }
+    const quantidadeDisponivel = quantidadeDisponivelBase(estoque, insumos);
+    if (quantidadeDisponivel === 0) continue;
+
+    const adicionais = comPao ? opcoes.flatMap((opcao) => {
+      const chave = 'ing:' + opcao.id.slice(4);
+      const consumo = (insumos.get(chave) ?? 0) + 1;
+      const limite = Math.min(quantidadeDisponivel ?? Infinity, saldoDisponivel(estoque, chave) / consumo);
+      const disponiveis = quantidadePublica(limite);
+      return disponiveis === 0 ? [] : [{ ...opcao, quantidadeDisponivel: disponiveis }];
+    }) : [];
+    const imagem = fotoPublica(registro.imagem, origemFotos);
+    const publico: ProdutoPublico = {
+      id, nome, categoria, descricao: texto(registro.peso || registro.descricao, 180), preco, quantidadeDisponivel, adicionais,
+    };
+    if (imagem) publico.imagem = imagem;
+    produtos.push({ publico, insumos });
+  }
+  return { produtos, estoque };
+}
+
+export function lerItens(entrada: unknown): ItemSolicitado[] {
+  const invalido = () => new Falha('Confira os itens e as quantidades do pedido.', 400, 'ITENS_INVALIDOS');
+  if (!Array.isArray(entrada) || !entrada.length || entrada.length > 30) throw invalido();
+  let quantidadeTotal = 0;
+  const itens = new Map<string, ItemSolicitado>();
+  for (const registro of entrada) {
+    const { produtoId, quantidade, adicionais } = objeto(registro);
+    if (!idValido(produtoId) || typeof quantidade !== 'number' || !Number.isInteger(quantidade) ||
+      quantidade < 1 || quantidade > 20 || !Array.isArray(adicionais) || adicionais.length > 8 ||
+      !adicionais.every(idValido) || new Set(adicionais).size !== adicionais.length) throw invalido();
+    quantidadeTotal += quantidade;
+    if (quantidadeTotal > 60) throw invalido();
+    const selecionados = [...adicionais].sort();
+    const chave = JSON.stringify([produtoId, selecionados]);
+    const somada = quantidade + (itens.get(chave)?.quantidade ?? 0);
+    if (somada > 20) throw invalido();
+    itens.set(chave, { produtoId, quantidade: somada, adicionais: selecionados });
+  }
+  return [...itens].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, item]) => item);
+}
+
+export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado: number) {
+  const alterado = () => new Falha('O preço ou a disponibilidade mudou. Confira o carrinho e tente novamente.', 409, 'CATALOGO_ALTERADO');
+  const produtos = new Map(catalogo.produtos.map((item) => [item.publico.id, item]));
+  const necessario = new Map<string, number>();
+  const somar = (chave: string, quantidade: number) => necessario.set(chave, (necessario.get(chave) ?? 0) + quantidade);
+  let total = 0;
+  const precificados = itens.map((item): ItemCotado => {
+    const produto = produtos.get(item.produtoId);
+    if (!produto) throw alterado();
+    for (const [chave, quantidade] of produto.insumos) somar(chave, quantidade * item.quantidade);
+    const adicionais = item.adicionais.map((id) => {
+      const extra = produto.publico.adicionais.find((opcao) => opcao.id === id);
+      if (!extra) throw alterado();
+      somar('ing:' + id.slice(4), item.quantidade);
+      return { id, nome: extra.nome, preco: extra.preco };
+    });
+    const { id: produtoId, nome, preco } = produto.publico;
+    total += item.quantidade * (preco + adicionais.reduce((soma, item) => soma + item.preco, 0));
+    return { produtoId, nome, quantidade: item.quantidade, preco, adicionais };
+  });
+  if (total !== totalEsperado ||
+    [...necessario].some(([chave, quantidade]) => !disponivel(catalogo.estoque, chave, quantidade))) throw alterado();
+  return { itens: precificados, total };
+}

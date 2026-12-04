@@ -42,6 +42,20 @@ const notaSalva = {
   itens: [{ nome: 'Suco goiaba', qtd: 12, valor: 3.24, unid: 'un', categoria: 'Produtos' }],
 };
 
+test('um rascunho de patrimônio preserva campos do outro aparelho e detecta edição conflitante', () => {
+  const bem = { tipoItem: 'patrimonio', nome: 'Bancada', qtd: 1, valor: 120, categoriaPatrimonio: 'Outros', estadoPatrimonio: 'Ativo', localPatrimonio: 'Cozinha' };
+  const baseNota = { ...notaSalva, itens: [bem] };
+  const notaServidor = { ...baseNota, itens: [{ ...bem, estadoPatrimonio: 'Manutenção' }] };
+  const rascunho = { editId: baseNota.id, baseNota, itens: [{ ...bem, localPatrimonio: 'Balcão', _indiceOriginalNota: 0 }] };
+  const preparado = prepararRegistro(rascunho, { editId: baseNota.id, baseNota: notaServidor });
+  assert.equal(preparado.itens[0].estadoPatrimonio, 'Manutenção');
+  assert.equal(preparado.itens[0].localPatrimonio, 'Balcão');
+  const outro = { ...rascunho, itens: [{ ...rascunho.itens[0], estadoPatrimonio: 'Baixado' }] };
+  assert.throws(() => prepararRegistro(outro, { editId: baseNota.id, baseNota: notaServidor }), {
+    code: 'RASCUNHO_COMPRA_PATRIMONIO_CONFLITO'
+  });
+});
+
 test('edição da mesma nota incorpora o vencimento do servidor quando o rascunho não o mudou', () => {
   const registro = congelar({
     editId: notaSalva.id,

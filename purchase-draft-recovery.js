@@ -51,7 +51,7 @@
     return (Array.isArray(itens) ? itens : []).map(function (item) {
       var copia = clonar(item);
       if (copia && typeof copia === 'object') {
-        var destinoPao = copia.tipoItem !== 'despesa' && vinculoPao(copia);
+        var destinoPao = tipoItem(copia) === 'pao' && vinculoPao(copia);
         if (destinoPao) copia.vinc = destinoPao;
         delete copia.aplicado;
         delete copia._indiceOriginalNota;
@@ -142,6 +142,19 @@
           descontoTipo: texto(item.descontoTipo || 'valor')
         });
       }
+      if (tipo === 'patrimonio') {
+        return JSON.stringify({
+          tipoItem: tipo,
+          nome: texto(item.nome),
+          unidade: texto(item.unid || 'un'),
+          categoriaPatrimonio: texto(item.categoriaPatrimonio || 'Outros'),
+          estadoPatrimonio: texto(item.estadoPatrimonio || 'Ativo'),
+          identificacaoPatrimonio: texto(item.identificacaoPatrimonio),
+          localPatrimonio: texto(item.localPatrimonio),
+          descontoOriginal: valorMoedaRascunho(item.descontoOriginal !== undefined ? item.descontoOriginal : item.desconto),
+          descontoTipo: texto(item.descontoTipo || 'valor')
+        });
+      }
       return JSON.stringify({
         nome: texto(item.nome),
         nomeBase: texto(item.nomeBase || item.nome),
@@ -213,7 +226,7 @@
   }
 
   function tipoItem(item) {
-    if (item.tipoItem === 'despesa') return 'despesa';
+    if (item.tipoItem === 'despesa' || item.tipoItem === 'patrimonio') return item.tipoItem;
     var vinc = String(item.vinc || item.aplicado && item.aplicado.vinc || '');
     if (vinc.indexOf('ing:') === 0) return 'ing';
     if (vinc.indexOf('pao:') === 0) return 'pao';
@@ -223,8 +236,8 @@
 
   function identidadeItem(item) {
     if (!item || typeof item !== 'object') return null;
-    if (item.tipoItem === 'despesa') return JSON.stringify(['despesa', normalizar(item.nome)]);
     var tipo = tipoItem(item);
+    if (tipo === 'despesa' || tipo === 'patrimonio') return JSON.stringify([tipo, normalizar(item.nome)]);
     var vinc = tipo === 'pao' ? vinculoPao(item) : String(item.vinc || item.aplicado && item.aplicado.vinc || '').trim();
     return JSON.stringify([vinc, tipo, normalizar(item.nomeBase || item.nome), normalizar(item.marca)]);
   }
@@ -408,6 +421,28 @@
     });
   }
 
+  function reconciliarPatrimonioDaNota(itens, rascunho, notaServidor) {
+    var campos = { categoriaPatrimonio: 'Outros', estadoPatrimonio: 'Ativo', identificacaoPatrimonio: '', localPatrimonio: '' };
+    itens.forEach(function (item, indice) {
+      if (!item || item.tipoItem !== 'patrimonio' || item._indiceOriginalNota == null) return;
+      var base = rascunho.baseNota.itens[rascunho.itens[indice]._indiceOriginalNota];
+      var atual = notaServidor.itens[item._indiceOriginalNota];
+      if (base.tipoItem !== 'patrimonio' || atual.tipoItem !== 'patrimonio') return;
+      Object.keys(campos).forEach(function (campo) {
+        var anterior = String(base[campo] || campos[campo]).trim();
+        var local = String(item[campo] || campos[campo]).trim();
+        var remoto = String(atual[campo] || campos[campo]).trim();
+        if (remoto === anterior) return;
+        if (local === anterior) item[campo] = remoto;
+        else if (local !== remoto) {
+          var erro = new Error('Os dados de patrimônio de “' + item.nome + '” mudaram em outro aparelho. Confira os campos na nota atual antes de salvar.');
+          erro.code = 'RASCUNHO_COMPRA_PATRIMONIO_CONFLITO';
+          throw erro;
+        }
+      });
+    });
+  }
+
   function baseConfirmadaComMesmasLinhas(registro, salva, notaServidor) {
     if (JSON.stringify(snapshotHistorico(salva)) !== JSON.stringify(snapshotHistorico(notaServidor)) ||
         !Array.isArray(registro.itens) ||
@@ -454,6 +489,7 @@
     );
     if (baseDaMesmaNota) {
       reconciliarCategoriasDeDespesas(copia.itens, registro, opcoes.baseNota);
+      reconciliarPatrimonioDaNota(copia.itens, registro, opcoes.baseNota);
     }
     copia.temRascunho = true;
     copia.retomarAoVoltar = true;

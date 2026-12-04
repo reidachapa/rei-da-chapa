@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const PrecosCompra = require('../purchase-pricing.js');
 const CaixaMensal = require('../monthly-cash.js');
 const VencimentosCompras = require('../purchase-payables.js');
+const Patrimonio = require('../patrimonio.js');
 
 const notaMista = {
   id: 'nota-mista', tipoRegistro: 'compra', data: '2026-11-20',
@@ -73,4 +74,37 @@ test('o caixa e os boletos usam uma vez o valor integral da nota mista', () => {
   assert.equal(pago.comprasPagas, 9000);
   assert.equal(pago.porOrigem.banco.pago, 9000);
   assert.equal(pago.saldo, -9000);
+});
+
+test('uma nota com cinco tipos registra estoque, despesa e patrimônio uma vez cada', () => {
+  const nota = {
+    ...notaMista, status: 'pago', origemPagamento: 'banco', valor: 342, desconto: 38,
+    itens: [
+      { tipoItem: 'prod', nome: 'Refrigerante', qtd: 10, valor: 10 },
+      { tipoItem: 'ing', nome: 'Queijo', qtd: 2, valor: 10 },
+      { tipoItem: 'pao', nome: 'Brioche', qtd: 10, valor: 2, vinc: 'pao:brioche' },
+      { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 50, desconto: 10, categoriaFinanceira: 'limpeza' },
+      { tipoItem: 'patrimonio', nome: 'Bancada', qtd: 2, valor: 100, categoriaPatrimonio: 'Móveis e utensílios', estadoPatrimonio: 'Manutenção', identificacaoPatrimonio: 'A1', localPatrimonio: 'Cozinha' },
+    ],
+  };
+  const partilha = PrecosCompra.separarValoresDaCompra(nota);
+  assert.deepEqual(partilha, { estoqueCentavos: 12600, despesas: [{ indice: 3, valorCentavos: 3600 }], patrimonio: [{ indice: 4, valorCentavos: 18000 }] });
+  const editar = { ...nota, valor: 252, desconto: 28, itens: nota.itens.map((it, i) => i === 4 ? { ...it, qtd: 1 } : it) };
+  const bens = Patrimonio.bensDasCompras([nota], PrecosCompra.separarValoresDaCompra);
+  assert.deepEqual(bens, [{ notaCompraId: 'nota-mista', nf: '015', fornecedor: 'Fornecedor', data: '2026-11-20', nome: 'Bancada', quantidade: 2, valor: 180, categoria: 'Móveis e utensílios', estado: 'Manutenção', identificacao: 'A1', local: 'Cozinha' }]);
+  assert.equal(Patrimonio.bensDasCompras([editar], PrecosCompra.separarValoresDaCompra)[0].valor, 90);
+  assert.deepEqual(Patrimonio.bensDasCompras([{ ...editar, itens: editar.itens.slice(0, 4) }], PrecosCompra.separarValoresDaCompra), []);
+  const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+  const inicio = html.indexOf('function despesasVinculadasDeCompra(');
+  const fim = html.indexOf('function totalizarDespesasOperacionais(', inicio);
+  const separar = new Function('window', `${html.slice(inicio, fim)}\nreturn separarDespesasDRE;`)({ PrecosCompra });
+  assert.deepEqual(separar([nota]).comprasEstoque.map(d => d.valor), [126]);
+  assert.deepEqual(separar([nota]).despesasOperacionais.map(d => d.valor), [36]);
+  assert.equal(Patrimonio.investimentosNoPeriodo(bens, new Date(2026, 10, 1), new Date(2026, 11, 1)), 180);
+  const projecao = PrecosCompra.calcular({ itens: nota.itens, descontoNota: 10, descontoNotaTipo: 'percent', paes: [{ id: 'brioche', estoque: 0 }] });
+  assert.deepEqual(projecao.porIndice.map(i => i && i.custoMedio), [9, 9, 1.8, null, null]);
+  const caixa = CaixaMensal.calcular({ historico: [], despesas: [nota] }, '2026-11', () => 0);
+  assert.equal(caixa.comprasPagas, 34200);
+  assert.equal(caixa.porOrigem.banco.pago, 34200);
+  assert.equal(caixa.saldo, -34200);
 });

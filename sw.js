@@ -18,6 +18,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   const appScope = new URL(self.registration.scope).pathname;
   const dentroDoApp = url.origin === self.location.origin && url.pathname.startsWith(appScope);
+  if (url.pathname === appScope + 'cardapio' || url.pathname.startsWith(appScope + 'cardapio/')) return;
   const caminhoDaApi = /\/(?:rest\/v1|auth\/v1|storage\/v1)(?:\/|$)/i.test(url.pathname);
   const arquivoEstatico = /\.(?:html|js|css|png|jpe?g|webp|svg|ico|woff2?)$/i.test(url.pathname);
   const telaInicial = url.pathname === appScope || url.pathname === appScope + 'index.html';

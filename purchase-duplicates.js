@@ -21,7 +21,7 @@
   function preciso(valor) { return Math.round((valor + Number.EPSILON) * 1e8) / 1e8; }
 
   function tipo(item) {
-    if (item.tipoItem === 'despesa') return 'despesa';
+    if (item.tipoItem === 'despesa' || item.tipoItem === 'patrimonio') return item.tipoItem;
     var vinc = String(item.vinc || item.aplicado && item.aplicado.vinc || '');
     if (vinc.indexOf('ing:') === 0) return 'ing';
     if (vinc.indexOf('pao:') === 0) return 'pao';
@@ -46,7 +46,7 @@
       var tipoLinha = tipo(item);
       subtotal += bruto - desconto;
       return JSON.stringify([
-        texto(item.nome), texto(tipoLinha === 'despesa' ? '' : item.marca), tipoLinha, texto(item.unid || 'un'),
+        texto(item.nome), texto(tipoLinha === 'despesa' || tipoLinha === 'patrimonio' ? '' : item.marca), tipoLinha, texto(item.unid || 'un'),
         preciso(quantidade), preciso(custo), preciso(desconto)
       ]);
     }).sort();

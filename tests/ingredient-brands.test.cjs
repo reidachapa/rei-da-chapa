@@ -68,6 +68,7 @@ function memoria({ ingredientes = [], produtos = [], paes = [], notas = [], iten
     ${source('reverterCompraEstoque', 'vincularItemCompra')}
     ${source('aplicarCompraEstoque')}
     ${source('paesPadrao', 'limparEstoqueDaDespesaDaCompra')}
+    ${source('limparEstoqueDaDespesaDaCompra', 'alterarTipoItemCompra')}
     ${html.slice(saveStart, saveEnd)}
     return {salvarCompraDaNota,get ingredientes(){return ingredientes},get produtos(){return produtos},get paes(){return paes},get notas(){return despesas}};
   `;
@@ -77,6 +78,41 @@ function memoria({ ingredientes = [], produtos = [], paes = [], notas = [], iten
 const ingrediente = () => ({ id: 'milho', nome: 'Milho', nomeBase: 'Milho', marca: 'Quero', estoque: 3, custo: 2, modoCompra: 'pacote', unidade: 'un', semEstoque: false });
 const item = (extra = {}) => ({ nome: 'Milho Bonduelle', nomeBase: 'Milho', marca: 'Bonduelle', tipoItem: 'ing', qtd: 2, valor: 3, unid: 'un', controlaEstoque: true, ...extra });
 const configuracaoAntigaDeLotes = () => ({ quantidadeInicial: 10, custoInicial: 4, percentual: 90, comprasIniciais: {} });
+
+test('salvar e editar a nota mista mantém o patrimônio e a despesa na fonte sem lançar estoque duas vezes', async () => {
+  const produto = { id: 'refri', nome: 'Refrigerante', categoria: 'Bebidas', estoque: 0, preco: 12, custo: 0 };
+  const linhas = [
+    { tipoItem: 'prod', nome: 'Refrigerante', qtd: 2, valor: 10, vinc: 'prod:refri' },
+    { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 50, categoriaFinanceira: 'limpeza' },
+    { tipoItem: 'patrimonio', nome: 'Bancada', qtd: 1, valor: 400, categoriaPatrimonio: 'Equipamento', vinc: 'prod:refri', localPatrimonio: ' Cozinha ' },
+  ];
+  const opts = { produtos: [produto], tipoDesconto: 'percent', camposNota: { despDesconto: '10' } };
+  const nova = memoria({ ...opts, itens: linhas });
+  await nova.app.salvarCompraDaNota();
+  const nota = nova.app.notas[0];
+  assert.equal(nota.valor, 423);
+  assert.deepEqual(nota.itens.map(i => i.tipoItem), ['prod', 'despesa', 'patrimonio']);
+  assert.equal(nota.itens[2].vinc, '');
+  assert.equal(nota.itens[2].localPatrimonio, 'Cozinha');
+  assert.equal(nota.itens[2].estadoPatrimonio, 'Ativo');
+  assert.equal(nota.itens[2].aplicado, undefined);
+  assert.equal(produto.estoque, 2);
+  assert.equal(produto.custo, 9);
+
+  const editada = memoria({ ...opts, notas: [nota], editId: nota.id,
+    itens: nota.itens.map((linha, indice) => ({ ...linha, _indiceOriginalNota: indice, ...(indice === 2 ? { valor: 500, estadoPatrimonio: 'Manutenção' } : {}) })) });
+  await editada.app.salvarCompraDaNota();
+  assert.equal(editada.app.notas.length, 1);
+  assert.equal(editada.app.notas[0].valor, 513);
+  assert.equal(editada.app.notas[0].itens[2].estadoPatrimonio, 'Manutenção');
+  assert.equal(produto.estoque, 2);
+  assert.equal(produto.custo, 9);
+  assert.deepEqual(PrecosCompra.separarValoresDaCompra(editada.app.notas[0]), {
+    estoqueCentavos: 1800,
+    despesas: [{ indice: 1, valorCentavos: 4500 }],
+    patrimonio: [{ indice: 2, valorCentavos: 45000 }],
+  });
+});
 
 test('compra da Coca-Cola vinculada soma no estoque e preserva o preço de venda do cadastro', async () => {
   const coca = {

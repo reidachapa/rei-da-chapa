@@ -43,15 +43,20 @@
     return (Array.isArray(itens) ? itens : []).reduce(function (s, it) { return s + descontoItem(it); }, 0);
   }
 
+  function itemSemEstoque(it) {
+    return !!(it && (it.tipoItem === 'despesa' || it.tipoItem === 'patrimonio'));
+  }
+
   function separarValoresDaCompra(nota) {
     if (!nota || nota.tipoRegistro === 'despesa' || !Array.isArray(nota.itens)) return null;
-    var despesas = [];
+    var despesas = [], patrimonio = [];
     var bases = nota.itens.map(function (item, indice) {
       if (!item) return 0;
       if (item.tipoItem === 'despesa') despesas.push({ indice: indice, valorCentavos: 0 });
+      if (item.tipoItem === 'patrimonio') patrimonio.push({ indice: indice, valorCentavos: 0 });
       return bruto(item) - descontoItem(item, true);
     });
-    if (!despesas.length) return null;
+    if (!despesas.length && !patrimonio.length) return null;
     var subtotal = bases.reduce(function (s, base) { return s + base; }, 0);
     var valor = finito(nota.valor);
     if (valor === null) valor = subtotal - Math.max(0, numero(nota.desconto));
@@ -66,11 +71,13 @@
       return centavos;
     });
     var estoqueCentavos = totalCentavos;
-    despesas.forEach(function (despesa) {
-      despesa.valorCentavos = centavosPorIndice[despesa.indice];
-      estoqueCentavos -= despesa.valorCentavos;
+    despesas.concat(patrimonio).forEach(function (linha) {
+      linha.valorCentavos = centavosPorIndice[linha.indice];
+      estoqueCentavos -= linha.valorCentavos;
     });
-    return { estoqueCentavos: estoqueCentavos, despesas: despesas };
+    var partilha = { estoqueCentavos: estoqueCentavos, despesas: despesas };
+    if (patrimonio.length) partilha.patrimonio = patrimonio;
+    return partilha;
   }
 
   function itemValido(it, incluirSemNome) { return !!(it && (String(it.nome || '').trim() || incluirSemNome) && numero(it.qtd) > 0); }
@@ -126,7 +133,7 @@
     for (var nota of Array.isArray(notas) ? notas : []) {
       if (!nota || nota.tipoRegistro === 'despesa' || !Array.isArray(nota.itens)) continue;
       for (var item of nota.itens) {
-        if (!item || item.tipoItem === 'despesa') continue;
+        if (!item || itemSemEstoque(item)) continue;
         var aplicado = item.aplicado;
         if (item.vinc !== vinculo && (!aplicado || aplicado.vinc !== vinculo)) continue;
         var rendimento = finito(item.rend);
@@ -170,7 +177,7 @@
     var ehCompra = !!(nota && nota.tipoRegistro !== 'despesa' && lista.length);
     var subtotal = lista.reduce(function (s, it) { return it ? s + bruto(it) - descontoItem(it, true) : s; }, 0);
     lista.forEach(function (it) {
-      if (!it || it.tipoItem === 'despesa') return;
+      if (!it || itemSemEstoque(it)) return;
       var ap = it.aplicado;
       if (ap && ap.preservadoPorContagem) return;
       if (!ap && !ehCompra) return;
@@ -243,7 +250,7 @@
     var grupos = [], porIndice = itens.map(function () { return null; }), porChave = new Map();
 
     itens.forEach(function (it, indice) {
-      if (!itemValido(it, incluirSemNome) || it.tipoItem === 'despesa') return;
+      if (!itemValido(it, incluirSemNome) || itemSemEstoque(it)) return;
       var nome = nomeNormalizado(it.nomeBase || it.nome), tipo = it.tipoItem === 'pao' ? 'pao' : tipoItem(it);
       var vinc = String(it.vinc || ''), catalogo = null;
       // For bread the stock destination is chosen independently of the note description.
@@ -297,6 +304,7 @@
     rendimentoPorGramas: rendimentoPorGramas,
     podeContarIngredientePorUnidades: podeContarIngredientePorUnidades,
     separarValoresDaCompra: separarValoresDaCompra,
+    itemSemEstoque: itemSemEstoque,
     normalizarNome: nomeNormalizado,
     calcularDescontoItem: descontoItem,
     somarDescontosItens: somarDescontosItens,

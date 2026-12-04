@@ -1,0 +1,2 @@
+[functions.rei-catalogo-pedidos]
+verify_jwt = false

@@ -24,6 +24,8 @@ function renderizarItem(item, unidadeDigitada) {
     atualizarListaAutocomplete() {},
     getCatsParaItem: () => [],
     getCatsIngredienteCompra: () => [{ v: 'outro', t: 'Outros' }],
+    compararCategoriasCadastro: (a, b) => a.localeCompare(b, 'pt-BR'),
+    categoriasBens: ['Equipamento', 'Outros'],
     ordenarCategoriasFinanceiras: opcoes => opcoes,
     categoriaPDVOculta: () => false,
     buscarCatalogoCompra: () => null,
@@ -55,12 +57,12 @@ function renderizarItem(item, unidadeDigitada) {
   return cartao.innerHTML;
 }
 
-test('um novo item da compra oferece Produto, Ingrediente e Pão', () => {
+test('um novo item da compra oferece Produto, Ingrediente, Pão, Despesa e Patrimônio', () => {
   const cartao = renderizarItem({ tipoItem: 'prod', nome: '', qtd: 1, valor: 0 });
-  for (const tipo of ['prod', 'ing', 'pao']) {
+  for (const tipo of ['prod', 'ing', 'pao', 'despesa', 'patrimonio']) {
     assert.match(cartao, new RegExp(`data-tipo="${tipo}"`));
   }
-  assert.doesNotMatch(cartao, /data-tipo="despesa"/);
+  assert.match(cartao, /data-tipo="prod" aria-pressed="true"/);
 });
 
 test('o formulário mantém a categoria e os valores de uma despesa existente', () => {
@@ -70,6 +72,17 @@ test('o formulário mantém a categoria e os valores de uma despesa existente', 
   assert.match(cartao, /class="ic-cat-despesa"[\s\S]*value="limpeza"[^>]*selected/);
   assert.doesNotMatch(cartao, /class="ic-(pv|margem)"|list="listaSugestoesCompra"/);
   assert.match(cartao, /class="ic-desc-item"/);
+});
+
+test('a linha de patrimônio mantém os campos próprios e os mesmos controles de preço e desconto da nota', () => {
+  const cartao = renderizarItem({ tipoItem: 'patrimonio', nome: 'Freezer', qtd: 2, valor: 1200, categoriaPatrimonio: 'Equipamento', estadoPatrimonio: 'Manutenção', identificacaoPatrimonio: 'MODELO B', localPatrimonio: 'Cozinha' });
+  assert.match(cartao, /data-tipo="patrimonio" aria-pressed="true"/);
+  assert.match(cartao, /data-campo="categoriaPatrimonio"[\s\S]*?<option value="Equipamento" selected/);
+  assert.match(cartao, /data-campo="estadoPatrimonio"[\s\S]*?<option value="Manutenção" selected/);
+  assert.match(cartao, /data-campo="identificacaoPatrimonio"[^>]*value="MODELO B"/);
+  assert.match(cartao, /data-campo="localPatrimonio"[^>]*value="Cozinha"/);
+  assert.match(cartao, /class="ic-desc-item"/);
+  assert.doesNotMatch(cartao, /class="ic-(pv|margem|cat-despesa)"|list="listaSugestoesCompra"/);
 });
 
 test('a nota mostra gramas quando o saldo escolhido em gr tem rendimento em porções', () => {

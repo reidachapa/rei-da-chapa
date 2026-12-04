@@ -1,0 +1,542 @@
+(function () {
+  'use strict';
+
+  const endpoint = ['localhost', '127.0.0.1'].includes(location.hostname)
+    ? '/__cardapio'
+    : 'https://etzbidgbyntiidtsarln.supabase.co/functions/v1/rei-catalogo-pedidos';
+  const whatsapp = '5537991958777';
+  const limiteQuantidade = 20;
+  const limiteLinhas = 30;
+  const limiteItens = 60;
+  const limiteAdicionais = 8;
+  const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const moeda = centavos => reais.format(centavos / 100);
+  const porId = id => document.getElementById(id);
+  const cartItems = porId('cartItems');
+  const emptyCart = porId('emptyCart');
+  const dialog = porId('productDialog');
+  const carrinho = new Map();
+  let produtos = [];
+  let categoria = '';
+  let produtoAberto = null;
+  let quantidadeAberta = 1;
+  let pedidoId = null;
+  let preparando = false;
+  let catalogoDisponivel = false;
+  let timerToast;
+
+  function texto(valor) {
+    return typeof valor === 'string' ? valor.trim() : '';
+  }
+
+  function itemValido(item) {
+    return item && (typeof item.id === 'string' || typeof item.id === 'number') &&
+      String(item.id).length > 0 && texto(item.nome) && Number.isSafeInteger(item.preco) && item.preco >= 0;
+  }
+
+  function imagemPermitida(valor) {
+    const url = texto(valor);
+    if (/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z\d+/]+={0,2}$/i.test(url)) return url;
+    if (!/^https:\/\//i.test(url)) return '';
+    try {
+      const imagem = new URL(url);
+      return imagem.username || imagem.password ? '' : imagem.href;
+    } catch {
+      return '';
+    }
+  }
+
+  function elemento(tag, classe, texto) {
+    const item = document.createElement(tag);
+    if (classe) item.className = classe;
+    if (texto !== undefined) item.textContent = texto;
+    return item;
+  }
+
+  function botao(classe, texto, rotulo) {
+    const item = elemento('button', classe, texto);
+    item.type = 'button';
+    if (rotulo) item.setAttribute('aria-label', rotulo);
+    return item;
+  }
+
+  function normalizar(texto) {
+    return texto.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  }
+
+  function renderizarCategorias() {
+    const categorias = [...new Set(produtos.map(produto => produto.categoria))];
+    const botoes = ['', ...categorias].map(categoria => {
+      const opcao = botao('', categoria || 'Tudo');
+      opcao.dataset.category = categoria;
+      opcao.setAttribute('aria-pressed', String(!categoria));
+      return opcao;
+    });
+    porId('categories').replaceChildren(...botoes);
+  }
+
+  function preencherFoto(foto, produto) {
+    foto.replaceChildren();
+    foto.classList.remove('has-image');
+    const categoria = normalizar(produto.categoria);
+    const textura = /bebida|refri|cerveja|suco|agua|energetico/.test(categoria) ? 'bebidas' :
+      /combo/.test(categoria) ? 'combos' :
+      /porcao|porcoes|petisco/.test(categoria) ? 'porcoes' :
+      /lanche|burger|sandui/.test(categoria) ? 'lanches' : 'outros';
+    foto.dataset.texture = textura;
+    if (!produto.imagem) return;
+    const imagem = elemento('img', 'product-photo-main');
+    imagem.alt = '';
+    imagem.loading = 'lazy';
+    imagem.referrerPolicy = 'no-referrer';
+    const fundo = imagem.cloneNode();
+    fundo.className = 'product-photo-fill';
+    foto.classList.add('has-image');
+    imagem.addEventListener('error', () => {
+      if (imagem.parentNode !== foto) return;
+      foto.replaceChildren();
+      foto.classList.remove('has-image');
+    }, { once: true });
+    imagem.src = fundo.src = produto.imagem;
+    foto.append(fundo, imagem);
+  }
+
+  function mostrarToast(texto) {
+    const toast = porId('toast');
+    clearTimeout(timerToast);
+    toast.textContent = texto;
+    toast.hidden = false;
+    toast.classList.add('show');
+    timerToast = setTimeout(() => {
+      toast.classList.remove('show');
+      toast.hidden = true;
+    }, 2500);
+  }
+
+  function renderizarMenu() {
+    const termo = normalizar(porId('menuSearch')?.value || '');
+    const visiveis = produtos.filter(produto =>
+      (!categoria || produto.categoria === categoria) &&
+      normalizar([produto.nome, produto.descricao, produto.categoria].join(' ')).includes(termo));
+
+    porId('menuCount').textContent = visiveis.length + (visiveis.length === 1 ? ' item' : ' itens');
+    porId('menuItems').replaceChildren(...visiveis.map(produto => {
+      const card = elemento('article', 'product-card');
+      const foto = elemento('div', 'product-photo');
+      preencherFoto(foto, produto);
+      foto.setAttribute('aria-hidden', 'true');
+      const info = elemento('div', 'product-info');
+      const titulo = elemento('h3', 'product-name', produto.nome);
+      const descricao = elemento('p', 'product-description', produto.descricao);
+      const compra = elemento('div', 'product-actions');
+      const abrir = botao('add-product', '+', 'Personalizar ' + produto.nome);
+      abrir.dataset.product = produto.id;
+      compra.append(elemento('strong', 'product-price', moeda(produto.preco)), abrir);
+      info.append(titulo);
+      if (produto.descricao) info.append(descricao);
+      info.append(compra);
+      card.append(foto, info);
+      return card;
+    }));
+    if (!visiveis.length) {
+      porId('menuItems').append(elemento('p', 'menu-empty', produtos.length ? 'Nenhum item encontrado.' : 'Nenhum produto no cardápio.'));
+    }
+  }
+
+  function precoUnitario(linha) {
+    return linha.produto.preco + linha.adicionais.reduce((total, adicional) => total + adicional.preco, 0);
+  }
+
+  function totais(itens) {
+    return itens.reduce((resumo, linha) => {
+      resumo.quantidade += linha.quantidade;
+      resumo.valor += linha.quantidade * precoUnitario(linha);
+      return resumo;
+    }, { quantidade: 0, valor: 0 });
+  }
+
+  function textoAdicionais(linha) {
+    return linha.adicionais.map(adicional => adicional.nome).join(', ');
+  }
+
+  function linhaCarrinho(linha) {
+    const item = elemento('div', 'cart-row');
+    item.dataset.cartKey = linha.chave;
+    const info = elemento('div', 'cart-row-main');
+    info.append(elemento('strong', 'cart-row-name', linha.produto.nome));
+    if (linha.adicionais.length) info.append(elemento('small', 'cart-row-addons', textoAdicionais(linha)));
+
+    const controles = elemento('div', 'cart-row-controls');
+    const menos = botao('cart-step', '−', 'Diminuir quantidade de ' + linha.produto.nome);
+    menos.disabled = preparando;
+    menos.dataset.cartAction = 'menos';
+    const mais = botao('cart-step', '+', 'Aumentar quantidade de ' + linha.produto.nome);
+    mais.dataset.cartAction = 'mais';
+    mais.disabled = preparando || limiteParaLinha(linha.produto, linha.adicionais, linha.chave) === 0;
+    const excluir = botao('cart-remove', 'Remover', 'Remover ' + linha.produto.nome + ' da sacola');
+    excluir.disabled = preparando;
+    excluir.dataset.cartAction = 'remover';
+    controles.append(menos, elemento('span', 'cart-quantity', linha.quantidade), mais, excluir);
+    info.append(controles);
+    item.append(info, elemento('strong', 'cart-row-price', moeda(precoUnitario(linha) * linha.quantidade)));
+    return item;
+  }
+
+  function renderizarCarrinho() {
+    const itens = Array.from(carrinho.values());
+    const { quantidade, valor } = totais(itens);
+    const linhas = itens.map(linhaCarrinho);
+    if (cartItems.contains(emptyCart)) linhas.unshift(emptyCart);
+    cartItems.replaceChildren(...linhas);
+    const confirmou = !porId('receipt').hidden;
+    emptyCart.hidden = quantidade > 0 || confirmou;
+    porId('cartCheckout').hidden = confirmou;
+    porId('cartSubtotal').textContent = moeda(valor);
+    porId('cartCount').textContent = quantidade;
+    porId('mobileCartPrice').textContent = moeda(valor);
+    porId('mobileCartCount').textContent = quantidade;
+    porId('mobileCart').hidden = quantidade === 0;
+    porId('sendOrder').disabled = preparando || !catalogoDisponivel || quantidade === 0 || estoqueInsuficiente();
+    porId('sendOrder').firstChild.textContent = preparando ? 'Enviando… ' : 'Enviar pedido ';
+
+  }
+
+  function adicionaisEscolhidos() {
+    const marcados = new Set(Array.from(porId('detailAddons').querySelectorAll('input:checked'), campo => campo.value));
+    return produtoAberto.adicionais.filter(adicional => marcados.has(String(adicional.id)));
+  }
+
+  function chaveDaLinha(produto, adicionais) {
+    return JSON.stringify([produto.id, ...adicionais.map(adicional => String(adicional.id))]);
+  }
+
+  function saldoForaDaSacola(produto, adicional) {
+    let saldo = adicional ? adicional.quantidadeDisponivel : produto.quantidadeDisponivel;
+    if (saldo === null) return Infinity;
+    for (const linha of carrinho.values()) {
+      if (linha.produto.id === produto.id && (!adicional || linha.adicionais.some(escolhido => escolhido.id === adicional.id))) {
+        saldo -= linha.quantidade;
+      }
+    }
+    return saldo;
+  }
+
+  function limiteParaLinha(produto, adicionais, chave) {
+    return Math.max(0, Math.min(saldoForaDaSacola(produto), limiteItens - quantidadeNaSacola(),
+      limiteQuantidade - (carrinho.get(chave)?.quantidade || 0),
+      ...adicionais.map(adicional => saldoForaDaSacola(produto, adicional))));
+  }
+
+  function estoqueInsuficiente() {
+    return Array.from(carrinho.values()).some(linha => saldoForaDaSacola(linha.produto) < 0 ||
+      linha.adicionais.some(adicional => saldoForaDaSacola(linha.produto, adicional) < 0));
+  }
+
+  function renderizarQuantidade() {
+    const adicionais = adicionaisEscolhidos();
+    const limite = limiteParaLinha(produtoAberto, adicionais, chaveDaLinha(produtoAberto, adicionais));
+    quantidadeAberta = Math.min(limite, Math.max(1, quantidadeAberta));
+    const preco = precoUnitario({ produto: produtoAberto, adicionais });
+    const disponibilidade = porId('detailAvailability');
+    const saldo = saldoForaDaSacola(produtoAberto);
+    const textoSaldo = saldo === 1 ? '1 unidade disponível' : saldo.toLocaleString('pt-BR') + ' unidades disponíveis';
+    disponibilidade.textContent = saldo <= 0 ? 'Nenhuma unidade restante para adicionar.'
+      : saldo === Infinity ? 'Disponível' : textoSaldo;
+    disponibilidade.toggleAttribute('data-esgotado', saldo <= 0);
+    porId('detailQuantity').textContent = quantidadeAberta;
+    porId('detailPrice').textContent = moeda(preco * quantidadeAberta);
+    porId('detailMinus').disabled = quantidadeAberta <= 1;
+    porId('detailPlus').disabled = quantidadeAberta >= limite;
+    porId('addToCart').disabled = limite === 0;
+  }
+
+  function abrirProduto(id) {
+    if (preparando) return;
+    produtoAberto = produtos.find(produto => produto.id === id);
+    if (!produtoAberto) return;
+    quantidadeAberta = 1;
+    preencherFoto(porId('detailPhoto'), produtoAberto);
+    porId('detailTitle').textContent = produtoAberto.nome;
+    porId('detailDescription').textContent = produtoAberto.descricao;
+    const opcoes = produtoAberto.adicionais.map(adicional => {
+      const label = elemento('label', 'addon-option');
+      const campo = elemento('input');
+      campo.type = 'checkbox';
+      campo.value = adicional.id;
+      const saldo = Math.min(saldoForaDaSacola(produtoAberto), saldoForaDaSacola(produtoAberto, adicional));
+      campo.disabled = saldo <= 0;
+      label.classList.toggle('addon-unavailable', campo.disabled);
+      const disponibilidade = campo.disabled ? 'Sem porções disponíveis' : saldo === Infinity ? 'Disponível'
+        : saldo === 1 ? '1 porção disponível' : saldo.toLocaleString('pt-BR') + ' porções disponíveis';
+      const detalhes = elemento('span', 'addon-details');
+      detalhes.append(elemento('span', 'addon-name', adicional.nome), elemento('small', 'addon-availability', disponibilidade));
+      label.append(campo, detalhes, elemento('strong', 'addon-price', '+ ' + moeda(adicional.preco)));
+      return label;
+    });
+    const area = porId('detailAddons');
+    area.replaceChildren();
+    area.hidden = !opcoes.length;
+    if (opcoes.length) {
+      const campos = elemento('fieldset');
+      campos.append(elemento('legend', '', 'Adicionar por fora'), ...opcoes);
+      area.append(campos);
+    }
+    renderizarQuantidade();
+    dialog.showModal();
+  }
+
+  function adicionarAoCarrinho() {
+    if (preparando || !produtoAberto) return;
+    const escolhidos = adicionaisEscolhidos();
+    const chave = chaveDaLinha(produtoAberto, escolhidos);
+    const limite = limiteParaLinha(produtoAberto, escolhidos, chave);
+    if (quantidadeAberta < 1 || quantidadeAberta > limite) return;
+    const atual = carrinho.get(chave);
+    if (atual) atual.quantidade += quantidadeAberta;
+    else {
+      if (carrinho.size >= limiteLinhas) {
+        mostrarToast('A sacola chegou ao limite de itens diferentes.');
+        return;
+      }
+      carrinho.set(chave, { chave, quantidade: quantidadeAberta, produto: produtoAberto, adicionais: escolhidos });
+    }
+    pedidoAlterado();
+    renderizarCarrinho();
+    dialog.close();
+    mostrarToast(produtoAberto.nome + ' foi para a sacola.');
+  }
+
+
+  function quantidadeNaSacola() {
+    return Array.from(carrinho.values()).reduce((total, linha) => total + linha.quantidade, 0);
+  }
+
+  function textoFeedback(mensagem) {
+    const feedback = porId('sendFeedback');
+    feedback.textContent = mensagem;
+    feedback.hidden = !mensagem;
+  }
+
+  function pedidoAlterado() {
+    pedidoId = null;
+    porId('receipt').hidden = true;
+    textoFeedback(estoqueInsuficiente() ? 'Reduza a quantidade dos itens que ultrapassam a disponibilidade.' : '');
+  }
+
+  async function api(acao, dados = {}) {
+    const controle = new AbortController();
+    const timeout = setTimeout(() => controle.abort(), 12000);
+    try {
+      const resposta = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: acao, ...dados }),
+        signal: controle.signal,
+      });
+      const corpo = await resposta.json();
+      if (!resposta.ok) throw Object.assign(new Error(texto(corpo.message)), { code: corpo.code });
+      return corpo;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function atualizarProdutos(lista) {
+    const quantidade = item => Number.isSafeInteger(item.quantidadeDisponivel) && item.quantidadeDisponivel >= 0
+      ? item.quantidadeDisponivel : null;
+    produtos = lista.filter(itemValido).map(produto => ({
+      id: String(produto.id),
+      nome: texto(produto.nome),
+      descricao: texto(produto.descricao),
+      categoria: texto(produto.categoria) || 'Outros',
+      preco: produto.preco,
+      quantidadeDisponivel: quantidade(produto),
+      adicionais: Array.isArray(produto.adicionais) ? produto.adicionais.filter(itemValido).map(adicional => ({
+        id: String(adicional.id), nome: texto(adicional.nome), preco: adicional.preco, quantidadeDisponivel: quantidade(adicional),
+      })) : [],
+      imagem: imagemPermitida(produto.imagem),
+    }));
+
+    const porProduto = new Map(produtos.map(produto => [produto.id, produto]));
+    for (const [chave, linha] of carrinho) {
+      const produto = porProduto.get(linha.produto.id);
+      if (!produto) {
+        carrinho.delete(chave);
+        continue;
+      }
+      const adicionais = linha.adicionais.map(anterior =>
+        produto.adicionais.find(atual => String(atual.id) === String(anterior.id)));
+      if (adicionais.some(adicional => !adicional)) {
+        carrinho.delete(chave);
+        continue;
+      }
+      Object.assign(linha, { produto, adicionais });
+    }
+  }
+
+  async function carregarCardapio() {
+    const feedback = porId('menuFeedback');
+    const retry = porId('retryMenu');
+    retry.hidden = true;
+    feedback.hidden = false;
+    feedback.textContent = 'Carregando cardápio…';
+    try {
+      const cardapio = await api('catalog');
+      if (!Array.isArray(cardapio.produtos)) throw new Error('Cardápio inválido');
+      atualizarProdutos(cardapio.produtos);
+      catalogoDisponivel = true;
+      categoria = '';
+      renderizarCategorias();
+      renderizarMenu();
+      feedback.hidden = true;
+    } catch (erro) {
+      catalogoDisponivel = false;
+      if (erro.code === 'CATALOGO_PAUSADO') mostrarCardapioPausado();
+      else {
+        feedback.textContent = 'O cardápio está indisponível agora.';
+        retry.hidden = false;
+      }
+    } finally {
+      renderizarCarrinho();
+    }
+  }
+
+  function mostrarCardapioPausado() {
+    catalogoDisponivel = false;
+    if (dialog.open) dialog.close();
+    porId('categories').replaceChildren();
+    porId('menuItems').replaceChildren();
+    porId('menuCount').textContent = '';
+    porId('menuFeedback').hidden = false;
+    porId('menuFeedback').textContent = 'Cardápio temporariamente pausado. Volte mais tarde.';
+    porId('retryMenu').hidden = false;
+  }
+
+  function linkWhatsApp(pedido) {
+    if (!pedido || !/^[a-z0-9-]{3,32}$/i.test(pedido.referencia) ||
+        !Number.isSafeInteger(pedido.total) || !Array.isArray(pedido.itens)) {
+      throw new Error('Resposta de pedido inválida');
+    }
+    const linhas = pedido.itens.map(linha => {
+      const nomes = linha.adicionais.map(adicional => adicional.nome).join(', ');
+      const unitario = linha.adicionais.reduce((valor, extra) => valor + extra.preco, linha.preco);
+      return linha.quantidade + ' × ' + linha.nome + (nomes ? ' (+ ' + nomes + ')' : '') +
+        ' — ' + moeda(unitario * linha.quantidade);
+    });
+    const mensagem = ['Olá! Fiz o pedido ' + pedido.referencia + ' pelo cardápio da Rei da Chapa.',
+      '', ...linhas, '', 'Total dos itens: ' + moeda(pedido.total), '',
+      'Podemos continuar o atendimento por aqui?'].join('\n');
+    return 'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent(mensagem);
+  }
+
+  async function enviarPedido() {
+    if (preparando || !catalogoDisponivel || !carrinho.size || estoqueInsuficiente()) return;
+    pedidoId ||= crypto.randomUUID();
+    preparando = true;
+    textoFeedback('');
+    renderizarCarrinho();
+    let janela;
+    try {
+      janela = window.open('about:blank', '_blank');
+      if (janela) janela.opener = null;
+    } catch {}
+    try {
+      const linhas = Array.from(carrinho.values());
+      const { pedido } = await api('create', {
+        requestId: pedidoId,
+        totalEsperado: totais(linhas).valor,
+        itens: linhas.map(linha => ({
+          produtoId: linha.produto.id,
+          quantidade: linha.quantidade,
+          adicionais: linha.adicionais.map(adicional => String(adicional.id)),
+        })),
+      });
+      const link = linkWhatsApp(pedido);
+      porId('receiptRef').textContent = pedido.referencia;
+      porId('receiptWhatsapp').href = link;
+      porId('receipt').hidden = false;
+      carrinho.clear();
+      pedidoId = null;
+      try {
+        if (janela && !janela.closed) janela.location.replace(link);
+      } catch {
+        janela?.close();
+      }
+    } catch (erro) {
+      janela?.close();
+      if (erro.code === 'CATALOGO_PAUSADO') {
+        mostrarCardapioPausado();
+        textoFeedback('O cardápio está pausado. Seu pedido pode ser retomado quando a loja reabrir.');
+      } else if (erro.code === 'CATALOGO_ALTERADO') {
+        pedidoId = null;
+        catalogoDisponivel = false;
+        await carregarCardapio();
+        textoFeedback(estoqueInsuficiente() ? 'O estoque mudou. Reduza a quantidade dos itens na sacola.'
+          : 'O cardápio mudou. Confira de novo os itens e os preços da sua sacola.');
+      } else {
+        textoFeedback(erro.code === 'LIMITE_PEDIDOS' && erro.message
+          ? erro.message
+          : 'Não consegui confirmar o envio. Toque em Enviar pedido para tentar de novo.');
+      }
+    } finally {
+      preparando = false;
+      renderizarCarrinho();
+    }
+  }
+
+  document.addEventListener('click', evento => {
+    const origem = evento.target;
+    const filtro = origem.closest('#categories [data-category]');
+    if (filtro) {
+      categoria = filtro.dataset.category;
+      for (const opcao of porId('categories').querySelectorAll('[data-category]')) {
+        opcao.setAttribute('aria-pressed', String(opcao === filtro));
+      }
+      renderizarMenu();
+    }
+    const produto = origem.closest('[data-product]');
+    if (produto) abrirProduto(produto.dataset.product);
+    if (origem.closest('[data-close-dialog]')) dialog.close();
+
+    const acao = origem.closest('[data-cart-action]');
+    const linha = acao && carrinho.get(acao.closest('[data-cart-key]')?.dataset.cartKey);
+    if (preparando || !linha) return;
+    if (acao.dataset.cartAction === 'remover' || (acao.dataset.cartAction === 'menos' && linha.quantidade === 1)) {
+      carrinho.delete(linha.chave);
+    } else if (acao.dataset.cartAction === 'mais') {
+      if (limiteParaLinha(linha.produto, linha.adicionais, linha.chave) === 0) return;
+      linha.quantidade++;
+    } else if (acao.dataset.cartAction === 'menos') linha.quantidade--;
+    pedidoAlterado();
+    renderizarCarrinho();
+  });
+
+  porId('menuSearch').addEventListener('input', () => {
+    if (catalogoDisponivel) renderizarMenu();
+  });
+  porId('detailAddons').addEventListener('change', evento => {
+    if (adicionaisEscolhidos().length > limiteAdicionais) {
+      evento.target.checked = false;
+      mostrarToast('Você pode incluir até ' + limiteAdicionais + ' adicionais por item.');
+    }
+    renderizarQuantidade();
+  });
+  porId('detailMinus').addEventListener('click', () => {
+    quantidadeAberta--;
+    renderizarQuantidade();
+  });
+  porId('detailPlus').addEventListener('click', () => {
+    quantidadeAberta++;
+    renderizarQuantidade();
+  });
+  porId('addToCart').addEventListener('click', adicionarAoCarrinho);
+  porId('sendOrder').addEventListener('click', enviarPedido);
+  porId('retryMenu').addEventListener('click', carregarCardapio);
+  porId('mobileCart').addEventListener('click', () =>
+    porId('cart').scrollIntoView({ block: 'start', behavior: 'smooth' }));
+
+  renderizarCarrinho();
+  carregarCardapio();
+})();

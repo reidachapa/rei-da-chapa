@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06150d">
+  <meta name="referrer" content="no-referrer">
+  <title>Cardápio · Rei da Chapa</title>
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#inicio" aria-label="Rei da Chapa, ir para o cardápio">
+        <img src="logo.png" alt="">
+        <span><strong>Rei da Chapa</strong><small>Conveniência &amp; Delivery</small></span>
+      </a>
+    </div>
+  </header>
+
+  <main class="main-shell" id="inicio">
+    <section data-view="menu" aria-labelledby="menuTitle">
+      <section class="hero">
+        <div class="cover-photo" aria-hidden="true"></div>
+        <div class="hero-copy">
+          <p class="hero-hours">Atendimento das 20h às 04h</p>
+          <h1 id="menuTitle">Monte seu<br>pedido.</h1>
+          <p>Escolha seus favoritos e envie seu pedido para a loja.</p>
+          <a class="hero-button" href="#cardapio">Ver cardápio <span aria-hidden="true">↓</span></a>
+        </div>
+      </section>
+
+      <div class="menu-layout">
+        <section class="menu-column" id="cardapio" aria-labelledby="itemsTitle">
+          <div class="section-heading">
+            <div><h2 id="itemsTitle">Cardápio</h2><p id="menuCount" aria-live="polite"></p></div>
+            <label class="menu-search">
+              <span aria-hidden="true" class="search-icon"></span>
+              <span class="sr-only">Buscar no cardápio</span>
+              <input id="menuSearch" type="search" placeholder="Buscar no cardápio">
+            </label>
+          </div>
+          <div class="category-bar" id="categories" aria-label="Categorias"></div>
+          <p id="menuFeedback" class="menu-empty" role="status">Carregando cardápio…</p>
+          <button type="button" class="outline-button" id="retryMenu" hidden>Tentar novamente</button>
+          <div id="menuItems" class="product-grid"></div>
+        </section>
+
+        <aside id="cart" class="cart" aria-labelledby="cartTitle">
+          <div class="cart-header">
+            <h2 id="cartTitle">Seu pedido</h2>
+            <span id="cartCount" class="count" aria-live="polite">0</span>
+          </div>
+          <div id="emptyCart" class="cart-empty">
+            <span class="empty-bag" aria-hidden="true">▤</span>
+            <strong>Seu carrinho está vazio</strong>
+            <p>Escolha um item do cardápio para começar.</p>
+          </div>
+          <div id="cartItems" class="cart-items"></div>
+          <div class="cart-footer">
+            <div id="cartCheckout">
+              <div class="cart-total"><span>Total dos itens</span><strong id="cartSubtotal">R$ 0,00</strong></div>
+              <button type="button" class="primary-button whatsapp-button" id="sendOrder" disabled>Enviar pedido <span aria-hidden="true">↗</span></button>
+              <p>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
+              <p><a href="privacidade.html" target="_blank" rel="noopener noreferrer">Como seus dados são usados</a></p>
+              <p id="sendFeedback" role="status" hidden></p>
+            </div>
+            <section id="receipt" class="receipt" aria-labelledby="receiptTitle" aria-live="polite" hidden>
+              <p id="receiptTitle">Pedido enviado à loja</p>
+              <strong id="receiptRef"></strong>
+              <a class="primary-button" id="receiptWhatsapp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp <span aria-hidden="true">↗</span></a>
+            </section>
+          </div>
+        </aside>
+      </div>
+      <button type="button" class="mobile-cart" id="mobileCart" hidden aria-label="Ver meu pedido">
+        <span>Ver pedido <span id="mobileCartCount"></span></span><strong id="mobileCartPrice">R$ 0,00</strong>
+      </button>
+    </section>
+    <footer class="site-footer"><a href="privacidade.html">Aviso de privacidade</a></footer>
+  </main>
+
+  <dialog id="productDialog" class="product-dialog" aria-labelledby="detailTitle">
+    <div class="dialog-content">
+      <div class="dialog-cover">
+        <div id="detailPhoto" class="product-photo" aria-hidden="true"></div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+      </div>
+      <div class="dialog-body">
+        <h2 id="detailTitle"></h2>
+        <p id="detailDescription"></p>
+        <p id="detailAvailability" aria-live="polite"></p>
+        <div id="detailAddons" class="detail-addons"></div>
+        <div class="dialog-footer">
+          <div class="stepper" aria-label="Quantidade">
+            <button type="button" id="detailMinus" aria-label="Diminuir quantidade">−</button>
+            <output id="detailQuantity" aria-live="polite">1</output>
+            <button type="button" id="detailPlus" aria-label="Aumentar quantidade">+</button>
+          </div>
+          <button type="button" class="primary-button" id="addToCart">Adicionar <span id="detailPrice"></span></button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -25,5 +25,20 @@
       return soma + (data >= ini && data < final ? centavos(bem.valor) : 0);
     }, 0) / 100;
   }
-  return { resumir: resumir, investimentosNoPeriodo: investimentosNoPeriodo, dataCompraValida: dataCompraValida };
+  function bensDasCompras(notas, separarValores) {
+    if (!Array.isArray(notas) || typeof separarValores !== 'function') return [];
+    return notas.flatMap(function (nota) {
+      var partilha = separarValores(nota);
+      return (partilha && partilha.patrimonio || []).map(function (linha) {
+        var item = nota.itens[linha.indice];
+        return {
+          notaCompraId: nota.id, nf: nota.nf, fornecedor: nota.fornecedor, data: nota.data,
+          nome: item.nome, quantidade: Number(item.qtd) || 0, valor: linha.valorCentavos / 100,
+          categoria: item.categoriaPatrimonio || 'Outros', estado: item.estadoPatrimonio || 'Ativo',
+          identificacao: item.identificacaoPatrimonio || '', local: item.localPatrimonio || ''
+        };
+      });
+    });
+  }
+  return { resumir: resumir, investimentosNoPeriodo: investimentosNoPeriodo, dataCompraValida: dataCompraValida, bensDasCompras: bensDasCompras };
 });
