@@ -139,7 +139,7 @@
       return card;
     }));
     if (!visiveis.length) {
-      porId('menuItems').append(elemento('p', 'menu-empty', produtos.length ? 'Nenhum item encontrado.' : 'Nenhum produto no cardápio.'));
+      porId('menuItems').append(elemento('p', 'menu-empty', produtos.length ? 'Nenhum item encontrado.' : 'Os produtos ainda estão sendo preparados para o catálogo. Volte em breve.'));
     }
   }
 
@@ -469,7 +469,7 @@
       if (erro.code === 'CATALOGO_PAUSADO') {
         mostrarCardapioPausado();
         textoFeedback('O cardápio está pausado. Seu pedido pode ser retomado quando a loja reabrir.');
-      } else if (erro.code === 'CATALOGO_ALTERADO') {
+      } else if (erro.code === 'CATALOGO_ALTERADO' || erro.code === 'CATALOGO_DESATUALIZADO') {
         pedidoId = null;
         catalogoDisponivel = false;
         await carregarCardapio();

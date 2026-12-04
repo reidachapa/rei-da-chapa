@@ -2,6 +2,7 @@ import { Falha, MAXIMO_TOTAL_CENTAVOS, cotar, lerCatalogo, lerItens, objeto, sec
 import type { Registro } from './catalogo.ts';
 
 const ORIGEM_PDV = 'https://reidachapa.github.io';
+const LINK_CATALOGO = `${ORIGEM_PDV}/rei-da-chapa/cardapio/`;
 const WHATSAPP = '5537991958777';
 const FORMATO_JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const LIMITE_CORPO = 16_384;
@@ -73,11 +74,11 @@ export function criarManipulador(config: Config) {
     }
     return null;
   }
-  const urlPublica = validarUrlPublica(config.urlPublica ?? '');
+  const urlPublica = validarUrlPublica(config.urlPublica ?? LINK_CATALOGO);
 
   async function exigirSessao(requisicao: Request, gerente: boolean) {
     const token = requisicao.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1] || '';
-    const negado = () => new Falha('Entre no PDV e confirme seu acesso com o autenticador.', 401, 'ACESSO_NEGADO');
+    const negado = () => new Falha('Entre no PDV para continuar.', 401, 'ACESSO_NEGADO');
     if (token.length > 8192 || !FORMATO_JWT.test(token)) throw negado();
     const resposta = await rede(`${origemFotos}/rest/v1/rpc/rei_pdv_sessao`, {
       method: 'POST',
@@ -234,7 +235,7 @@ if (typeof Deno !== 'undefined') {
     url: Deno.env.get('SUPABASE_URL')!,
     servico: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     publica: Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-    urlPublica: Deno.env.get('REI_CATALOGO_PUBLIC_URL') ?? '',
+    urlPublica: Deno.env.get('REI_CATALOGO_PUBLIC_URL')?.trim() || LINK_CATALOGO,
     origens: (Deno.env.get('REI_CATALOGO_ORIGINS') ?? '').split(',').map(origem => origem.trim()).filter(Boolean),
     permitirLocal: Deno.env.get('REI_CATALOGO_PERMITIR_LOCAL') === 'true',
   }));
