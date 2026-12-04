@@ -432,6 +432,11 @@
   .senha-icone{font-size:60px;line-height:1;margin-bottom:8px}
   .senha-input{background:linear-gradient(180deg,#181819,#121213);border:2px solid var(--gold-dark);border-radius:11px;padding:18px;color:var(--txt);font-size:28px;font-family:inherit;outline:none;width:100%;text-align:center;letter-spacing:8px;font-weight:900;caret-color:transparent}
   .senha-input:focus{border-color:var(--gold)}
+  .senha-olho-wrap{position:relative;width:100%}
+  .senha-olho-wrap input{width:100%;padding-right:48px!important}
+  .senha-olho{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:1px solid var(--iron-5);border-radius:8px;background:#222226;color:var(--txt);font-size:18px;cursor:pointer}
+  .senha-olho:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  body:not(.role-gerente) #listaClientes button[data-acao="excluir"]{display:none!important}
   .senha-erro{color:var(--red);font-size:12px;font-weight:700;min-height:16px}
   .teclado-numerico{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
   .tecla-num{background:linear-gradient(180deg,#2a2a2e,#1a1a1c);border:1px solid var(--iron-5);color:var(--txt);border-radius:11px;padding:16px;font-size:22px;font-weight:900;cursor:pointer;font-family:inherit;min-height:60px}
@@ -1109,12 +1114,12 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
       <label for="emailLoginPDV">E-mail da equipe</label>
       <input id="emailLoginPDV" type="email" autocomplete="username" required>
       <label for="senhaLoginPDV">Senha</label>
-      <input id="senhaLoginPDV" type="password" autocomplete="current-password" required>
+      <div class="senha-olho-wrap"><input id="senhaLoginPDV" type="password" autocomplete="current-password" required><button type="button" class="senha-olho" id="btnMostrarSenhaLoginPDV" aria-label="Mostrar senha" aria-controls="senhaLoginPDV" aria-pressed="false">👁️</button></div>
       <button type="submit" class="btn-primario">Entrar</button>
     </form>
     <form id="formDefinirSenhaPDV" class="campo" hidden>
       <label for="senhaNovaPDV">Nova senha</label>
-      <input id="senhaNovaPDV" type="password" autocomplete="new-password" minlength="12" required>
+      <div class="senha-olho-wrap"><input id="senhaNovaPDV" type="password" autocomplete="new-password" minlength="12" required><button type="button" class="senha-olho" id="btnMostrarSenhaNovaPDV" aria-label="Mostrar senha" aria-controls="senhaNovaPDV" aria-pressed="false">👁️</button></div>
       <button type="submit" class="btn-primario">Salvar senha</button>
     </form>
     <button type="button" id="btnConfigurarMfaPDV" class="btn-primario" hidden>Configurar autenticador</button>
@@ -1642,25 +1647,16 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 </dialog>
 <div id="modalSenha" class="modal senha-modal"><div class="modal-box">
   <div class="senha-icone">🔒</div>
-  <h3 style="border:0;padding:0;text-align:center">Acesso Restrito</h3>
-  <p style="font-size:12px;color:var(--muted);text-align:center;margin-top:-6px">Digite a senha do gerente</p>
-  <input type="password" class="senha-input" id="senhaInput" maxlength="6" inputmode="none" autocomplete="off" readonly>
-  <div class="senha-erro" id="senhaErro"></div>
-  <div class="teclado-numerico" id="tecladoNum">
-    <button type="button" class="tecla-num" data-num="1">1</button>
-    <button type="button" class="tecla-num" data-num="2">2</button>
-    <button type="button" class="tecla-num" data-num="3">3</button>
-    <button type="button" class="tecla-num" data-num="4">4</button>
-    <button type="button" class="tecla-num" data-num="5">5</button>
-    <button type="button" class="tecla-num" data-num="6">6</button>
-    <button type="button" class="tecla-num" data-num="7">7</button>
-    <button type="button" class="tecla-num" data-num="8">8</button>
-    <button type="button" class="tecla-num" data-num="9">9</button>
-    <button type="button" class="tecla-num del" data-acao="del">⌫</button>
-    <button type="button" class="tecla-num" data-num="0">0</button>
-    <button type="button" class="tecla-num ok" data-acao="ok">✓</button>
-  </div>
-  <div class="modal-acoes" style="margin-top:8px"><button type="button" class="btn-fantasma" id="btnFecharSenha">Cancelar</button></div>
+  <h3 style="border:0;padding:0;text-align:center">Entrar como gerente</h3>
+  <p style="font-size:12px;color:var(--muted);text-align:center;margin-top:-6px">Use a conta de gerente do Supabase. O acesso fica ativo enquanto este app estiver aberto.</p>
+  <form id="formAcessoGerente" class="campo">
+    <label for="emailGerentePDV">E-mail do gerente</label>
+    <input id="emailGerentePDV" type="email" autocomplete="username" required>
+    <label for="senhaGerentePDV">Senha do gerente</label>
+    <div class="senha-olho-wrap"><input id="senhaGerentePDV" type="password" autocomplete="current-password" required><button type="button" class="senha-olho" id="btnMostrarSenhaGerentePDV" aria-label="Mostrar senha" aria-controls="senhaGerentePDV" aria-pressed="false">👁️</button></div>
+    <div class="senha-erro" id="senhaErro" role="status" aria-live="polite"></div>
+    <div class="modal-acoes" style="margin-top:8px"><button type="button" class="btn-fantasma" id="btnFecharSenha">Cancelar</button><button type="submit" class="btn-primario" id="btnEntrarGerentePDV">Entrar</button></div>
+  </form>
 </div></div>
 <div id="modalEditarHist" class="modal"><div class="modal-box" style="max-width:480px">
   <h3>✏️ Editar Pedido Histórico</h3>
@@ -2067,7 +2063,7 @@ const CATEGORIA_EMOJI = Object.assign(Object.create(null), Object.fromEntries(Ob
 const CATEGORIA_LABEL = Object.assign(Object.create(null), Object.fromEntries(Object.entries(CATEGORIAS_INGREDIENTES_PADRAO).map(([chave, categoria]) => [chave, categoria.n])));
 const DESPESA_LABEL={aluguel:{txt:'Aluguel',e:'🏠'},luz:{txt:'Luz',e:'💡'},agua:{txt:'Água',e:'💧'},gas:{txt:'Gás',e:'🔥'},internet:{txt:'Internet',e:'📶'},funcionario:{txt:'Salário',e:'👤'},motoboy:{txt:'Motoboy',e:'🛵'},insumo:{txt:'Insumos',e:'📦'},marketing:{txt:'Marketing',e:'📣'},manutencao:{txt:'Manutenção',e:'🔧'},outro:{txt:'Outro',e:'🍴'}};
 
-const souGerente=()=>role==='gerente';
+const souGerente=()=>{const gerente=role==='gerente';document.body.classList.toggle('role-gerente',gerente);return gerente};
 function tipoCadastroProduto(produto){return produto&&(produto.tipoCadastro||(produto.pao?'pao':'proprio'))||'proprio'}
 function ehRefeicao(produto){return tipoCadastroProduto(produto)==='refeicao'}
 function usaLoteRefeicao(produto){return ehRefeicao(produto)&&Number(produto.rendimentoLote)>0}
@@ -2428,19 +2424,29 @@ $('#caixaAtualizar').addEventListener('click', abrirCaixaMensal);
 
   armarCloseWatcher();
 })();
-let senhaBuffer='';
 var roleSalva=null;role='atendente';
 let senhaCallbackOk=null,senhaCallbackCancel=null;
-const SENHA_GERENTE='234';
+function ocultarSenhaGerente(){const campo=$('#senhaGerentePDV'),botao=$('#btnMostrarSenhaGerentePDV');if(!campo||!botao)return;campo.type='password';botao.textContent='👁️';botao.setAttribute('aria-label','Mostrar senha');botao.setAttribute('aria-pressed','false')}
+$('#btnMostrarSenhaGerentePDV').addEventListener('click',()=>{const campo=$('#senhaGerentePDV'),botao=$('#btnMostrarSenhaGerentePDV'),mostrar=campo.type==='password';campo.type=mostrar?'text':'password';botao.textContent=mostrar?'🙈':'👁️';botao.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');botao.setAttribute('aria-pressed',String(mostrar));campo.focus({preventScroll:true})});
 function abrirModalSenha(ok,cancel){
   if(!window.__authPermitido){if(cancel)cancel();return}
-  if(window.pdvAuth?.sessaoAtiva()&&window.pdvAuth.perfil()!=='gerente'){toast('🔒 A sua conta não tem acesso de gerente.');if(cancel)cancel();return}
-  senhaBuffer='';senhaCallbackOk=ok;senhaCallbackCancel=cancel;$('#senhaInput').value='';$('#senhaErro').textContent='';$('#modalSenha').classList.add('aberto');
+  senhaCallbackOk=ok;senhaCallbackCancel=cancel;$('#emailGerentePDV').value='';$('#senhaGerentePDV').value='';ocultarSenhaGerente();$('#senhaErro').textContent='';$('#btnEntrarGerentePDV').disabled=false;$('#modalSenha').classList.add('aberto');
 }
-function fecharModalSenha(){$('#modalSenha').classList.remove('aberto')}
+function fecharModalSenha(){$('#modalSenha').classList.remove('aberto');$('#senhaGerentePDV').value='';ocultarSenhaGerente()}
 $('#btnFecharSenha').addEventListener('click',()=>{fecharModalSenha();if(senhaCallbackCancel)senhaCallbackCancel()});
-$('#tecladoNum').addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.dataset.num){if(senhaBuffer.length<6){senhaBuffer+=btn.dataset.num;$('#senhaInput').value=senhaBuffer}$('#senhaErro').textContent=''}else if(btn.dataset.acao==='del'){senhaBuffer=senhaBuffer.slice(0,-1);$('#senhaInput').value=senhaBuffer}else if(btn.dataset.acao==='ok'){verificarSenha()}});
-function verificarSenha(){if(!window.__authPermitido){fecharModalSenha();return}if(window.pdvAuth?.sessaoAtiva()&&window.pdvAuth.perfil()!=='gerente'){$('#senhaErro').textContent='Esta conta não tem acesso de gerente';return}if(senhaBuffer!==SENHA_GERENTE){$('#senhaErro').textContent='Senha incorreta';senhaBuffer='';$('#senhaInput').value='';return}fecharModalSenha();role='gerente';$('#roleSelect').value='gerente';aplicarRole();if(senhaCallbackOk)senhaCallbackOk();window.dispatchEvent(new Event('reiChapaGerenteAutorizado'))}
+$('#formAcessoGerente').addEventListener('submit',e=>{e.preventDefault();void verificarSenha()});
+async function verificarSenha(){
+  if(!window.__authPermitido){fecharModalSenha();return}
+  const email=$('#emailGerentePDV').value.trim(),senha=$('#senhaGerentePDV').value,botao=$('#btnEntrarGerentePDV');
+  $('#senhaGerentePDV').value='';ocultarSenhaGerente();$('#senhaErro').textContent='';
+  if(botao.disabled)return;
+  botao.disabled=true;
+  try{
+    const acesso=await window.pdvAuth?.entrarGerente(email,senha);
+    if(!acesso?.ok){$('#senhaErro').textContent=acesso?.mensagem||'Não consegui confirmar o acesso do gerente.';return}
+    fecharModalSenha();role='gerente';$('#roleSelect').value=role;aplicarRole();if(senhaCallbackOk)senhaCallbackOk();window.dispatchEvent(new Event('reiChapaGerenteAutorizado'));
+  }finally{botao.disabled=false}
+}
 
 function adicionarProdutosUnicosTemporariosPDV(lista){const ids=new Set(produtos.map(p=>String(p.id)));const novos=[];(lista||[]).forEach(p=>{if(!p||p.id==null)return;const id=String(p.id);if(ids.has(id))return;ids.add(id);novos.push(p)});produtos.push.apply(produtos,novos)}
 function renderVendas(preservarCategorias){
@@ -3145,7 +3151,7 @@ async function confirmarRecebimentoPedido(metodo){
 }
 $('#modalReceberPagamento').addEventListener('click',function(e){if(e.target===$('#modalReceberPagamento'))return fecharModalReceber();var btn=e.target.closest('[data-metodo-recebimento]');if(btn)confirmarRecebimentoPedido(btn.dataset.metodoRecebimento)});
 
-$('#listaClientes').addEventListener('click',e=>{
+$('#listaClientes').addEventListener('click',async e=>{
   const btn=e.target.closest('button[data-acao]');
   if(!btn)return;
   const{acao,id}=btn.dataset;
@@ -3170,12 +3176,14 @@ $('#listaClientes').addEventListener('click',e=>{
     $('#btnCancelarCliente').style.display='block';
   }
   else if(acao==='excluir'){
+    if(!souGerente())return toast('🔒 Só o gerente pode excluir clientes.');
     if(!confirm(`Excluir "${c.nome}"?`))return;
+    const autorizacao=await window.pdvAuth?.excluirCliente(id,lojaAtivaId);
+    if(!autorizacao?.ok)return toast('⚠️ '+(autorizacao?.mensagem||'O servidor não autorizou a exclusão.'));
     clientes=clientes.filter(x=>x.id!==id);
     if(clienteSelecionadoId===id)clienteSelecionadoId=null;
-    salvar();
     renderClientes();
-    toast('🗑️ Excluído');
+    toast('🗑️ Cliente excluído');
   }
 });let enderecosFormCliente = [];
 
@@ -7083,6 +7091,7 @@ document.getElementById('roleSelect').addEventListener('change', function(e) {
   if(!window.__authPermitido){e.target.value=role;return}
   var novaRole=e.target.value;
   if(novaRole==='gerente'){e.target.value=role;abrirModalSenha(function(){salvar()},function(){e.target.value=role});return}
+  if(role==='gerente')void window.pdvAuth?.sairGerente();
   role=novaRole;
   salvar();
   aplicarRole();
@@ -12424,7 +12433,7 @@ body.pdv-bloqueado > :not(#conexaoGate):not(#splashScreen):not(script):not(style
     }
     perfilDados=situacao.perfil;
     $('#roleSelect').value=role;
-    $('#roleSelect option[value="gerente"]').disabled=situacao.perfil==='atendente';
+    $('#roleSelect option[value="gerente"]').disabled=false;
     $('#menuAcessoPDV').hidden=false;
     $('#rotuloAcessoPDV').textContent=situacao.uid?'Sair deste aparelho':'Acesso da loja';
     window.finalizarSplash?.(true);
@@ -12451,7 +12460,7 @@ body.pdv-bloqueado > :not(#conexaoGate):not(#splashScreen):not(script):not(style
         await carregarLibSupabase();
         supa=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:chaveSessao}});
         const convite=await window.prepararSessaoPDV?.(supa);
-        window.pdvAuth=window.PDVAuth.criar({cliente:supa,liberar,bloquear,mostrar,senhaInicial:!!convite?.sessaoCriada,
+        window.pdvAuth=window.PDVAuth.criar({cliente:supa,criarClienteGerente:()=>window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,storageKey:chaveSessao+'_gerente_temporario'}}),liberar,bloquear,mostrar,senhaInicial:!!convite?.sessaoCriada,
           adotado:()=>{try{return localStorage.getItem(chaveDispositivo)==='1'}catch(_){return false}},
           adotar:()=>{try{localStorage.setItem(chaveDispositivo,'1')}catch(_){}},
           limparSessaoLocal:()=>{try{localStorage.removeItem(chaveSessao)}catch(_){}}
@@ -12468,17 +12477,40 @@ body.pdv-bloqueado > :not(#conexaoGate):not(#splashScreen):not(script):not(style
     try{await acao()}finally{botao.disabled=false}
   }
 
+  function instalarOlho(inputId,botaoId){
+    const campo=document.getElementById(inputId),botao=document.getElementById(botaoId);
+    if(!campo||!botao)return;
+    botao.addEventListener('click',()=>{
+      const mostrarSenha=campo.type==='password';
+      campo.type=mostrarSenha?'text':'password';
+      botao.textContent=mostrarSenha?'🙈':'👁️';
+      botao.setAttribute('aria-label',mostrarSenha?'Ocultar senha':'Mostrar senha');
+      botao.setAttribute('aria-pressed',String(mostrarSenha));
+      campo.focus({preventScroll:true});
+    });
+  }
+  function ocultarSenha(inputId,botaoId){
+    const campo=document.getElementById(inputId),botao=document.getElementById(botaoId);
+    if(!campo||!botao)return;
+    campo.type='password';botao.textContent='👁️';botao.setAttribute('aria-label','Mostrar senha');botao.setAttribute('aria-pressed','false');
+  }
+  instalarOlho('senhaLoginPDV','btnMostrarSenhaLoginPDV');
+  instalarOlho('senhaNovaPDV','btnMostrarSenhaNovaPDV');
+  instalarOlho('senhaGerentePDV','btnMostrarSenhaGerentePDV');
+
   btnConectar.addEventListener('click',()=>void acionar(btnConectar,window.conectarSupabase));
   login.addEventListener('submit',e=>{
     e.preventDefault();
     const email=$('#emailLoginPDV'),senha=$('#senhaLoginPDV');
     const valores=[email.value.trim(),senha.value];email.value='';senha.value='';
-    void acionar(login.querySelector('button'),()=>window.pdvAuth.entrar(...valores));
+    ocultarSenha('senhaLoginPDV','btnMostrarSenhaLoginPDV');
+    void acionar(login.querySelector('button[type="submit"]'),()=>window.pdvAuth.entrar(...valores));
   });
   senhaNova.addEventListener('submit',e=>{
     e.preventDefault();
     const senha=$('#senhaNovaPDV'),valor=senha.value;senha.value='';
-    void acionar(senhaNova.querySelector('button'),()=>window.pdvAuth.definirSenha(valor));
+    ocultarSenha('senhaNovaPDV','btnMostrarSenhaNovaPDV');
+    void acionar(senhaNova.querySelector('button[type="submit"]'),()=>window.pdvAuth.definirSenha(valor));
   });
   mfa.addEventListener('submit',e=>{
     e.preventDefault();
@@ -13781,8 +13813,8 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
   });
   window.catalogoConfigPDV=window.CatalogoConfigPDV?.iniciar({
     endpoint:SUPABASE_URL+'/functions/v1/rei-catalogo-pedidos',
-    token:()=>window.pdvAuth?.token(),
-    disponivel:()=>window.__authPermitido&&window.pdvAuth?.perfil()==='gerente'&&lojaAtivaId==='l1'&&souGerente(),
+    token:()=>window.pdvAuth?.tokenGerente(),
+    disponivel:()=>window.__authPermitido&&window.pdvAuth?.gerenteAtivo()&&lojaAtivaId==='l1'&&souGerente(),
     copiarTexto
   });
 </script>
