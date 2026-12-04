@@ -20,6 +20,7 @@
     const atualizar = obter('btnAtualizarLinkCatalogo');
     const painelSelecao = obter('listaSelecaoCatalogo');
     const controles = painelSelecao ? criarControlesSelecao() : null;
+    const ordem = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
     let dados = null;
     let carregando = false;
     let selecao = null;
@@ -40,6 +41,7 @@
         conflito = false;
         if (controles) {
           controles.busca.value = '';
+          controles.categoria.value = '';
           controles.mensagem.textContent = '';
         }
       }
@@ -130,7 +132,10 @@
       busca.type = 'search';
       busca.placeholder = 'Nome ou categoria';
       rotulo.append(busca);
-      campoBusca.append(rotulo);
+      const rotuloCategoria = elemento('label', '', 'Categoria');
+      const categoria = elemento('select');
+      rotuloCategoria.append(categoria);
+      campoBusca.append(rotulo, rotuloCategoria);
       const lista = elemento('fieldset');
       lista.setAttribute('aria-label', 'Produtos disponíveis para incluir');
       lista.style.maxHeight = '36vh';
@@ -145,11 +150,12 @@
       const recarregar = elemento('button', 'btn-fantasma', 'Recarregar seleção');
       salvar.type = recarregar.type = 'button';
       busca.addEventListener('input', desenharProdutos);
+      categoria.addEventListener('change', desenharProdutos);
       salvar.addEventListener('click', () => consultarSelecao(true));
       recarregar.addEventListener('click', () => consultarSelecao());
       acoes.append(salvar, recarregar);
       painelSelecao.replaceChildren(titulo, orientacao, campoBusca, lista, contador, mensagem, acoes);
-      return { busca, lista, contador, mensagem, salvar, recarregar };
+      return { busca, categoria, lista, contador, mensagem, salvar, recarregar };
     }
 
     function textoBusca(texto) {
@@ -160,8 +166,10 @@
       controles.lista.replaceChildren();
       if (!selecao) return;
       const termo = textoBusca(controles.busca.value);
-      const produtos = selecao.produtos.filter(produto => textoBusca(`${produto.nome} ${produto.categoria}`).includes(termo));
-      if (!produtos.length) controles.lista.append(elemento('p', '', termo ? 'Nenhum produto encontrado.' : 'Nenhum produto para selecionar.'));
+      const filtro = controles.categoria.value;
+      const produtos = selecao.produtos.filter(produto => (!filtro || produto.categoria === filtro) &&
+        textoBusca(`${produto.nome} ${produto.categoria}`).includes(termo));
+      if (!produtos.length) controles.lista.append(elemento('p', '', termo || filtro ? 'Nenhum produto encontrado.' : 'Nenhum produto para selecionar.'));
       for (const produto of produtos) {
         const rotulo = elemento('label', 'check-linha');
         const campo = elemento('input');
@@ -191,7 +199,7 @@
 
     function desenharSelecao() {
       if (!controles) return;
-      controles.lista.disabled = controles.busca.disabled = carregandoSelecao || !selecao;
+      controles.lista.disabled = controles.busca.disabled = controles.categoria.disabled = carregandoSelecao || !selecao;
       controles.recarregar.disabled = carregandoSelecao;
       desenharContagem();
       desenharProdutos();
@@ -205,7 +213,7 @@
       }
       const produtos = resposta.produtos.filter(p => typeof p?.id === 'string' && p.id && typeof p.nome === 'string' && p.nome)
         .map(p => ({ id: p.id, nome: p.nome, categoria: typeof p.categoria === 'string' ? p.categoria : '' }))
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base', numeric: true }));
+        .sort((a, b) => ordem.compare(a.nome, b.nome));
       const candidatos = new Set(produtos.map(produto => produto.id));
       const ids = Array.from(new Set(resposta.ids.filter(id => candidatos.has(id))));
       return { ids, revisao, produtos };
@@ -221,6 +229,14 @@
         const resultado = await api(salvar ? 'setSelection' : 'selection', propriedades);
         if (!disponivel()) return;
         selecao = validarSelecao(resultado);
+        const filtro = controles.categoria.value;
+        const categorias = [...new Set(selecao.produtos.map(produto => produto.categoria).filter(Boolean))].sort(ordem.compare);
+        controles.categoria.replaceChildren(...['', ...categorias].map(categoria => {
+          const opcao = elemento('option', '', categoria || 'Todas as categorias');
+          opcao.value = categoria;
+          return opcao;
+        }));
+        controles.categoria.value = categorias.includes(filtro) ? filtro : '';
         marcados = new Set(selecao.ids);
         conflito = false;
         controles.mensagem.textContent = salvar ? 'Seleção salva.' : '';
