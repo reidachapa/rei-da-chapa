@@ -19,6 +19,32 @@ function clienteDeBackups(respostas) {
   return { cliente, chamadas };
 }
 
+function clienteParaLimite(lista, respostaDelete) {
+  const chamadas = [];
+  const cliente = {
+    from(tabela) {
+      assert.equal(tabela, 'estado');
+      const consulta = {
+        modo: 'lista', filtros: [], coluna: null,
+        select(coluna) { this.coluna = coluna; return this; },
+        neq(campo, valor) { this.filtros.push([campo, valor]); return this; },
+        order(campo, valor) { this.filtros.push(['order', campo, valor]); return this; },
+        limit(valor) { this.filtros.push(['limit', valor]); return this; },
+        delete() { this.modo = 'delete'; return this; },
+        in(campo, valores) { this.filtros.push([campo, valores]); return this; },
+        eq(campo, valor) { this.filtros.push([campo, valor]); return this; },
+        then(resolve, reject) {
+          chamadas.push({ modo: this.modo, coluna: this.coluna, filtros: this.filtros });
+          const resposta = this.modo === 'lista' ? { data: lista, error: null } : respostaDelete;
+          return Promise.resolve(resposta).then(resolve, reject);
+        },
+      };
+      return consulta;
+    },
+  };
+  return { cliente, chamadas };
+}
+
 test('só envia IDs de backup distintos e confirma apenas as linhas retornadas', async () => {
   const { cliente, chamadas } = clienteDeBackups([{ data: [{ id: 'backup_a' }, { id: 'outro' }], error: null }]);
   const resultado = await BackupCompartilhado.excluirVarios(cliente, ['backup_a', 'backup_b', 'backup_a']);
@@ -52,3 +78,24 @@ test('preserva os não confirmados e interrompe novos lotes se o gerente sair', 
   assert.equal(aposTrocaDePerfil.chamadas.length, 1);
   assert.deepEqual(resultadoComTroca.pendentes, ids.slice(1));
 });
+
+test('a limpeza automática só contabiliza backups que o Supabase confirmou como apagados', async () => {
+  const lista = [
+    { id: 'backup_auto_compra_novo', atualizado_em: '2026-12-03', meta: { tipo: 'auto', origem: 'compra' } },
+    { id: 'backup_auto_compra_antigo', atualizado_em: '2026-12-01', meta: { tipo: 'auto', origem: 'compra' } },
+  ];
+  const { cliente, chamadas } = clienteParaLimite(lista, { data: [], error: null });
+
+  const resultado = await BackupCompartilhado.limitarCompras(cliente, 1);
+
+  assert.deepEqual(resultado, {
+    ok: false,
+    removidos: 0,
+    pendentes: ['backup_auto_compra_antigo'],
+    error: 'O Supabase não confirmou a exclusão de todos os backups antigos.',
+  });
+  assert.equal(chamadas[1].modo, 'delete');
+  assert.equal(chamadas[1].coluna, 'id');
+  assert(chamadas[1].filtros.some(([campo, valor]) => campo === 'dados->>_reiDaChapaBackup' && valor === '1'));
+});
+

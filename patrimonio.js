@@ -34,7 +34,7 @@
         return {
           notaCompraId: nota.id, nf: nota.nf, fornecedor: nota.fornecedor, data: nota.data,
           nome: item.nome, quantidade: Number(item.qtd) || 0, valor: linha.valorCentavos / 100,
-          categoria: item.categoriaPatrimonio || 'Outros', estado: item.estadoPatrimonio || 'Ativo',
+          categoria: item.categoriaPatrimonio || 'Outros', subcategoria: String(item.subcategoriaPatrimonio || '').trim(), estado: item.estadoPatrimonio || 'Ativo',
           identificacao: item.identificacaoPatrimonio || '', local: item.localPatrimonio || ''
         };
       });
@@ -42,3 +42,4 @@
   }
   return { resumir: resumir, investimentosNoPeriodo: investimentosNoPeriodo, dataCompraValida: dataCompraValida, bensDasCompras: bensDasCompras };
 });
+

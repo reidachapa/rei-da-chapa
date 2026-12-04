@@ -4161,7 +4161,9 @@ function alterarTipoItemCompra(item,tipo){
   if(semEstoque||window.PrecosCompra.itemSemEstoque(item))limparEstoqueDaDespesaDaCompra(item);
   delete item.categoriaFinanceira;
   delete item.categoriaFinanceiraNome;
+  delete item.subcategoriaFinanceira;
   delete item.categoriaPatrimonio;
+  delete item.subcategoriaPatrimonio;
   delete item.estadoPatrimonio;
   delete item.identificacaoPatrimonio;
   delete item.localPatrimonio;
@@ -4306,12 +4308,14 @@ async function salvarCompraDaNota(e){
         limparEstoqueDaDespesaDaCompra(it);
         it.nome=String(it.nome).trim();
         it.categoriaFinanceiraNome=it.categoriaFinanceiraNome||categoriaLabelSelecionada(it.categoriaFinanceira);
+        it.subcategoriaFinanceira=String(it.subcategoriaFinanceira||'').trim();
         return;
       }
       if(it.tipoItem==='patrimonio'){
         limparEstoqueDaDespesaDaCompra(it);
         it.nome=String(it.nome).trim();
         it.categoriaPatrimonio=String(it.categoriaPatrimonio||'').trim()||'Outros';
+        it.subcategoriaPatrimonio=String(it.subcategoriaPatrimonio||'').trim();
         it.estadoPatrimonio=['Manutenção','Baixado'].includes(it.estadoPatrimonio)?it.estadoPatrimonio:'Ativo';
         it.identificacaoPatrimonio=String(it.identificacaoPatrimonio||'').trim();
         it.localPatrimonio=String(it.localPatrimonio||'').trim();
@@ -4648,7 +4652,7 @@ function despesasVinculadasDeCompra(nota, valores){
     return {
       notaCompraId:nota.id,nf:nota.nf,fornecedor:nota.fornecedor,data:nota.data,criadoEm:nota.criadoEm,
       status:nota.status,descricao:item.nome,categoria:item.categoriaFinanceira||'outro',
-      categoriaNome:item.categoriaFinanceiraNome,valor:linha.valorCentavos/100
+      categoriaNome:item.categoriaFinanceiraNome,subcategoria:String(item.subcategoriaFinanceira||'').trim(),valor:linha.valorCentavos/100
     };
   });
 }
@@ -6662,7 +6666,7 @@ function renderDespesasAvulsas(){
     const prazo=dataVencimento?(situacao==='vencido'?'<small><span class="compra-prazo-vencido">'+rotuloPrazo+esc(dataVencimento)+'</span></small>':'<small>'+rotuloPrazo+esc(dataVencimento)+'</small>'):'';
     var acoes=d.notaCompraId!=null?botaoVerNotaDaDespesa(d.notaCompraId):
       '<button type="button" class="btn-mini azul" data-acao="editar-despesa" data-id="'+esc(d.id)+'">✏️</button><button type="button" class="btn-mini vermelho" data-acao="excluir-despesa" data-id="'+esc(d.id)+'">🗑️</button>';
-    return '<div class="desp-item"><div class="desp-icone">'+esc(info.e)+'</div><div class="desp-info"><strong>'+esc(d.descricao||d.subcategoria||'Despesa')+'</strong><small>'+esc(categoriaHistorica==='—'?info.txt:categoriaHistorica)+' · '+dt+' · '+(d.status==='pendente'?'⏳ A pagar':'✅ Pago')+referenciaNota+(detalhes?' · '+detalhes:'')+(d.obs?' · '+esc(d.obs):'')+'</small>'+prazo+(resumo?'<small class="desp-itens-resumo">📦 '+resumo+'</small>':'')+'</div><div class="desp-valor">'+moeda(d.valor||0)+'</div><div class="desp-acoes">'+acoes+'</div></div>';
+    return '<div class="desp-item"><div class="desp-icone">'+esc(info.e)+'</div><div class="desp-info"><strong>'+esc(d.descricao||d.subcategoria||'Despesa')+'</strong><small>'+esc(categoriaHistorica==='—'?info.txt:categoriaHistorica)+(d.notaCompraId!=null&&d.subcategoria?' · '+esc(d.subcategoria):'')+' · '+dt+' · '+(d.status==='pendente'?'⏳ A pagar':'✅ Pago')+referenciaNota+(detalhes?' · '+detalhes:'')+(d.obs?' · '+esc(d.obs):'')+'</small>'+prazo+(resumo?'<small class="desp-itens-resumo">📦 '+resumo+'</small>':'')+'</div><div class="desp-valor">'+moeda(d.valor||0)+'</div><div class="desp-acoes">'+acoes+'</div></div>';
   }).join('');
 }
 document.getElementById('btnNovaDespesaPagina').addEventListener('click',function(){abrirModalDespesaAvulsa(null)});document.getElementById('btnCancelarDespesaAvulsa').addEventListener('click',function(){document.getElementById('modalDespesaAvulsa').classList.remove('aberto')});document.getElementById('modalDespesaAvulsa').addEventListener('click',function(e){if(e.target===this)this.classList.remove('aberto')});document.getElementById('formDespesaAvulsa').addEventListener('submit',salvarDespesaAvulsa);document.getElementById('despAvulsaValor').addEventListener('input',function(e){e.target.value=formatarMoedaDigitada(e.target.value);e.target.setSelectionRange(e.target.value.length,e.target.value.length)});document.getElementById('filtroMesDespesas').addEventListener('change',function(e){despesasAvulsasMes=e.target.value;renderDespesasAvulsas()});document.getElementById('filtroStatusDespesas').addEventListener('change',renderDespesasAvulsas);document.getElementById('buscaDespesasAvulsas').addEventListener('input',renderDespesasAvulsas);
@@ -11545,6 +11549,7 @@ window.salvarVendaManual = async function() {
       function opcoes(valores,atual){return valores.map(function(valor){return '<option value="'+esc(valor)+'"'+(valor===atual?' selected':'')+'>'+esc(valor)+'</option>';}).join('')}
       return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:7px;margin-top:7px">'+
         campo('Categoria do bem','categoriaPatrimonio','<select {campo}>'+opcoes(categorias,categoria)+'</select>')+
+        campo('Subcategoria (opcional)','subcategoriaPatrimonio','<input type="text" {campo} value="'+esc(it.subcategoriaPatrimonio||'')+'" placeholder="Ex.: Freezer horizontal">')+
         campo('Situação do bem','estadoPatrimonio','<select {campo}>'+opcoes(['Ativo','Manutenção','Baixado'],estado)+'</select>')+
         campo('Identificação (opcional)','identificacaoPatrimonio','<input type="text" {campo} value="'+esc(it.identificacaoPatrimonio||'')+'">')+
         campo('Local (opcional)','localPatrimonio','<input type="text" {campo} value="'+esc(it.localPatrimonio||'')+'">')+'</div>';
@@ -11650,7 +11655,9 @@ window.salvarVendaManual = async function() {
       var rotuloVenda = it.tipoItem==='ing'?'Adicional PDV R$':it.tipoItem==='pao'?'Preço do pão R$':'Venda R$';
       if(ehDespesa){
         extraHtml='<label style="display:block;margin-top:7px;font-size:11px;color:var(--muted)">Categoria financeira da despesa'+
-          '<select class="ic-cat-despesa" data-idx="'+i+'" style="width:100%;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--gold-2);font-family:inherit;font-size:13px">'+opcoesCategoriaDespesa(it)+'</select></label>';
+          '<select class="ic-cat-despesa" data-idx="'+i+'" style="width:100%;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--gold-2);font-family:inherit;font-size:13px">'+opcoesCategoriaDespesa(it)+'</select></label>'+
+          '<label style="display:block;margin-top:7px;font-size:11px;color:var(--muted)">Subcategoria (opcional)'+
+          '<input type="text" class="ic-subcategoria-despesa" data-idx="'+i+'" value="'+esc(it.subcategoriaFinanceira||'')+'" placeholder="Ex.: Lacre, material de limpeza" style="width:100%;box-sizing:border-box;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font:inherit"></label>';
       }else if(ehPatrimonio){
         extraHtml=camposPatrimonioDaCompra(it,i);
       }else extraHtml = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">'+
@@ -11872,8 +11879,11 @@ window.salvarVendaManual = async function() {
         it.categoriaFinanceiraNome=s.value?String(s.options[s.selectedIndex]?.textContent||s.value).trim():'';
       });
     });
+    cont.querySelectorAll('.ic-subcategoria-despesa').forEach(function(campo){
+      campo.addEventListener('input',function(){arr[campo.dataset.idx].subcategoriaFinanceira=campo.value;});
+    });
     cont.querySelectorAll('.campo-bem-na-compra').forEach(function(campo){
-      campo.addEventListener('input',function(){arr[campo.dataset.idx][campo.dataset.campo]=campo.value;});
+      ['input','change'].forEach(function(evento){campo.addEventListener(evento,function(){arr[campo.dataset.idx][campo.dataset.campo]=campo.value;});});
     });
     cont.querySelectorAll('.ic-qtd').forEach(function(inp){inp.addEventListener('input',function(e){var i=e.target.dataset.idx,it=arr[i];it.qtd=lerQuantidade(e.target.value);if(it.custoModo==='total')it.valor=it.qtd>0?(Number(it.totalCusto)||0)/it.qtd:0;else it.totalCusto=it.qtd*(Number(it.valor)||0);atualizarInfoCusto(i);window.atualizarSubtotalItem(i);window.atualizarTotaisDesp();});});
     cont.querySelectorAll('.ic-valor').forEach(function(inp){inp.addEventListener('input',function(e){e.target.value=formatarMoedaDigitada(e.target.value);var i=e.target.dataset.idx,it=arr[i],valor=lerMoeda(e.target.value),q=Number(it.qtd)||0;if(it.custoModo==='total'){it.totalCusto=valor;it.valor=q>0?valor/q:0;}else{it.valor=valor;it.totalCusto=q*valor;}atualizarInfoCusto(i);window.atualizarSubtotalItem(i);window.atualizarTotaisDesp();});});
@@ -12555,7 +12565,7 @@ body.pdv-bloqueado > :not(#conexaoGate):not(#splashScreen):not(script):not(style
         '<button type="button" class="btn-mini azul" data-bem="editar" data-id="'+esc(x.id)+'">✏️ Editar</button><button type="button" class="btn-mini vermelho" data-bem="excluir" data-id="'+esc(x.id)+'">🗑️ Excluir</button>';
       var nome=ligado&&x.quantidade!==1?String(x.quantidade).replace('.',',')+'× '+(x.nome||'Bem'):x.nome||'Bem';
       return '<article style="background:linear-gradient(180deg,#202023,#171719);border:1px solid var(--iron-5);border-radius:12px;padding:13px;margin-bottom:9px">'+
-        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><b style="font-size:15px;overflow-wrap:anywhere">'+esc(nome)+'</b><div style="color:var(--muted);font-size:12px;margin-top:3px">'+esc(x.categoria||'Outros')+' · '+esc(data)+'</div></div>'+
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><b style="font-size:15px;overflow-wrap:anywhere">'+esc(nome)+'</b><div style="color:var(--muted);font-size:12px;margin-top:3px">'+esc(x.categoria||'Outros')+(x.subcategoria?' · '+esc(x.subcategoria):'')+' · '+esc(data)+'</div></div>'+
         '<div style="text-align:right;flex:0 0 auto"><small style="display:block;color:var(--muted);font-size:10px;margin-bottom:3px">Valor da compra</small><b style="color:var(--gold-2);white-space:nowrap">'+moeda(Number(x.valor)||0)+'</b></div></div>'+
         '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;font-size:11px"><span style="color:'+cor+';font-weight:800">'+esc(status)+'</span>'+(x.identificacao?'<span style="color:var(--muted)">· '+esc(x.identificacao)+'</span>':'')+(x.local?'<span style="color:var(--muted)">· '+esc(x.local)+'</span>':'')+'</div>'+
         (x.obs?'<div style="font-size:12px;color:var(--muted);margin-top:8px;white-space:pre-wrap">'+esc(x.obs)+'</div>':'')+

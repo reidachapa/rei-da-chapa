@@ -13,7 +13,7 @@ const notaMista = {
   itens: [
     { tipoItem: 'prod', nome: 'Refrigerante', qtd: 2, valor: 30, vinc: 'prod:refri' },
     { tipoItem: 'ing', nome: 'Queijo', qtd: 2, valor: 10 },
-    { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 25, descontoOriginal: 20, descontoTipo: 'percent', categoriaFinanceira: 'limpeza' },
+    { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 25, descontoOriginal: 20, descontoTipo: 'percent', categoriaFinanceira: 'limpeza', subcategoriaFinanceira: 'Material de limpeza' },
   ],
 };
 
@@ -61,6 +61,7 @@ test('o DRE lança só a parte da despesa na categoria financeira da compra', ()
   assert.deepEqual(despesasOperacionais.map(d => [d.notaCompraId, d.categoria, d.status, d.valor]), [
     ['nota-mista', 'limpeza', 'pendente', 18],
   ]);
+  assert.equal(despesasOperacionais[0].subcategoria, 'Material de limpeza');
 });
 
 test('o caixa e os boletos usam uma vez o valor integral da nota mista', () => {
@@ -83,15 +84,15 @@ test('uma nota com cinco tipos registra estoque, despesa e patrimônio uma vez c
       { tipoItem: 'prod', nome: 'Refrigerante', qtd: 10, valor: 10 },
       { tipoItem: 'ing', nome: 'Queijo', qtd: 2, valor: 10 },
       { tipoItem: 'pao', nome: 'Brioche', qtd: 10, valor: 2, vinc: 'pao:brioche' },
-      { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 50, desconto: 10, categoriaFinanceira: 'limpeza' },
-      { tipoItem: 'patrimonio', nome: 'Bancada', qtd: 2, valor: 100, categoriaPatrimonio: 'Móveis e utensílios', estadoPatrimonio: 'Manutenção', identificacaoPatrimonio: 'A1', localPatrimonio: 'Cozinha' },
+      { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 50, desconto: 10, categoriaFinanceira: 'limpeza', subcategoriaFinanceira: 'Higiene' },
+      { tipoItem: 'patrimonio', nome: 'Bancada', qtd: 2, valor: 100, categoriaPatrimonio: 'Móveis e utensílios', subcategoriaPatrimonio: 'Bancada inox', estadoPatrimonio: 'Manutenção', identificacaoPatrimonio: 'A1', localPatrimonio: 'Cozinha' },
     ],
   };
   const partilha = PrecosCompra.separarValoresDaCompra(nota);
   assert.deepEqual(partilha, { estoqueCentavos: 12600, despesas: [{ indice: 3, valorCentavos: 3600 }], patrimonio: [{ indice: 4, valorCentavos: 18000 }] });
   const editar = { ...nota, valor: 252, desconto: 28, itens: nota.itens.map((it, i) => i === 4 ? { ...it, qtd: 1 } : it) };
   const bens = Patrimonio.bensDasCompras([nota], PrecosCompra.separarValoresDaCompra);
-  assert.deepEqual(bens, [{ notaCompraId: 'nota-mista', nf: '015', fornecedor: 'Fornecedor', data: '2026-11-20', nome: 'Bancada', quantidade: 2, valor: 180, categoria: 'Móveis e utensílios', estado: 'Manutenção', identificacao: 'A1', local: 'Cozinha' }]);
+  assert.deepEqual(bens, [{ notaCompraId: 'nota-mista', nf: '015', fornecedor: 'Fornecedor', data: '2026-11-20', nome: 'Bancada', quantidade: 2, valor: 180, categoria: 'Móveis e utensílios', subcategoria: 'Bancada inox', estado: 'Manutenção', identificacao: 'A1', local: 'Cozinha' }]);
   assert.equal(Patrimonio.bensDasCompras([editar], PrecosCompra.separarValoresDaCompra)[0].valor, 90);
   assert.deepEqual(Patrimonio.bensDasCompras([{ ...editar, itens: editar.itens.slice(0, 4) }], PrecosCompra.separarValoresDaCompra), []);
   const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
@@ -108,3 +109,4 @@ test('uma nota com cinco tipos registra estoque, despesa e patrimônio uma vez c
   assert.equal(caixa.porOrigem.banco.pago, 34200);
   assert.equal(caixa.saldo, -34200);
 });
+

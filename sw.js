@@ -33,3 +33,4 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.open(CACHE).then(cache => cache.match(e.request)))
   );
 });
+

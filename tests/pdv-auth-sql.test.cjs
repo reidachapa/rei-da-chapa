@@ -10,7 +10,7 @@ const atendente = 'a4b40d1e-e938-4a8b-8e17-4021c9605de0';
 const desconhecido = '68b8b29b-15fe-4849-a473-f8e2e3b70413';
 const pedido = '538ade12-b935-4bdb-8d9c-6f8b7074e342';
 
-test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async (t) => {
+test('autenticação por senha, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async (t) => {
   const { PGlite } = await import(pathToFileURL(pglite).href);
   const db = new PGlite();
   t.after(() => db.close());
@@ -55,6 +55,7 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
     '20261125020000_rei_fotos_catalogo.sql',
     '20261203163250_rei_catalogo_pedidos.sql',
     '20261203163347_rei_pdv_autenticacao.sql',
+    '20261204084000_rei_pdv_senha_gerente.sql',
   ]) await migrar(nome);
   await db.exec(`
     GRANT INSERT, DELETE ON public.estado TO anon, authenticated;
@@ -65,7 +66,6 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
   for (const perfil of ['gerente', 'atendente']) {
     const id = perfil === 'gerente' ? gerente : atendente;
     await db.query('INSERT INTO auth.users (id,email_confirmed_at) VALUES ($1,now())', [id]);
-    await db.query('INSERT INTO app_internal.rei_pdv_equipe (usuario_id,perfil) VALUES ($1,$2)', [id, perfil]);
   }
   await db.query('INSERT INTO auth.users (id,email_confirmed_at) VALUES ($1,now())', [desconhecido]);
 
@@ -80,7 +80,7 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
   const corte = () => db.exec('SELECT app_internal.rei_pdv_exigir_login()');
   const catalogo = (acao, dados = {}) => resposta('SELECT public.rei_catalogo_fila($1,$2::jsonb) AS resposta', [acao, JSON.stringify(dados)]);
 
-  await t.test('legado continua até o corte, que exige gerente confirmado com TOTP', async () => {
+  await t.test('legado continua até o corte e o corte exige ao menos um gerente confirmado', async () => {
     await papel('anon');
     assert.deepEqual(await sessao(), { exigido: false, perfil: null, verificado: false });
     assert.equal((await db.query('SELECT id FROM public.estado')).rows.length, 3);
@@ -94,11 +94,9 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
     await assert.rejects(corte(), { code: '42501' });
   });
 
-  await t.test('o corte revoga acesso anônimo e libera a ativação do cardápio', async () => {
+  await t.test('o corte funciona com gerente confirmado sem TOTP e revoga acesso anônimo', async () => {
     await papel();
-    for (const id of [gerente, atendente, desconhecido]) {
-      await db.query("INSERT INTO auth.mfa_factors VALUES ($1,'totp','verified')", [id]);
-    }
+    await db.query("INSERT INTO app_internal.rei_pdv_equipe (usuario_id,perfil) VALUES ($1,'gerente'),($2,'atendente')", [gerente, atendente]);
     await corte();
     await papel('anon');
     assert.deepEqual(await sessao(), { exigido: true, perfil: null, verificado: false });
@@ -115,14 +113,14 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
     assert.deepEqual(await resposta('SELECT public.rei_uso_fotos_catalogo() AS resposta'), { arquivos: 1, bytes: 12 });
   });
 
-  await t.test('AAL1, MFA sem TOTP e usuário não aprovado não acessam registros nem RPC', async () => {
-    for (const [id, aal, perfil, metodo] of [
-      [gerente, 'aal1', 'gerente'], [gerente, 'aal2', 'gerente', 'mfa/phone'], [desconhecido, 'aal2', null],
+  await t.test('senha e perfil ativo liberam sem MFA; usuário não aprovado segue bloqueado', async () => {
+    for (const [id, aal, perfil, verificado, metodo] of [
+      [gerente, 'aal1', 'gerente', true], [gerente, 'aal2', 'gerente', true, 'mfa/phone'], [atendente, 'aal1', 'atendente', true], [desconhecido, 'aal2', null, false],
     ]) {
       await papel('authenticated', id, aal, metodo);
-      assert.deepEqual(await sessao(), { exigido: true, perfil, verificado: false });
-      assert.equal((await db.query('SELECT * FROM public.estado')).rows.length, 0);
-      assert.equal((await db.query("UPDATE public.estado SET dados = '{}' WHERE id = 'atual' RETURNING id")).rows.length, 0);
+      assert.deepEqual(await sessao(), { exigido: true, perfil, verificado });
+      assert.equal((await db.query('SELECT * FROM public.estado')).rows.length, verificado ? (perfil === 'gerente' ? 3 : 1) : 0);
+      assert.equal((await db.query("UPDATE public.estado SET dados = '{}' WHERE id = 'atual' RETURNING id")).rows.length, verificado ? 1 : 0);
       await assert.rejects(db.query("INSERT INTO public.estado (id,dados) VALUES ('backup_negado','{}')"), { code: '42501' });
       await assert.rejects(db.query("SELECT public.reservar_numero_pedido('l1','sem-mfa')"), { code: '42501' });
       await assert.rejects(db.query("SELECT public.fila_impressao_reservar_estacao('l1','sem-mfa','Negado')"), { code: '42501' });
@@ -131,15 +129,15 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
     }
   });
 
-  await t.test('AAL2 aprovado mantém a operação e confina backups e rascunhos ao gerente', async () => {
-    await papel('authenticated', atendente, 'aal2');
+  await t.test('perfis mantêm a operação e gerente segue sendo necessário para backups e dados extras', async () => {
+    await papel('authenticated', atendente, 'aal1');
     assert.deepEqual(await sessao(), { exigido: true, perfil: 'atendente', verificado: true });
     assert.deepEqual((await db.query('SELECT id FROM public.estado')).rows, [{ id: 'atual' }]);
     assert.equal((await db.query('UPDATE public.estado SET atualizado_em = now() RETURNING id')).rows.length, 1);
     assert.equal((await db.query("SELECT * FROM public.reservar_numero_pedido('l1',$1)", [pedido])).rows.length, 1);
     assert.equal((await db.query("SELECT * FROM public.fila_impressao_reservar_estacao('l1','atendente','Impressora')")).rows[0].reservada, true);
     await assert.rejects(db.query('SELECT public.rei_uso_fotos_catalogo()'), { code: '42501' });
-    await papel('authenticated', gerente, 'aal2');
+    await papel('authenticated', gerente, 'aal1');
     assert.deepEqual(await sessao(), { exigido: true, perfil: 'gerente', verificado: true });
     assert.equal((await db.query('SELECT id FROM public.estado')).rows.length, 3);
     assert.equal((await db.query("DELETE FROM public.estado WHERE id='atual' RETURNING id")).rows.length, 0);
@@ -148,9 +146,10 @@ test('MFA, perfis e corte do PDV no PostgreSQL local', { skip: !pglite }, async 
     assert.deepEqual(await resposta('SELECT public.rei_uso_fotos_catalogo() AS resposta'), { arquivos: 1, bytes: 12 });
     await assert.rejects(db.query('SELECT * FROM app_internal.rei_pdv_equipe'), { code: '42501' });
     await papel();
-    await db.query('DELETE FROM auth.mfa_factors WHERE user_id=$1', [gerente]);
+    await db.query("UPDATE app_internal.rei_pdv_equipe SET ativo=false WHERE usuario_id=$1", [gerente]);
     await papel('authenticated', gerente, 'aal2');
-    assert.deepEqual(await sessao(), { exigido: true, perfil: 'gerente', verificado: false });
+    assert.deepEqual(await sessao(), { exigido: true, perfil: null, verificado: false });
     assert.equal((await db.query('SELECT * FROM public.estado')).rows.length, 0);
   });
 });
+

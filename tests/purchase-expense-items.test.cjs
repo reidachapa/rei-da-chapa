@@ -8,13 +8,22 @@ const estoque = require('../ingredient-stock.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
-function renderizarItem(item, unidadeDigitada) {
+function renderizarItem(item, unidadeDigitada, incluirCampos = false) {
   const eventosUnidade = {};
   const campoUnidade = { dataset: { idx: '0' }, addEventListener(tipo, handler) { eventosUnidade[tipo] = handler; } };
+  const eventosSubcategoriaDespesa = {};
+  const campoSubcategoriaDespesa = { dataset: { idx: '0' }, value: item.subcategoriaFinanceira || '', addEventListener(tipo, handler) { eventosSubcategoriaDespesa[tipo] = handler; } };
+  const eventosSubcategoriaPatrimonio = {};
+  const campoSubcategoriaPatrimonio = { dataset: { idx: '0', campo: 'subcategoriaPatrimonio' }, value: item.subcategoriaPatrimonio || '', addEventListener(tipo, handler) { eventosSubcategoriaPatrimonio[tipo] = handler; } };
   const campoRendimento = {};
   const cartao = {
     innerHTML: '',
-    querySelectorAll: seletor => unidadeDigitada && seletor === '.ic-unid-estoque' ? [campoUnidade] : [],
+    querySelectorAll: seletor => {
+      if (unidadeDigitada && seletor === '.ic-unid-estoque') return [campoUnidade];
+      if (seletor === '.ic-subcategoria-despesa' && item.tipoItem === 'despesa') return [campoSubcategoriaDespesa];
+      if (seletor === '.campo-bem-na-compra' && item.tipoItem === 'patrimonio') return [campoSubcategoriaPatrimonio];
+      return [];
+    },
     querySelector: seletor => seletor === '.ic-rend[data-idx="0"]' ? campoRendimento : null
   };
   const categoria = { value: 'limpeza', textContent: '🧹 Limpeza', disabled: false };
@@ -54,7 +63,7 @@ function renderizarItem(item, unidadeDigitada) {
     contexto.window.renderDespItens();
   }
 
-  return cartao.innerHTML;
+  return incluirCampos ? { html: cartao.innerHTML, item, campoSubcategoriaDespesa, campoSubcategoriaPatrimonio, eventosSubcategoriaDespesa, eventosSubcategoriaPatrimonio } : cartao.innerHTML;
 }
 
 test('um novo item da compra oferece Produto, Ingrediente, Pão, Despesa e Patrimônio', () => {
@@ -87,23 +96,39 @@ test('o nome em branco não recebe a marca e o nome de notas antigas continua vi
 });
 
 test('o formulário mantém a categoria e os valores de uma despesa existente', () => {
-  const cartao = renderizarItem({ tipoItem: 'despesa', nome: 'Detergente', qtd: 2, valor: 5, categoriaFinanceira: 'limpeza' });
+  const cartao = renderizarItem({ tipoItem: 'despesa', nome: 'Detergente', qtd: 2, valor: 5, categoriaFinanceira: 'limpeza', subcategoriaFinanceira: 'Lacre' });
   assert.match(cartao, /data-tipo="despesa"/);
   assert.match(cartao, /placeholder="Descrição da despesa/);
   assert.match(cartao, /class="ic-cat-despesa"[\s\S]*value="limpeza"[^>]*selected/);
+  assert.match(cartao, /class="ic-subcategoria-despesa"[^>]*value="Lacre"/);
   assert.doesNotMatch(cartao, /class="ic-(pv|margem)"|list="listaSugestoesCompra"/);
   assert.match(cartao, /class="ic-desc-item"/);
 });
 
-test('a linha de patrimônio mantém os campos próprios e os mesmos controles de preço e desconto da nota', () => {
-  const cartao = renderizarItem({ tipoItem: 'patrimonio', nome: 'Freezer', qtd: 2, valor: 1200, categoriaPatrimonio: 'Equipamento', estadoPatrimonio: 'Manutenção', identificacaoPatrimonio: 'MODELO B', localPatrimonio: 'Cozinha' });
+test('a subcategoria digitada na despesa fica salva na linha da nota', () => {
+  const renderizado = renderizarItem({ tipoItem: 'despesa', nome: 'Lacre', qtd: 1, valor: 0.1 }, undefined, true);
+  renderizado.campoSubcategoriaDespesa.value = 'Embalagem';
+  renderizado.eventosSubcategoriaDespesa.input();
+  assert.equal(renderizado.item.subcategoriaFinanceira, 'Embalagem');
+});
+
+test('a linha de patrimônio mantém categoria, subcategoria e os controles de desconto da nota', () => {
+  const cartao = renderizarItem({ tipoItem: 'patrimonio', nome: 'Freezer', qtd: 2, valor: 1200, categoriaPatrimonio: 'Equipamento', subcategoriaPatrimonio: 'Freezer horizontal', estadoPatrimonio: 'Manutenção', identificacaoPatrimonio: 'MODELO B', localPatrimonio: 'Cozinha' });
   assert.match(cartao, /data-tipo="patrimonio" aria-pressed="true"/);
   assert.match(cartao, /data-campo="categoriaPatrimonio"[\s\S]*?<option value="Equipamento" selected/);
+  assert.match(cartao, /data-campo="subcategoriaPatrimonio"[^>]*value="Freezer horizontal"/);
   assert.match(cartao, /data-campo="estadoPatrimonio"[\s\S]*?<option value="Manutenção" selected/);
   assert.match(cartao, /data-campo="identificacaoPatrimonio"[^>]*value="MODELO B"/);
   assert.match(cartao, /data-campo="localPatrimonio"[^>]*value="Cozinha"/);
   assert.match(cartao, /class="ic-desc-item"/);
   assert.doesNotMatch(cartao, /class="ic-(pv|margem|cat-despesa)"|list="listaSugestoesCompra"/);
+});
+
+test('a subcategoria do patrimônio fica atualizada ao editar o campo', () => {
+  const renderizado = renderizarItem({ tipoItem: 'patrimonio', nome: 'Freezer', qtd: 1, valor: 1000 }, undefined, true);
+  renderizado.campoSubcategoriaPatrimonio.value = 'Freezer horizontal';
+  renderizado.eventosSubcategoriaPatrimonio.change();
+  assert.equal(renderizado.item.subcategoriaPatrimonio, 'Freezer horizontal');
 });
 
 test('a nota mostra gramas quando o saldo escolhido em gr tem rendimento em porções', () => {
@@ -128,3 +153,4 @@ test('escolher unidades em uma nota antiga não preenche os gramas por porção'
   assert.equal(item.gramasPorUnidade, undefined);
   assert.equal(item.rend, 20);
 });
+

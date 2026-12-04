@@ -119,8 +119,15 @@
         .slice(limite)
         .map(function(item) { return item.id; });
       if (!antigos.length) return { ok: true, removidos: 0 };
-      var resposta = await resultado(cliente.from('estado').delete().in('id', antigos));
-      return resposta.error ? { ok: false, error: resposta.error } : { ok: true, removidos: antigos.length };
+      var exclusao = await excluirVarios(cliente, antigos);
+      var pendentes = exclusao.pendentes;
+      return {
+        ok: pendentes.length === 0,
+        removidos: exclusao.excluidos.length,
+        pendentes: pendentes,
+        error: pendentes.length ? 'O Supabase não confirmou a exclusão de todos os backups antigos.' : null
+      };
     }
   };
 });
+

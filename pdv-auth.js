@@ -51,8 +51,8 @@
       clearTimeout(expiracao);
       if (!sessao?.expires_at) return;
       expiracao = setTimeout(() => {
-        invalidar();
-        mostrarLogin('Sua sessão expirou. Entre novamente para continuar.');
+        // O supabase-js tenta renovar o JWT com o refresh token salvo. Revalidamos
+        // a sessão renovada sem encerrar o acesso local nem pedir senha de novo.
         void atualizar();
       }, Math.max(0, sessao.expires_at * 1000 - Date.now()));
     }
@@ -65,7 +65,20 @@
         const { data, error } = await auth.getSession();
         if (!vigente()) return;
         if (error) throw error;
-        const sessao = data?.session;
+        let sessao = data?.session;
+        if (sessao?.expires_at && sessao.expires_at * 1000 <= Date.now()) {
+          if (typeof auth.refreshSession === 'function') {
+            const renovacao = await auth.refreshSession();
+            if (!vigente()) return;
+            if (renovacao?.error) throw renovacao.error;
+            sessao = renovacao?.data?.session || null;
+          }
+          if (sessao?.expires_at && sessao.expires_at * 1000 <= Date.now()) {
+            invalidar();
+            mostrarLogin('Sua sessão expirou. Entre novamente para continuar.');
+            return;
+          }
+        }
         const { data: retorno, error: erroPolitica } = await cliente.rpc('rei_pdv_sessao');
         if (!vigente()) return;
         if (erroPolitica) throw erroPolitica;
@@ -80,11 +93,6 @@
         } else {
           exigirLogin = true;
           voltarLegado = false;
-          if (sessao.expires_at && sessao.expires_at * 1000 <= Date.now()) {
-            invalidar();
-            mostrarLogin('Sua sessão expirou. Entre novamente para continuar.');
-            return;
-          }
           vigiarExpiracao(sessao);
           if (!politica.perfil) {
             suspender();
@@ -278,3 +286,4 @@
 
   return { criar, lerPermissao };
 });
+
