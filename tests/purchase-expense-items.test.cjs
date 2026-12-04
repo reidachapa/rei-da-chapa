@@ -65,6 +65,27 @@ test('um novo item da compra oferece Produto, Ingrediente, Pão, Despesa e Patri
   assert.match(cartao, /data-tipo="prod" aria-pressed="true"/);
 });
 
+test('nome e marca usam as listas da loja e pedem que o navegador não preencha os campos', () => {
+  for (const [tipoItem, lista] of [['prod', 'listaSugestoesCompra'], ['ing', 'listaNomesBaseIng']]) {
+    const cartao = renderizarItem({ tipoItem, nome: '', qtd: 1, valor: 0 });
+    const nome = cartao.match(/<input\b[^>]*class="ic-nome"[^>]*>/)?.[0];
+    const marca = cartao.match(/<input\b[^>]*class="ic-subnome"[^>]*>/)?.[0];
+    assert.match(nome, /autocomplete="off"/);
+    assert.match(nome, new RegExp(`list="${lista}"`));
+    assert.match(marca, /autocomplete="off"/);
+    assert.match(marca, /list="listaMarcasIngredientes"/);
+  }
+});
+
+test('o nome em branco não recebe a marca e o nome de notas antigas continua visível', () => {
+  const nova = renderizarItem({ tipoItem: 'ing', nomeBase: '', nome: 'Marca Digitada', marca: 'Marca Digitada', qtd: 1 });
+  const antiga = renderizarItem({ tipoItem: 'ing', nome: 'Ingrediente antigo', marca: 'Marca antiga', qtd: 1 });
+  assert.match(nova, /class="ic-nome"[^>]*value=""/);
+  assert.match(nova, /class="ic-subnome"[^>]*value="Marca Digitada"/);
+  assert.match(antiga, /class="ic-nome"[^>]*value="Ingrediente antigo"/);
+  assert.match(antiga, /class="ic-subnome"[^>]*value="Marca antiga"/);
+});
+
 test('o formulário mantém a categoria e os valores de uma despesa existente', () => {
   const cartao = renderizarItem({ tipoItem: 'despesa', nome: 'Detergente', qtd: 2, valor: 5, categoriaFinanceira: 'limpeza' });
   assert.match(cartao, /data-tipo="despesa"/);
