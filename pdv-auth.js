@@ -14,7 +14,7 @@
     return dados;
   }
 
-  function criar({ cliente, liberar, bloquear, mostrar, adotado, adotar, limparSessaoLocal = () => {}, senhaInicial = false }) {
+  function criar({ cliente, criarClienteGerente, liberar, bloquear, mostrar, adotado, adotar, limparSessaoLocal = () => {}, senhaInicial = false }) {
     const auth = cliente.auth;
     let versao = 0;
     let expiracao;
@@ -25,6 +25,73 @@
     let ocupado = false;
     let bloqueioManual = false;
     let senhaPendente = senhaInicial;
+    let clienteGerente = null;
+    let entrandoGerente = false;
+
+    async function sairGerente() {
+      const atual = clienteGerente;
+      clienteGerente = null;
+      if (!atual) return;
+      try { await atual.auth.signOut({ scope: 'local' }); } catch (_) {}
+    }
+
+    async function entrarGerente(email, password) {
+      const emailNormalizado = String(email || '').trim();
+      if (!permitido?.uid) return { ok: false, mensagem: 'Entre no app antes de abrir o acesso do gerente.' };
+      if (!emailNormalizado || !password || entrandoGerente) return { ok: false, mensagem: 'Informe o e-mail e a senha do gerente.' };
+      if (typeof criarClienteGerente !== 'function') return { ok: false, mensagem: 'Não consegui preparar o acesso seguro do gerente.' };
+      entrandoGerente = true;
+      await sairGerente();
+      let temporario = null;
+      try {
+        temporario = criarClienteGerente();
+        const { data: login, error: erroLogin } = await temporario.auth.signInWithPassword({ email: emailNormalizado, password });
+        if (erroLogin || !login?.session) return { ok: false, mensagem: 'E-mail ou senha do gerente inválidos.' };
+        const { data: dadosPermissao, error: erroPermissao } = await temporario.rpc('rei_pdv_sessao');
+        if (erroPermissao) throw erroPermissao;
+        const permissao = lerPermissao(dadosPermissao);
+        if (!permissao.verificado || permissao.perfil !== 'gerente') {
+          return { ok: false, mensagem: 'Esta conta não está autorizada como gerente.' };
+        }
+        clienteGerente = temporario;
+        temporario = null;
+        return { ok: true };
+      } catch (_) {
+        return { ok: false, mensagem: 'Não consegui confirmar o acesso do gerente. Confira a conexão e tente novamente.' };
+      } finally {
+        if (temporario) {
+          try { await temporario.auth.signOut({ scope: 'local' }); } catch (_) {}
+        }
+        entrandoGerente = false;
+      }
+    }
+
+    async function excluirCliente(id, lojaId) {
+      if (!clienteGerente) return { ok: false, mensagem: 'O acesso do gerente expirou. Entre como gerente novamente.' };
+      try {
+        const { data, error } = await clienteGerente.rpc('rei_cliente_excluir', {
+          p_cliente_id: String(id),
+          p_loja_id: String(lojaId || '')
+        });
+        if (error) return { ok: false, mensagem: error.message || 'O banco não confirmou a exclusão.' };
+        if (!data?.ok) return { ok: false, mensagem: data?.mensagem || 'Não encontrei esse cliente na loja.' };
+        return { ok: true };
+      } catch (_) {
+        return { ok: false, mensagem: 'Não consegui excluir o cliente no servidor. Confira a conexão e tente novamente.' };
+      }
+    }
+
+    async function tokenGerente() {
+      const atual = clienteGerente;
+      if (!atual) return '';
+      try {
+        const { data, error } = await atual.auth.getSession();
+        if (error || clienteGerente !== atual) return '';
+        return data?.session?.access_token || '';
+      } catch (_) {
+        return '';
+      }
+    }
 
     function suspender() {
       permitido = null;
@@ -35,6 +102,7 @@
       versao++;
       clearTimeout(expiracao);
       prepararMfa = null;
+      void sairGerente();
       suspender();
     }
 
@@ -250,6 +318,7 @@
       invalidar();
       mostrarLogin();
       try {
+        await sairGerente();
         const resultado = await auth.signOut({ scope: 'local' });
         if (resultado?.error) throw resultado.error;
       } catch (_) {
@@ -281,6 +350,7 @@
     });
 
     return { atualizar, entrar, sair, token, pedirLogin, retomarLegado, definirSenha, configurar, confirmarCodigo,
+      entrarGerente, sairGerente, excluirCliente, tokenGerente, gerenteAtivo: () => !!clienteGerente,
       perfil: () => permitido?.perfil || null, sessaoAtiva: () => !!permitido?.uid };
   }
 
