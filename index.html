@@ -1166,7 +1166,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
     <button type="button" id="btnAtualizarApp" title="Atualizar aplicativo" aria-label="Atualizar aplicativo">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.8-4L3 10"></path><path d="M3 4v6h6"></path><path d="M4 13a8 8 0 0 0 14.8 4L21 14"></path><path d="M21 20v-6h-6"></path></svg>
     </button>
-    <span id="appVersion" title="Versão do aplicativo">v1.0.95</span>
+    <span id="appVersion" title="Versão do aplicativo">v1.0.96</span>
     <button type="button" id="btnUsoSupabase" title="Uso do Supabase" aria-haspopup="dialog" aria-controls="modalUsoSupabase" hidden>
       <span class="uso-supabase-barras" aria-hidden="true"></span>Uso
     </button>
@@ -2434,16 +2434,13 @@ let senhaCallbackOk=null,senhaCallbackCancel=null;
 const SENHA_GERENTE='234';
 function abrirModalSenha(ok,cancel){
   if(!window.__authPermitido){if(cancel)cancel();return}
-  if(window.pdvAuth?.sessaoAtiva()){
-    if(window.pdvAuth.perfil()!=='gerente'){toast('🔒 A sua conta não tem acesso de gerente.');if(cancel)cancel();return}
-    role='gerente';$('#roleSelect').value=role;aplicarRole();if(ok)ok();return;
-  }
+  if(window.pdvAuth?.sessaoAtiva()&&window.pdvAuth.perfil()!=='gerente'){toast('🔒 A sua conta não tem acesso de gerente.');if(cancel)cancel();return}
   senhaBuffer='';senhaCallbackOk=ok;senhaCallbackCancel=cancel;$('#senhaInput').value='';$('#senhaErro').textContent='';$('#modalSenha').classList.add('aberto');
 }
 function fecharModalSenha(){$('#modalSenha').classList.remove('aberto')}
 $('#btnFecharSenha').addEventListener('click',()=>{fecharModalSenha();if(senhaCallbackCancel)senhaCallbackCancel()});
 $('#tecladoNum').addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.dataset.num){if(senhaBuffer.length<6){senhaBuffer+=btn.dataset.num;$('#senhaInput').value=senhaBuffer}$('#senhaErro').textContent=''}else if(btn.dataset.acao==='del'){senhaBuffer=senhaBuffer.slice(0,-1);$('#senhaInput').value=senhaBuffer}else if(btn.dataset.acao==='ok'){verificarSenha()}});
-function verificarSenha(){if(!window.__authPermitido||window.pdvAuth?.sessaoAtiva()){fecharModalSenha();return}if(senhaBuffer!==SENHA_GERENTE){$('#senhaErro').textContent='Senha incorreta';senhaBuffer='';$('#senhaInput').value='';return}fecharModalSenha();role='gerente';$('#roleSelect').value='gerente';aplicarRole();if(senhaCallbackOk)senhaCallbackOk();window.dispatchEvent(new Event('reiChapaGerenteAutorizado'))}
+function verificarSenha(){if(!window.__authPermitido){fecharModalSenha();return}if(window.pdvAuth?.sessaoAtiva()&&window.pdvAuth.perfil()!=='gerente'){$('#senhaErro').textContent='Esta conta não tem acesso de gerente';return}if(senhaBuffer!==SENHA_GERENTE){$('#senhaErro').textContent='Senha incorreta';senhaBuffer='';$('#senhaInput').value='';return}fecharModalSenha();role='gerente';$('#roleSelect').value='gerente';aplicarRole();if(senhaCallbackOk)senhaCallbackOk();window.dispatchEvent(new Event('reiChapaGerenteAutorizado'))}
 
 function adicionarProdutosUnicosTemporariosPDV(lista){const ids=new Set(produtos.map(p=>String(p.id)));const novos=[];(lista||[]).forEach(p=>{if(!p||p.id==null)return;const id=String(p.id);if(ids.has(id))return;ids.add(id);novos.push(p)});produtos.push.apply(produtos,novos)}
 function renderVendas(preservarCategorias){
@@ -12401,6 +12398,7 @@ body.pdv-bloqueado > :not(#conexaoGate):not(#splashScreen):not(script):not(style
     const identidade=situacao.uid||'legado';
     const antes=window.__authPermitido;
     if(antes&&identidade===identidadeDados&&perfilDados===situacao.perfil)return vigente();
+    if(!antes||identidade!==identidadeDados||perfilDados!==situacao.perfil)role='atendente';
     if(salvandoRemoto&&promessaSincronizacao)await promessaSincronizacao;
     if(!vigente())return false;
     const pendente=estadoLocalSujo||!!checkoutPedidoPendente||!!window.__compraTemRascunhoAtivo?.();
@@ -12420,7 +12418,7 @@ body.pdv-bloqueado > :not(#conexaoGate):not(#splashScreen):not(script):not(style
     identidadeDados=identidade;
     window.__authPermitido=true;
     if(!mesmaIdentidade||perfilDados!==situacao.perfil){
-      role=situacao.perfil||'atendente';
+      role='atendente';
       document.querySelectorAll('.modal.aberto,.modal-lojas.aberto').forEach(el=>el.classList.remove('aberto'));
       $('.tabs .tab[data-tab="vendas"]').click();
     }
