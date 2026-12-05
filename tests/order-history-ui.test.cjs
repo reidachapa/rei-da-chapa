@@ -50,8 +50,10 @@ function tela({ historico = [], produtos = [], paes = [], ingredientes = [], cli
   const executar = new Function('deps', [
     'const {$, janela:window, filtros, historico, produtos, paes, ingredientes, clientes, salvar, avisos, EstoqueIngredientes} = deps;',
     'const document={getElementById:id=>$("#"+id)}, $$=()=>filtros, lojaAtivaId="teste";',
-    'let histFiltro="hoje";',
-    'const periodoHist=f=>f==="hoje"?{ini:new Date("2026-11-29"),fim:new Date("2026-11-30")}:{ini:new Date(0),fim:new Date("2100-01-01")};',
+    'let histFiltro="hoje", histBusca="", histPagina=0; const HIST_VENDAS_POR_PAGINA=50, contadores={};',
+    'const numeroPedidoExibicao=p=>p.numeroDia;',
+    trecho('function periodoHist(', "var comprasFiltro='hoje';"),
+    trecho('function paginarHistorico(', "document.getElementById('buscaCompras').addEventListener"),
     'const acharPedidoHist=id=>historico.find(p=>p.id===id), pagamentosDoPedido=p=>Object.entries(p.pagamentos||{});',
     'const souGerente=()=>true, clienteDoPedido=()=>null, uid=()=>"venda-historica-abcdef";',
     'const toast=texto=>avisos.push(texto), renderHistorico=()=>{}, renderClientes=()=>{}, renderDRE=()=>{}, renderStats=()=>{};',
@@ -104,7 +106,7 @@ test('editar data e observação mantém os pagamentos divididos e a quitação 
   assert.equal(enviado.pagoEm, '2025-11-14T20:00:00Z');
   assert.equal(enviado.pagamento, 'misto');
   assert.equal(enviado.obs, 'Conferido com o comprovante');
-  assert.equal(h.app.filtro(), 'todos');
+  assert.equal(h.app.filtro(), '2025-10');
 });
 
 test('o filtro mantém a posição na sequência do Histórico e a busca com # usa o número exibido', () => {

@@ -233,7 +233,7 @@
         if (pedido.status === 'pendente') {
           cartao.append(criarBotao('Confirmar WhatsApp e abrir no PDV', () => {
             if (!window.confirm('Confirme que a mensagem deste pedido chegou no WhatsApp da loja. Depois disso, os itens serão carregados no PDV para você conferir e finalizar.')) return;
-            void carregarPedido(pedido);
+            return carregarPedido(pedido);
           }));
         } else {
           const status = doc.createElement('small');

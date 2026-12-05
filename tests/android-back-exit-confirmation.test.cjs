@@ -3,10 +3,10 @@ const fs = require('node:fs');
 
 const html = fs.readFileSync('index.html', 'utf8').replace(/\r\n/g, '\n');
 const start = html.indexOf('(function instalarNavegacaoVoltarAndroid(){');
-const marker = '\n})();\nlet senhaBuffer=';
+const marker = '\n})();';
 const end = html.indexOf(marker, start);
 assert(start >= 0 && end > start, 'o controle de voltar do Android existe');
-const backHandler = html.slice(start, end + marker.indexOf('\nlet senhaBuffer'));
+const backHandler = html.slice(start, end + marker.length);
 
 function criarAmbiente({ modalAberto = true, closeWatcher = true, modalId = 'modalConfirmarSaida', atualizando = false } = {}) {
   const callbacks = {};

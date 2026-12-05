@@ -9,6 +9,7 @@ const NumerosHistorico = require('../order-history-numbering.js');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const inicioMerge = html.indexOf('function clonarDadosEstado(');
 const fimMerge = html.indexOf('window.notaCompraIgual=', inicioMerge);
+const lerEstado = html.slice(html.indexOf('async function lerEstadoComVendas('), html.indexOf('function carregarLojas()'));
 const inicioEscritor = html.indexOf('async function subirParaServidor(');
 const fimEscritor = html.indexOf('window.__subirSupabase=', inicioEscritor);
 const inicioErroBaixa = html.indexOf('function erroBaixaVendaManual(');
@@ -18,6 +19,7 @@ const fimProjecao = html.indexOf('async function gravarVendaManualComBaixa(', in
 assert(inicioMerge >= 0 && fimMerge > inicioMerge && inicioEscritor >= 0 && fimEscritor > inicioEscritor);
 assert(inicioErroBaixa >= 0 && fimErroBaixa > inicioErroBaixa && inicioProjecao >= 0 && fimProjecao > inicioProjecao);
 const codigo = [
+  lerEstado,
   html.slice(inicioMerge, fimMerge),
   html.slice(inicioEscritor, fimEscritor),
   html.slice(inicioErroBaixa, fimErroBaixa),
@@ -108,7 +110,7 @@ function criarAparelho(servidor, base) {
   let dadosLocais = structuredClone(base);
   const contexto = vm.createContext({
     window: { __authPermitido: true, ComprasDuplicadas, NumerosHistorico },
-    ComprasDuplicadas, supa: servidor.supa,
+    ComprasDuplicadas, supa: servidor.supa, cacheHistoricoVendas: null,
     estadoBaseSincronizado: structuredClone(base), ultimaAtualizacao: servidor.versao,
     salvandoRemoto: false, salvarPendente: false, promessaSincronizacao: null,
     estadoLocalSujo: false, revisaoLocal: 0, notaCompraEmSincronizacaoId: null,

@@ -55,7 +55,7 @@ test('autenticação por senha, perfis e corte do PDV no PostgreSQL local', { sk
     '20261125020000_rei_fotos_catalogo.sql',
     '20261203163250_rei_catalogo_pedidos.sql',
     '20261203163347_rei_pdv_autenticacao.sql',
-    '20261204084000_rei_pdv_senha_gerente.sql',
+    '20261204084444_rei_pdv_senha_gerente.sql',
   ]) await migrar(nome);
   await db.exec(`
     GRANT INSERT, DELETE ON public.estado TO anon, authenticated;
@@ -120,12 +120,22 @@ test('autenticação por senha, perfis e corte do PDV no PostgreSQL local', { sk
       await papel('authenticated', id, aal, metodo);
       assert.deepEqual(await sessao(), { exigido: true, perfil, verificado });
       assert.equal((await db.query('SELECT * FROM public.estado')).rows.length, verificado ? (perfil === 'gerente' ? 3 : 1) : 0);
-      assert.equal((await db.query("UPDATE public.estado SET dados = '{}' WHERE id = 'atual' RETURNING id")).rows.length, verificado ? 1 : 0);
-      await assert.rejects(db.query("INSERT INTO public.estado (id,dados) VALUES ('backup_negado','{}')"), { code: '42501' });
-      await assert.rejects(db.query("SELECT public.reservar_numero_pedido('l1','sem-mfa')"), { code: '42501' });
-      await assert.rejects(db.query("SELECT public.fila_impressao_reservar_estacao('l1','sem-mfa','Negado')"), { code: '42501' });
-      await assert.rejects(db.query('SELECT app_internal.rei_uso_fotos_catalogo()'), { code: '42501' });
-      await assert.rejects(db.query('SELECT public.rei_tamanho_banco_bytes()'), { code: '42501' });
+      assert.equal((await db.query("UPDATE public.estado SET atualizado_em = now() WHERE id = 'atual' RETURNING id")).rows.length, verificado ? 1 : 0);
+      if (verificado) {
+        assert.equal((await db.query("SELECT * FROM public.reservar_numero_pedido('l1',$1)", ['senha-'+id])).rows.length, 1);
+      } else {
+        await assert.rejects(db.query("SELECT public.reservar_numero_pedido('l1','sem-acesso')"), { code: '42501' });
+        await assert.rejects(db.query("SELECT public.fila_impressao_reservar_estacao('l1','sem-acesso','Negado')"), { code: '42501' });
+      }
+      if (perfil === 'gerente') {
+        await db.query("INSERT INTO public.estado (id,dados) VALUES ('backup_teste_perfil','{}')");
+        assert.equal((await db.query("DELETE FROM public.estado WHERE id='backup_teste_perfil' RETURNING id")).rows.length, 1);
+        assert.deepEqual(await resposta('SELECT public.rei_uso_fotos_catalogo() AS resposta'), { arquivos: 1, bytes: 12 });
+      } else {
+        await assert.rejects(db.query("INSERT INTO public.estado (id,dados) VALUES ('backup_negado','{}')"), { code: '42501' });
+        await assert.rejects(db.query('SELECT public.rei_uso_fotos_catalogo()'), { code: '42501' });
+        await assert.rejects(db.query('SELECT public.rei_tamanho_banco_bytes()'), { code: '42501' });
+      }
     }
   });
 

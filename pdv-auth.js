@@ -81,6 +81,11 @@
       }
     }
 
+    async function gravarEstadoComVendasComoGerente(parametros) {
+      if (!clienteGerente) return { data: null, error: new Error('Entre novamente como gerente para excluir vendas.') };
+      return clienteGerente.rpc('rei_estado_salvar_com_vendas', parametros);
+    }
+
     async function tokenGerente() {
       const atual = clienteGerente;
       if (!atual) return '';
@@ -350,7 +355,7 @@
     });
 
     return { atualizar, entrar, sair, token, pedirLogin, retomarLegado, definirSenha, configurar, confirmarCodigo,
-      entrarGerente, sairGerente, excluirCliente, tokenGerente, gerenteAtivo: () => !!clienteGerente,
+      entrarGerente, sairGerente, excluirCliente, gravarEstadoComVendasComoGerente, tokenGerente, gerenteAtivo: () => !!clienteGerente,
       perfil: () => permitido?.perfil || null, sessaoAtiva: () => !!permitido?.uid };
   }
 

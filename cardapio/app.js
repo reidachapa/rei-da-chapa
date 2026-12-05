@@ -77,7 +77,8 @@
 
   function preencherFoto(foto, produto) {
     foto.replaceChildren();
-    foto.classList.remove('has-image');
+    foto.classList.remove('has-image', 'foto-proporcao-extrema');
+    foto.style.removeProperty('--proporcao-foto');
     const categoria = normalizar(produto.categoria);
     const textura = /bebida|refri|cerveja|suco|agua|energetico/.test(categoria) ? 'bebidas' :
       /combo/.test(categoria) ? 'combos' :
@@ -89,16 +90,21 @@
     imagem.alt = '';
     imagem.loading = 'lazy';
     imagem.referrerPolicy = 'no-referrer';
-    const fundo = imagem.cloneNode();
-    fundo.className = 'product-photo-fill';
     foto.classList.add('has-image');
+    imagem.addEventListener('load', () => {
+      if (imagem.parentNode !== foto || !imagem.naturalHeight) return;
+      const proporcao = imagem.naturalWidth / imagem.naturalHeight;
+      const quadro = Math.min(1.45, Math.max(0.8, proporcao));
+      foto.style.setProperty('--proporcao-foto', String(quadro));
+      foto.classList.toggle('foto-proporcao-extrema', proporcao / quadro > 1.2 || quadro / proporcao > 1.2);
+    }, { once: true });
     imagem.addEventListener('error', () => {
       if (imagem.parentNode !== foto) return;
       foto.replaceChildren();
       foto.classList.remove('has-image');
     }, { once: true });
-    imagem.src = fundo.src = produto.imagem;
-    foto.append(fundo, imagem);
+    foto.append(imagem);
+    imagem.src = produto.imagem;
   }
 
   function mostrarToast(texto) {
