@@ -47,6 +47,30 @@
     return !!(it && (it.tipoItem === 'despesa' || it.tipoItem === 'patrimonio'));
   }
 
+  function calcularJurosNota(itens, descontoNota, entrada, tipo) {
+    var bases = itens.map(function (it) { return it ? bruto(it) - descontoItem(it) : 0; });
+    var subtotal = bases.reduce(function (soma, valor) { return soma + valor; }, 0);
+    var liquido = Math.max(0, subtotal - Math.max(0, numero(descontoNota)));
+    var juros = Math.max(0, finito(entrada) || 0);
+    if (tipo === 'percent') juros = liquido * juros / 100;
+    var centavos = Math.round((juros + Number.EPSILON) * 100);
+    if (!Number.isSafeInteger(centavos)) return { invalido: true, total: 0, porItem: bases.map(function () { return 0; }) };
+    if (subtotal === 0) {
+      bases = itens.map(function (it) { return it ? Math.max(0, numero(it.qtd)) : 0; });
+      subtotal = bases.reduce(function (soma, peso) { return soma + peso; }, 0);
+    }
+    if (!subtotal) centavos = 0;
+    var acumulado = 0, distribuido = 0;
+    var porItem = bases.map(function (peso) {
+      acumulado += peso;
+      var parcial = subtotal > 0 ? Math.round(centavos * (acumulado / subtotal)) : 0;
+      var parcela = parcial - distribuido;
+      distribuido = parcial;
+      return parcela / 100;
+    });
+    return { total: centavos / 100, porItem: porItem };
+  }
+
   function separarValoresDaCompra(nota) {
     if (!nota || nota.tipoRegistro === 'despesa' || !Array.isArray(nota.itens)) return null;
     var despesas = [], patrimonio = [];
@@ -61,14 +85,20 @@
     var valor = finito(nota.valor);
     if (valor === null) valor = subtotal - Math.max(0, numero(nota.desconto));
     var totalCentavos = Math.round((Math.max(0, valor) + Number.EPSILON) * 100);
+    var jurosPorItem = nota.itens.map(function (item) { return Math.max(0, Math.round(numero(item && item.jurosRateado) * 100)); });
+    var jurosCentavos = jurosPorItem.reduce(function (soma, valor) { return soma + valor; }, 0);
+    if (jurosCentavos > totalCentavos || jurosCentavos !== Math.round(numero(nota.juros) * 100)) {
+      jurosCentavos = 0;
+      jurosPorItem = bases.map(function () { return 0; });
+    }
     var baseAcumulada = 0, centavosDistribuidos = 0;
     // Distribuir o líquido salvo por peso, arredondando no acumulado, fecha no total da nota.
-    var centavosPorIndice = bases.map(function (base) {
+    var centavosPorIndice = bases.map(function (base, indice) {
       baseAcumulada += base;
-      var novoTotal = subtotal > 0 ? Math.round(totalCentavos * baseAcumulada / subtotal) : 0;
+      var novoTotal = subtotal > 0 ? Math.round((totalCentavos - jurosCentavos) * baseAcumulada / subtotal) : 0;
       var centavos = novoTotal - centavosDistribuidos;
       centavosDistribuidos = novoTotal;
-      return centavos;
+      return centavos + jurosPorItem[indice];
     });
     var estoqueCentavos = totalCentavos;
     despesas.concat(patrimonio).forEach(function (linha) {
@@ -247,6 +277,8 @@
     var descontoNota = numero(entrada.descontoNota);
     if (entrada.descontoNotaTipo === 'percent') descontoNota = subtotal * Math.min(100, descontoNota) / 100;
     descontoNota = Math.min(subtotal, Math.max(0, descontoNota));
+    var jurosNota = calcularJurosNota(itens.map(function (it) { return itemValido(it, incluirSemNome) ? it : null; }),
+      descontoNota, entrada.jurosNota, entrada.jurosNotaTipo);
     var grupos = [], porIndice = itens.map(function () { return null; }), porChave = new Map();
 
     itens.forEach(function (it, indice) {
@@ -268,7 +300,7 @@
         grupos.push(grupo);
       }
       var base = bruto(it) - descontoItem(it);
-      var liquido = Math.max(0, base - (subtotal > 0 ? descontoNota * base / subtotal : 0));
+      var liquido = Math.max(0, base - (subtotal > 0 ? descontoNota * base / subtotal : 0)) + jurosNota.porItem[indice];
       var qtd = Array.isArray(entrada.quantidadesEstoquePorIndice) ? numero(entrada.quantidadesEstoquePorIndice[indice]) : (tipo === 'ing' && it.modoCompra === 'flexivel' && numero(it.rend) > 0 ? numero(it.qtd) * numero(it.rend) : numero(it.qtd));
       if (!(qtd > 0)) return;
       var saldo = grupo.estoque, custo = grupo.custoMedio, novoSaldo = saldo + qtd;
@@ -300,6 +332,7 @@
 
   return {
     calcular: calcular,
+    calcularJurosNota: calcularJurosNota,
     gramasPorUnidadeCompra: gramasPorUnidadeCompra,
     rendimentoPorGramas: rendimentoPorGramas,
     podeContarIngredientePorUnidades: podeContarIngredientePorUnidades,

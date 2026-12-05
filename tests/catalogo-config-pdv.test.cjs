@@ -62,7 +62,7 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
   const busca = campoBusca.filhos[0].filhos[0];
   const [salvar, recarregar] = acoes.filhos;
   return {
-    elemento, chamadas, copias, local, lista, contador, mensagem, salvar, recarregar,
+    elemento, chamadas, copias, local, lista, contador, mensagem, salvar, recarregar, categorias: campoBusca.filhos[1],
     mudarPapel: novo => { gerente = novo; api.desenhar(); },
     trocarSessao: token => { sessao = token; },
     mudarRemoto: (ids, revisao) => { selecao = { ...selecao, ids, revisao }; },
@@ -72,6 +72,22 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
     marcar(id, marcado) { const campo = this.campo(id); campo.checked = marcado; campo.disparar('change'); },
   };
 }
+
+test('categorias em ordem alfabética filtram a lista e preservam marcações em outras categorias', async () => {
+  const ui = interfaceGerente();
+  await ui.entrar();
+  const botoes = ui.categorias.filhos;
+  assert.deepEqual(Array.from(botoes, botao => botao.textContent), ['Tudo', 'Lanches', 'Refrigerantes', 'Sobremesas']);
+  botoes[1].click();
+  assert.ok(ui.campo('hamburguer'));
+  assert.equal(ui.campo('coca'), undefined);
+  ui.marcar('hamburguer', true);
+  botoes[2].click();
+  ui.marcar('coca', true);
+  botoes[0].click();
+  assert.equal(ui.campo('hamburguer').checked, true);
+  assert.equal(ui.campo('coca').checked, true);
+});
 
 test('link segue ordem alfabética em Mais e depende do papel gerente da loja', () => {
   assert.match(html, /id="tabIngredientes"[\s\S]*?id="menuLinkCatalogo"[\s\S]*?id="menuMotoboy"/);

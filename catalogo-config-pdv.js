@@ -41,7 +41,9 @@
         conflito = false;
         if (controles) {
           controles.busca.value = '';
-          controles.categoria.value = '';
+          controles.filtro = '';
+          controles.botoesCategoria = [];
+          controles.categoria.replaceChildren();
           controles.mensagem.textContent = '';
         }
       }
@@ -132,10 +134,10 @@
       busca.type = 'search';
       busca.placeholder = 'Nome ou categoria';
       rotulo.append(busca);
-      const rotuloCategoria = elemento('label', '', 'Categoria');
-      const categoria = elemento('select');
-      rotuloCategoria.append(categoria);
-      campoBusca.append(rotulo, rotuloCategoria);
+      const categoria = elemento('div', 'categorias-selecao-catalogo');
+      categoria.setAttribute('role', 'group');
+      categoria.setAttribute('aria-label', 'Filtrar por categoria');
+      campoBusca.append(rotulo, categoria);
       const lista = elemento('fieldset');
       lista.setAttribute('aria-label', 'Produtos disponíveis para incluir');
       lista.style.maxHeight = '36vh';
@@ -150,12 +152,11 @@
       const recarregar = elemento('button', 'btn-fantasma', 'Recarregar seleção');
       salvar.type = recarregar.type = 'button';
       busca.addEventListener('input', desenharProdutos);
-      categoria.addEventListener('change', desenharProdutos);
       salvar.addEventListener('click', () => consultarSelecao(true));
       recarregar.addEventListener('click', () => consultarSelecao());
       acoes.append(salvar, recarregar);
       painelSelecao.replaceChildren(titulo, orientacao, campoBusca, lista, contador, mensagem, acoes);
-      return { busca, categoria, lista, contador, mensagem, salvar, recarregar };
+      return { busca, categoria, filtro: '', botoesCategoria: [], lista, contador, mensagem, salvar, recarregar };
     }
 
     function textoBusca(texto) {
@@ -166,7 +167,7 @@
       controles.lista.replaceChildren();
       if (!selecao) return;
       const termo = textoBusca(controles.busca.value);
-      const filtro = controles.categoria.value;
+      const filtro = controles.filtro;
       const produtos = selecao.produtos.filter(produto => (!filtro || produto.categoria === filtro) &&
         textoBusca(`${produto.nome} ${produto.categoria}`).includes(termo));
       if (!produtos.length) controles.lista.append(elemento('p', '', termo || filtro ? 'Nenhum produto encontrado.' : 'Nenhum produto para selecionar.'));
@@ -199,7 +200,9 @@
 
     function desenharSelecao() {
       if (!controles) return;
-      controles.lista.disabled = controles.busca.disabled = controles.categoria.disabled = carregandoSelecao || !selecao;
+      controles.lista.disabled = controles.busca.disabled = carregandoSelecao || !selecao;
+      controles.categoria.hidden = !selecao;
+      controles.botoesCategoria.forEach(botao => { botao.disabled = carregandoSelecao; });
       controles.recarregar.disabled = carregandoSelecao;
       desenharContagem();
       desenharProdutos();
@@ -229,14 +232,21 @@
         const resultado = await api(salvar ? 'setSelection' : 'selection', propriedades);
         if (!disponivel()) return;
         selecao = validarSelecao(resultado);
-        const filtro = controles.categoria.value;
         const categorias = [...new Set(selecao.produtos.map(produto => produto.categoria).filter(Boolean))].sort(ordem.compare);
-        controles.categoria.replaceChildren(...['', ...categorias].map(categoria => {
-          const opcao = elemento('option', '', categoria || 'Todas as categorias');
-          opcao.value = categoria;
-          return opcao;
-        }));
-        controles.categoria.value = categorias.includes(filtro) ? filtro : '';
+        if (!categorias.includes(controles.filtro)) controles.filtro = '';
+        controles.botoesCategoria = ['', ...categorias].map(categoria => {
+          const botao = elemento('button', '', categoria || 'Tudo');
+          botao.type = 'button';
+          botao.value = categoria;
+          botao.setAttribute('aria-pressed', String(categoria === controles.filtro));
+          botao.addEventListener('click', () => {
+            controles.filtro = categoria;
+            controles.botoesCategoria.forEach(item => item.setAttribute('aria-pressed', String(item === botao)));
+            desenharProdutos();
+          });
+          return botao;
+        });
+        controles.categoria.replaceChildren(...controles.botoesCategoria);
         marcados = new Set(selecao.ids);
         conflito = false;
         controles.mensagem.textContent = salvar ? 'Seleção salva.' : '';

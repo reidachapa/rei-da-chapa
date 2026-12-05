@@ -79,6 +79,25 @@ const ingrediente = () => ({ id: 'milho', nome: 'Milho', nomeBase: 'Milho', marc
 const item = (extra = {}) => ({ nome: 'Milho Bonduelle', nomeBase: 'Milho', marca: 'Bonduelle', tipoItem: 'ing', qtd: 2, valor: 3, unid: 'un', controlaEstoque: true, ...extra });
 const configuracaoAntigaDeLotes = () => ({ quantidadeInicial: 10, custoInicial: 4, percentual: 90, comprasIniciais: {} });
 
+test('salvar compra mista rateia os juros após os descontos e aplica só a parte do produto ao estoque', async () => {
+  const produto = { id: 'refri', nome: 'Refrigerante', categoria: 'Bebidas', estoque: 0, preco: 12, custo: 0 };
+  const linhas = [
+    { tipoItem: 'prod', nome: 'Refrigerante', qtd: 2, valor: 10, vinc: 'prod:refri' },
+    { tipoItem: 'despesa', nome: 'Limpeza', qtd: 1, valor: 30, categoriaFinanceira: 'limpeza' },
+  ];
+  const nova = memoria({ produtos: [produto], itens: linhas,
+    camposNota: { despDesconto: '5,00', despJuros: '10', despJurosTipo: 'percent', despStatus: 'pendente' } });
+  await nova.app.salvarCompraDaNota();
+  const nota = nova.app.notas[0];
+  assert.ok(nota, nova.messages.join(' '));
+  assert.equal(nota.valor, 49.5);
+  assert.equal(nota.juros, 4.5);
+  assert.deepEqual(nota.itens.map(i => i.jurosRateado), [1.8, 2.7]);
+  assert.equal(nova.app.produtos[0].estoque, 2);
+  assert.equal(nova.app.produtos[0].custo, 9.9);
+  assert.equal(nota.itens[1].aplicado, undefined);
+});
+
 test('salvar e editar a nota mista mantém o patrimônio e a despesa na fonte sem lançar estoque duas vezes', async () => {
   const produto = { id: 'refri', nome: 'Refrigerante', categoria: 'Bebidas', estoque: 0, preco: 12, custo: 0 };
   const linhas = [

@@ -189,7 +189,11 @@
         return total + Math.max(0, bruto - Math.min(bruto, itemDesconto));
       }, 0);
       var descontoEfetivo = registro.descontoTipo === 'percent' ? subtotal * Math.min(100, desconto) / 100 : desconto;
-      var totalCalculado = Math.max(0, subtotal - Math.min(subtotal, descontoEfetivo));
+      var liquido = Math.max(0, subtotal - Math.min(subtotal, descontoEfetivo));
+      var tipoJuros = campos.despJurosTipo === 'percent' ? 'percent' : 'valor';
+      var jurosDigitados = Math.max(0, valorMoedaRascunho(campos.despJuros) || 0);
+      var jurosEfetivos = Math.round(((tipoJuros === 'percent' ? liquido * jurosDigitados / 100 : jurosDigitados) + Number.EPSILON) * 100) / 100;
+      var totalCalculado = jurosDigitados ? Math.round((liquido + jurosEfetivos + Number.EPSILON) * 100) / 100 : liquido;
       var categoriaNome = campos.despCategoriaNome || campos.despCategoria;
       if (texto(nota.nf) !== texto(nf)
         || texto(nota.fornecedor) !== texto(fornecedor)
@@ -204,6 +208,8 @@
         || texto(nota.obs) !== texto(campos.despObs)
         || texto(nota.descontoTipo || 'valor') !== texto(registro.descontoTipo || 'valor')
         || !mesmoNumero(descontoNota, desconto)
+        || !mesmoNumero(nota.jurosOriginal ?? nota.juros ?? 0, jurosDigitados)
+        || (jurosDigitados > 0 && texto(nota.jurosTipo || 'valor') !== tipoJuros)
         || !mesmoNumero(nota.valor, totalCalculado)) return false;
       var extrasRascunho = registro.itens.map(extrasItem).sort();
       var extrasNota = nota.itens.map(extrasItem).sort();

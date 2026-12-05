@@ -260,14 +260,21 @@
       return clonarJson(job.payload.ticket);
     }
     if (!clienteSupabaseDisponivel()) throw new Error('Sem conexão com o Supabase para carregar o pedido.');
-    const { data, error } = await supa.from('estado').select('dados').eq('id', 'atual').maybeSingle();
+    const { data, error } = await supa.from('estado').select('*').eq('id', 'atual').maybeSingle();
     if (error) throw error;
     const dados = data && data.dados || {};
     const porLoja = dados.porLoja || {};
     const lojaDados = porLoja[String(job.loja_id || lojaEstacao)] || {};
     const pedidosDaLoja = (Array.isArray(lojaDados.pedidos) ? lojaDados.pedidos : [])
       .concat(Array.isArray(lojaDados.historico) ? lojaDados.historico : []);
-    const pedido = pedidosDaLoja.find(p => String(p.id) === String(job.pedido_id));
+    let pedido = pedidosDaLoja.find(p => String(p.id) === String(job.pedido_id));
+    if (!pedido && data?.rei_historico_revisao != null) {
+      const consulta = await supa.rpc('rei_venda_historica_buscar', {
+        p_loja_id: String(job.loja_id || lojaEstacao), p_pedido_id: String(job.pedido_id),
+      });
+      if (consulta.error) throw consulta.error;
+      pedido = consulta.data;
+    }
     if (!pedido) throw new Error('O pedido não foi encontrado nos dados salvos. A ficha não foi impressa.');
     const resolvido = clonarJson(pedido);
     if (job.tipo === 'alteracao' && job.payload && job.payload.ultimaAlteracaoPedido) {

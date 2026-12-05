@@ -245,7 +245,10 @@ test('navegador sem Web Locks mantém o atendimento na aba atual sem duplicar to
 
 test('integração do PDV preserva revisão nos dois caminhos de atualização e fecha a fila no checkout salvo', () => {
   assert.match(html, /function aplicarEstadoLoja[^\r\n]+catalogoPedidosPDV\?\.aplicarCarrinho/);
-  assert.match(html, /function assinarRealtime[^\r\n]+catalogoPedidosPDV\?\.aplicarCarrinho/);
+  const realtime = html.slice(html.indexOf('function assinarRealtime()'), html.indexOf('function garantirPaesMinimos()'));
+  assert.match(realtime, /baixarDoServidor\(\{verificarSessao,ignorarVersaoAtual:true\}\)/);
+  const baixar = html.slice(html.indexOf('async function baixarDoServidor('), html.indexOf('function listaLocalPDV('));
+  assert.match(baixar, /aplicarEstadoLoja\(estadoRemotoPorLoja\[lojaAtivaId\]\)/);
   assert.match(html, /function salvarEstadoLojaAtivo[^\r\n]+catalogoPedidosPDV\?\.capturarCarrinho/);
   assert.match(html, /function concluirCheckoutSalvo[^\r\n]+catalogoPedidosPDV\?\.finalizar\(pedido\.id\)/);
   assert.match(html, /const requestId=pedidoCatalogo\?\.id\|\|obterIdTentativaCheckout\(\)/);

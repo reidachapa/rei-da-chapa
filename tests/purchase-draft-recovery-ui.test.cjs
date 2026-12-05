@@ -15,6 +15,7 @@ const draftEnd = html.indexOf('</script>', draftStart);
 assert(draftStart > 0 && draftEnd > draftStart, 'o módulo real de rascunho existe');
 const draftScript = html.slice(draftStart, draftEnd);
 const applyShopScript = html.slice(html.indexOf('function aplicarEstadoLoja('), html.indexOf('function salvarEstadoLojaAtivo('));
+const lerEstado = html.slice(html.indexOf('async function lerEstadoComVendas('), html.indexOf('function carregarLojas()'));
 const applyStateScript = html.slice(html.indexOf('function aplicarDadosEstadoAtual('), html.indexOf('function hexToRgba('));
 const saveScript = html.slice(html.indexOf('async function salvarCompraDaNota('), html.indexOf('// Um único ponto de gravação controla'));
 const formatarDecimalScript = html.slice(html.indexOf('function formatarDecimalCompra('), html.indexOf('function normalizarNomeCadastro('));
@@ -152,7 +153,7 @@ function criarAmbiente({ notas = [], confirmadas = [], storage = new Map() } = {
     },
   };
   context = vm.createContext({
-    window, document, localStorage, navigator: {}, console, supa, dadosIguais,
+    window, document, localStorage, navigator: {}, console, supa, dadosIguais, cacheHistoricoVendas: null,
     despesas: copy(notas), despItensTemp: [], editandoDespesaId: null, lojaAtivaId: 'l1',
     estadoLocalSujo: false, salvandoRemoto: false, compraNotaEmAndamento: false, revisaoLocal: 0,
     estadoBaseSincronizado: null, ultimaAtualizacao: 'versao-anterior',
@@ -168,7 +169,7 @@ function criarAmbiente({ notas = [], confirmadas = [], storage = new Map() } = {
     aplicarCompraEstoque: forbiddenMutation('aplicar estoque'), salvar: forbiddenMutation('gravar compra'),
     souGerente: () => true, MutationObserver: class { observe() {} },
   });
-  vm.runInContext(applyShopScript + '\n' + applyStateScript, context);
+  vm.runInContext([lerEstado, applyShopScript, applyStateScript].join('\n'), context);
   vm.runInContext(saveScript, context);
   vm.runInContext(formatarDecimalScript + descontoScript, context);
   vm.runInContext(draftScript.replace('var rascunhosCarregados = false;', 'var rascunhosCarregados = true;'), context);
@@ -391,7 +392,7 @@ test('preparar explicitamente uma nota excluída como nova conserva o formulári
   assert.deepEqual(app.notes, [], 'preparar não lança uma compra no estado');
   assert.equal(app.products[0].estoque, 42, 'o saldo confirmado substitui a cópia local antes da próxima gravação');
   assert.equal(app.version, 'versao-conferida');
-  assert.deepEqual(app.reads, [{ table: 'estado', columns: 'dados,atualizado_em', filters: [['id', 'atual']] }]);
+  assert.deepEqual(app.reads, [{ table: 'estado', columns: '*', filters: [['id', 'atual']] }]);
 });
 
 test('preparar a atualização da nota refeita usa a versão atual e mantém os itens locais para revisão', async () => {

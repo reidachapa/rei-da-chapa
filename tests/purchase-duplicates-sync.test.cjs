@@ -17,6 +17,7 @@ const saveEnd = html.indexOf('// Um único ponto de gravação controla', saveSt
 assert(helpersStart >= 0 && helpersEnd > helpersStart && syncStart >= 0 && syncEnd > syncStart);
 const helpers = html.slice(helpersStart, helpersEnd);
 const syncScript = html.slice(syncStart, syncEnd);
+const lerEstado = html.slice(html.indexOf('async function lerEstadoComVendas('), html.indexOf('function carregarLojas()'));
 const copy = value => JSON.parse(JSON.stringify(value));
 
 function nota(id, extra = {}) {
@@ -82,7 +83,7 @@ function aparelho(server, base, local, notaId = null) {
   const window = { __authPermitido: true, ComprasDuplicadas,
     __falharRascunhoCompraSincronizacao() {}, __confirmarRascunhoCompraSincronizado() {} };
   const context = vm.createContext({
-    window, ComprasDuplicadas, supa: server.supa,
+    window, ComprasDuplicadas, supa: server.supa, cacheHistoricoVendas: null,
     estadoBaseSincronizado: copy(base), ultimaAtualizacao: 'versao-inicial',
     salvandoRemoto: false, salvarPendente: false, promessaSincronizacao: null,
     estadoLocalSujo: true, revisaoLocal: 1, notaCompraEmSincronizacaoId: notaId,
@@ -94,7 +95,7 @@ function aparelho(server, base, local, notaId = null) {
     setTimeout(fn, delay) { if (delay < 1000) queueMicrotask(fn); return 1; },
     Date: class extends Date { constructor(...args) { super(...(args.length ? args : [1700000000000 + server.tick++])); } },
   });
-  vm.runInContext(helpers + '\n' + syncScript, context);
+  vm.runInContext([helpers, lerEstado, syncScript].join('\n'), context);
   return { salvar: () => context.subirParaServidor(), avisos,
     semConferencia() { delete window.ComprasDuplicadas; },
     get dados() { return copy(dadosLocal); } };
