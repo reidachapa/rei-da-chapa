@@ -262,6 +262,63 @@
       }
     }
 
+    const formAviso = document.querySelector?.('#formAvisoCatalogo');
+    let revisaoAviso;
+    let consultaAviso = 0;
+    if (formAviso) {
+      root.AvisoCatalogo.dias.forEach((dia, i) => {
+        const label = elemento('label', 'check-linha');
+        const input = elemento('input');
+        input.type = 'checkbox';
+        input.name = 'dia';
+        input.value = String(1 << i);
+        label.append(input, elemento('span', '', dia));
+        obter('diasAviso').append(label);
+      });
+      formAviso.addEventListener('submit', evento => {
+        evento.preventDefault();
+        editarAviso(true);
+      });
+    }
+
+    async function editarAviso(salvar = false) {
+      if (!formAviso || !disponivel()) return;
+      const campos = formAviso.elements;
+      const painel = formAviso.querySelector('fieldset');
+      const feedback = formAviso.querySelector('[role=status]');
+      const consulta = ++consultaAviso;
+      let valores;
+      if (salvar) {
+        if (!revisaoAviso || painel.disabled) return;
+        const dias = [...campos.dia].reduce((n, dia) => n + (dia.checked ? Number(dia.value) : 0), 0);
+        valores = { dias, ativo: campos.ativo.checked, texto: campos.texto.value.trim(),
+          inicio: campos.inicio.value, fim: campos.fim.value };
+        if (!dias || !valores.texto || valores.inicio === valores.fim) {
+          feedback.textContent = 'Informe a mensagem, ao menos um dia e horários diferentes.';
+          return;
+        }
+      } else revisaoAviso = null;
+      painel.disabled = true;
+      feedback.textContent = salvar ? 'Salvando…' : 'Carregando aviso…';
+      try {
+        const acesso = await token();
+        if (!acesso || !disponivel()) throw new Error('Entre como gerente para editar o aviso.');
+        const aviso = await root.AvisoCatalogo.consultar({ acesso, anterior: revisaoAviso, valores });
+        if (consulta !== consultaAviso || !disponivel()) return;
+        revisaoAviso = aviso.revisao;
+        campos.ativo.checked = aviso.ativo;
+        campos.texto.value = aviso.texto;
+        campos.inicio.value = aviso.inicio;
+        campos.fim.value = aviso.fim;
+        for (const dia of campos.dia) dia.checked = !!(aviso.dias & Number(dia.value));
+        feedback.textContent = salvar ? 'Aviso e horário salvos.' : '';
+      } catch (erro) {
+        if (consulta === consultaAviso) feedback.textContent = mensagemErro(erro);
+      } finally {
+        if (consulta === consultaAviso) painel.disabled = !disponivel() || !revisaoAviso;
+      }
+    }
+
     function fechar() {
       modal.classList.remove('aberto');
       obter('btnMaisMenu').focus();
@@ -274,7 +331,7 @@
       mensagem.textContent = '';
       modal.classList.add('aberto');
       obter('btnFecharLinkCatalogo').focus();
-      return Promise.all([requisitar('settings'), consultarSelecao()]);
+      return Promise.all([requisitar('settings'), consultarSelecao(), editarAviso()]);
     });
     atualizar.addEventListener('click', () => requisitar('settings'));
     alternar.addEventListener('click', () => {

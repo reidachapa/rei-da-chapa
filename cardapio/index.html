@@ -12,10 +12,21 @@
   </script>
   <title>Cardápio · Rei da Chapa</title>
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=3">
-  <script src="app.js?v=3" defer></script>
+  <link rel="stylesheet" href="estilo.css?v=4">
+  <script src="aviso.js" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
+  <dialog id="avisoPublico" aria-labelledby="avisoTitulo">
+    <form method="dialog">
+      <button class="dialog-close" aria-label="Fechar aviso">×</button>
+      <img src="logo.png" alt="" width="60" height="60">
+      <h2 id="avisoTitulo">Aviso da loja</h2>
+      <p id="avisoTexto"></p>
+      <p id="avisoHorario"></p>
+      <button class="primary-button" autofocus>Ver cardápio</button>
+    </form>
+  </dialog>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#inicio" aria-label="Rei da Chapa, ir para o cardápio">

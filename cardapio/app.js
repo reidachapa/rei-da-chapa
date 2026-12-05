@@ -543,6 +543,22 @@
   porId('mobileCart').addEventListener('click', () =>
     porId('cart').scrollIntoView({ block: 'start', behavior: 'smooth' }));
 
+  async function mostrarAviso() {
+    try {
+      const aviso = await window.AvisoCatalogo.consultar();
+      const horario = window.AvisoCatalogo.horario(aviso);
+      document.querySelector('.hero-hours').textContent = horario;
+      const modal = porId('avisoPublico');
+      if (!aviso.ativo) { if (modal.open) modal.close(); return; }
+      porId('avisoTexto').textContent = aviso.texto;
+      porId('avisoHorario').textContent = horario;
+      if (!modal.open) modal.showModal();
+    } catch (_) {
+      // O aviso é informativo e a consulta ao cardápio é independente.
+    }
+  }
+  window.addEventListener('pageshow', evento => { if (evento.persisted) mostrarAviso(); });
+  mostrarAviso();
   renderizarCarrinho();
   carregarCardapio();
 })();
