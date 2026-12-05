@@ -2,7 +2,8 @@ import { Falha, MAXIMO_TOTAL_CENTAVOS, cotar, lerCatalogo, lerItens, objeto, sec
 import type { Registro } from './catalogo.ts';
 
 const ORIGEM_PDV = 'https://reidachapa.github.io';
-const LINK_CATALOGO = `${ORIGEM_PDV}/rei-da-chapa/cardapio/`;
+const ORIGEM_CATALOGO = 'https://conveniencia-rei-da-chapa.pages.dev';
+const LINK_CATALOGO = `${ORIGEM_CATALOGO}/`;
 const WHATSAPP = '5537991958777';
 const FORMATO_JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const LIMITE_CORPO = 16_384;
@@ -59,7 +60,7 @@ async function lerCorpo(requisicao: Request): Promise<Registro> {
 export function criarManipulador(config: Config) {
   const rede = config.rede ?? fetch;
   const origemFotos = new URL(config.url).origin;
-  const origens = new Set([ORIGEM_PDV, ...config.origens]);
+  const origens = new Set([ORIGEM_PDV, ORIGEM_CATALOGO, ...config.origens]);
   const permiteOrigemLocal = (origem: string) =>
     config.permitirLocal && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(origem);
   const aceitaOrigem = (origem: string) => origens.has(origem) || permiteOrigemLocal(origem);

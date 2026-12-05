@@ -53,6 +53,18 @@ test('cardápio público entrega nome e preço de venda com campos de vitrine en
   assert.deepEqual(chamadas, ['snapshot']);
 });
 
+test('Cloudflare serve o cardápio público e o PDV informa seu endereço', async () => {
+  const url = 'https://conveniencia-rei-da-chapa.pages.dev/';
+  const cloudflare = new URL(url).origin;
+  const { chamar } = await cenario(acao => acao === 'snapshot' ? estado : { ativo: false }, { urlPublica: undefined });
+  const publico = await chamar('catalog', {}, '', cloudflare);
+  assert.equal(publico.status, 200);
+  assert.equal(publico.headers.get('access-control-allow-origin'), cloudflare);
+  assert.equal((await chamar('settings', {}, '', cloudflare)).status, 401);
+  const ajustes = await chamar('settings', {}, `Bearer ${tokenGerente}`);
+  assert.deepEqual(await ajustes.json(), { ativo: false, url });
+});
+
 test('a fila exige sessão da loja com segundo fator e origem permitida', async () => {
   const { chamar, chamadas } = await cenario(() => []);
   assert.equal((await chamar('list')).status, 401);
