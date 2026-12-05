@@ -1442,6 +1442,18 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
       <button type="button" class="btn-fantasma" id="btnCopiarLinkCatalogo">Copiar link</button>
     </div>
     <p id="mensagemLinkCatalogo" role="status"></p>
+    <form id="formAvisoCatalogo">
+      <fieldset disabled>
+        <legend>Aviso e horário de atendimento</legend>
+        <label class="check-linha"><input type="checkbox" name="ativo"> Mostrar aviso ao abrir o cardápio</label>
+        <label class="campo">Mensagem<textarea name="texto" required maxlength="500" rows="3"></textarea></label>
+        <fieldset id="diasAviso"><legend>Dias de início do atendimento</legend></fieldset>
+        <label class="campo">Abertura<input type="time" name="inicio" required></label>
+        <label class="campo">Encerramento<input type="time" name="fim" required></label>
+        <button class="btn-primario" type="submit">Salvar aviso e horário</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
     <section id="listaSelecaoCatalogo" aria-label="Produtos no cardápio"></section>
     <div class="modal-acoes">
       <button type="button" class="btn-primario" id="btnAlternarLinkCatalogo" hidden></button>
@@ -13996,6 +14008,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 <script src="purchase-payables-app.js"></script>
 <script src="supabase-usage.js?v=1.0.78"></script>
 <script src="catalogo-pedidos-pdv.js"></script>
+<script src="cardapio/aviso.js"></script>
 <script src="catalogo-config-pdv.js"></script>
 <script>
   window.catalogoPedidosPDV=window.CatalogoPedidosPDV?.iniciarPDV({
