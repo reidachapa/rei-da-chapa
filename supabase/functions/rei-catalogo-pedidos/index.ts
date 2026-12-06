@@ -124,10 +124,12 @@ export function criarManipulador(config: Config) {
 
   async function snapshot() {
     const estado = objeto(await banco('snapshot', {}));
-    if (typeof estado.versao !== 'string' || typeof estado.revisao !== 'string') {
+    const atendimento = objeto(estado.atendimento);
+    if (typeof estado.versao !== 'string' || typeof estado.revisao !== 'string' ||
+        !['aberto', 'fechado', 'pausado'].includes(String(atendimento.estado))) {
       throw new Falha('Cardápio indisponível agora.', 503, 'CATALOGO_INDISPONIVEL');
     }
-    return { catalogo: lerCatalogo(estado.dados, origemFotos), versao: estado.versao, revisao: estado.revisao };
+    return { atendimento, catalogo: lerCatalogo(estado.dados, origemFotos), versao: estado.versao, revisao: estado.revisao };
   }
 
   async function selecaoDoGerente() {
@@ -194,10 +196,10 @@ export function criarManipulador(config: Config) {
       const entrada = await lerCorpo(requisicao);
       const acao = entrada.action;
       if (acao === 'catalog') {
-        const { catalogo } = await snapshot();
+        const { catalogo, atendimento } = await snapshot();
         const produtos = catalogo.produtos.map(produto => produto.publico);
         produtos.sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
-        return json({ loja: 'Rei da Chapa', whatsapp: WHATSAPP, produtos });
+        return json({ loja: 'Rei da Chapa', whatsapp: WHATSAPP, produtos, atendimento });
       }
       if (acao === 'create') {
         return json({ pedido: await receberPedido(entrada, requisicao) });

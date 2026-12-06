@@ -344,3 +344,5 @@ h1, h2, h3 { line-height: 1.08; }
 #avisoPublico .primary-button { width: 100%; justify-content: center; }
 
 .hero .hero-hours, #avisoHorario { white-space: pre-line; }
+
+.aviso-atendimento { margin: 1rem 0; padding: 1rem 1.25rem; border: 2px solid var(--gold); border-radius: 14px; color: var(--gold); background: #241f15; font-size: clamp(1.15rem, 3.5vw, 1.65rem); font-weight: 750; line-height: 1.35; }
