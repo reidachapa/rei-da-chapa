@@ -17,7 +17,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0a0a0c">
 <meta name="referrer" content="no-referrer">
-<!-- APP_VERSION: 0.1.05 -->
+<!-- APP_VERSION: 0.1.07 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1071,6 +1071,10 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   .uso-supabase-metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .uso-supabase-metrica small{color:var(--muted);font-size:11px}
   @media(max-width:360px){.uso-supabase-metricas{grid-template-columns:1fr}}
+  #usoSupabaseGrupos dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:6px 0 12px;font-size:13px}
+  #usoSupabaseGrupos dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  #usoSupabaseGrupos h4{margin:6px 0}
+  .uso-supabase-dialog .modal-box{overflow-y:auto}
   .uso-supabase-status:empty{display:none}
   .uso-supabase-acoes{display:flex;flex-wrap:wrap;gap:8px}
   .uso-supabase-acoes>*{flex:1 1 auto;min-height:42px}
@@ -1176,7 +1180,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
     <button type="button" id="btnAtualizarApp" title="Atualizar aplicativo" aria-label="Atualizar aplicativo">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.8-4L3 10"></path><path d="M3 4v6h6"></path><path d="M4 13a8 8 0 0 0 14.8 4L21 14"></path><path d="M21 20v-6h-6"></path></svg>
     </button>
-    <span id="appVersion" title="Versão do aplicativo">v0.1.05</span>
+    <span id="appVersion" title="Versão do aplicativo">v0.1.07</span>
     <button type="button" id="btnUsoSupabase" title="Uso do Supabase" aria-haspopup="dialog" aria-controls="modalUsoSupabase" hidden>
       <span class="uso-supabase-barras" aria-hidden="true"></span>Uso
     </button>
@@ -1670,6 +1674,14 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <small id="usoSupabaseTotalFotos">Supabase Storage</small>
       </div>
     </div>
+    <section id="usoSupabaseGrupos" hidden>
+      <h4>Tabelas do aplicativo · medido</h4>
+      <p class="uso-supabase-ajuda">Parte do total do banco, incluindo índices. O banco também contém estruturas do Supabase.</p>
+      <dl id="usoSupabaseTabelas"></dl>
+      <h4>Conteúdo do estado · estimado</h4>
+      <p class="uso-supabase-ajuda">Detalhe da tabela Estado pelo tamanho dos dados de cada registro, sem índices ou espaço livre.</p>
+      <dl id="usoSupabaseConteudo"></dl>
+    </section>
     <p id="usoSupabaseStatus" class="uso-supabase-status" role="status"></p>
     <p class="uso-supabase-ajuda">Consulte tráfego, armazenamento de arquivos e limites do plano no painel do Supabase.</p>
     <div class="uso-supabase-acoes">
@@ -1910,7 +1922,40 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
     </div>
   </div>
 </div>
-<div id="modalBackup" class="modal"><div class="modal-box"><h3>💾 Backup</h3><div class="aviso-copia">⚠️ Faça backup regularmente!</div><div class="modal-acoes" style="flex-direction:column"><button type="button" class="btn-primario" id="btnExportar">📤 Exportar backup (JSON)</button><button type="button" class="btn-primario" id="btnExportarExcel">📊 Exportar Excel completo (.xlsx)</button><button type="button" class="btn-primario" id="btnImportar">📥 Importar</button><button type="button" class="btn-fantasma" id="btnLimparTudo" style="border-color:var(--red);color:var(--red)">🗑️ Apagar TUDO</button><button type="button" class="btn-fantasma" id="btnFecharBackup">Fechar</button></div><input type="file" id="inputImport" accept=".json" style="display:none"><textarea class="textarea-copia" id="textareaBackup" style="display:none;min-height:150px"></textarea><div class="modal-acoes" id="acoesBackupExport" style="display:none"><button type="button" class="btn-primario" id="btnCopiarBackup">📋 Copiar backup</button><button type="button" class="btn-fantasma" id="btnFecharBackupExp">Fechar</button></div></div></div>
+<style>
+.backup-perigo{border-top:1px solid var(--red);padding-top:1rem;margin-top:2rem}
+.backup-perigo h4{margin:0 0 .5rem}
+.backup-dialog{color:inherit;background:#252323;border:1px solid #57514a;border-radius:16px;padding:20px;width:min(92vw,420px);max-height:90dvh;overflow:auto}
+.backup-dialog::backdrop{background:#000b}
+.backup-dialog h3{margin:0 0 1rem}.backup-dialog p{margin:.8rem 0}
+.backup-dialog .linha{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:12px 0}
+.backup-dialog button{min-height:44px}.backup-dialog input[type=text]{display:block;width:100%;margin:10px 0;padding:10px;font:inherit}
+.backup-dialog button:disabled{opacity:.48}
+.backup-barra{position:relative;height:48px;margin:4px 8px}
+.backup-barra:before{content:"";position:absolute;top:21px;left:10px;right:10px;height:6px;border-radius:5px;background:linear-gradient(to right,#625c53 var(--ini),#ffcc64 var(--ini) var(--fim),#625c53 var(--fim))}
+.backup-barra input[type=range]{appearance:none;background:transparent;position:absolute;left:0;top:0;width:100%;height:48px;margin:0;padding:0;border:0;pointer-events:none;outline:none}
+.backup-barra input::-webkit-slider-thumb{appearance:none;pointer-events:auto;width:22px;height:25px;border-radius:8px;border:2px solid #382a13;background:#ffcf72;cursor:ew-resize}
+.backup-barra input::-moz-range-thumb{pointer-events:auto;width:22px;height:25px;border-radius:8px;border:2px solid #382a13;background:#ffcf72;cursor:ew-resize}
+.backup-barra #periodoInicio{width:calc(100% - 24px)}
+.backup-barra #periodoFim{left:24px;width:calc(100% - 24px)}
+.backup-barra input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<dialog class="backup-dialog" id="periodoBackup" aria-labelledby="periodoTitulo">
+<h3 id="periodoTitulo">Exportar Excel por período</h3>
+<div class="linha"><button type="button" class="btn-fantasma" id="periodoAnterior" aria-label="Mês anterior">‹</button><strong id="periodoMes"></strong><button type="button" class="btn-fantasma" id="periodoSeguinte" aria-label="Mês seguinte">›</button></div>
+<div class="linha"><label for="periodoInicio">Início <output id="periodoDe"></output></label><label for="periodoFim">Fim <output id="periodoAte"></output></label></div>
+<div class="backup-barra"><input type="range" min="1" id="periodoInicio"><input type="range" min="1" id="periodoFim"></div>
+<p>O dia da loja vai das 06h30 às 06h29 de São Paulo.</p>
+<div class="linha"><button type="button" class="btn-fantasma" id="periodoHoje">Hoje</button><button type="button" class="btn-fantasma" id="periodoInteiro">Mês inteiro</button></div>
+<div class="linha"><button type="button" class="btn-fantasma" id="periodoCancelar">Cancelar</button><button type="button" class="btn-primario" id="periodoBaixar">Baixar Excel</button></div>
+</dialog>
+<dialog class="backup-dialog" id="exclusaoBackup" aria-labelledby="exclusaoTitulo">
+<h3 id="exclusaoTitulo">Apagar tudo da loja?</h3><p>Esta ação é permanente.</p>
+<label for="exclusaoFrase">Digite <strong>APAGAR TUDO</strong> para habilitar a exclusão.</label>
+<input type="text" id="exclusaoFrase" autocomplete="off" autocapitalize="characters" spellcheck="false">
+<div class="linha"><button type="button" class="btn-fantasma" id="exclusaoCancelar">Cancelar</button><button type="button" class="btn-fantasma" style="color:var(--red)" id="exclusaoFinal" disabled>Apagar definitivamente</button></div>
+</dialog>
+<div id="modalBackup" class="modal"><div class="modal-box"><h3>💾 Backup</h3><div class="aviso-copia">⚠️ Faça backup regularmente!</div><div class="modal-acoes" style="flex-direction:column"><button type="button" class="btn-primario" id="btnExportar">📤 Exportar backup (JSON)</button><button type="button" class="btn-primario" id="btnExportarExcel">📊 Exportar Excel completo (.xlsx)</button><button type="button" class="btn-primario" id="btnExcelPeriodo">Exportar Excel por período</button><button type="button" class="btn-primario" id="btnImportar">📥 Importar</button><button type="button" class="btn-fantasma" id="btnFecharBackup">Fechar</button></div><input type="file" id="inputImport" accept=".json" style="display:none"><textarea class="textarea-copia" id="textareaBackup" style="display:none;min-height:150px"></textarea><div class="modal-acoes" id="acoesBackupExport" style="display:none"><button type="button" class="btn-primario" id="btnCopiarBackup">📋 Copiar backup</button><button type="button" class="btn-fantasma" id="btnFecharBackupExp">Fechar</button></div><section class="backup-perigo"><h4>Zona de exclusão</h4><button type="button" class="btn-fantasma" id="btnLimparTudo" style="border-color:var(--red);color:var(--red)">🗑️ Apagar TUDO</button></section></div></div>
 
 <div id="modalPrinter" class="modal"><div class="modal-box"><h3>🖨️ Impressora</h3><div class="aviso-copia" style="background:rgba(160,110,229,.12);border-color:rgba(160,110,229,.4);color:#c9a8f0"><b>Impressora térmica 58/80mm</b><br>Bluetooth BLE: conectar pelo botão abaixo. Bluetooth clássico pareado no Windows: escolha a porta COM. USB ligado ao PC: use a impressão do Windows/Chrome.</div><div class="printer-status" id="printerStatus">🖨️ Desconectada</div><div class="campo"><label>Largura</label><select id="selLarguraPapel"><option value="32">58mm</option><option value="48">80mm</option></select></div><label class="check-linha"><input type="checkbox" id="chkAutoPrint"><span>⚡ Imprimir AUTO</span></label><div class="modal-acoes"><button type="button" class="btn-primario" id="btnConectarPrinter">🔗 Bluetooth BLE</button><button type="button" class="btn-primario" id="btnConectarSerial">🔗 Bluetooth clássico / COM</button></div><div class="modal-acoes"><button type="button" class="btn-fantasma" id="btnDesconectarPrinter">Desconectar</button><button type="button" class="btn-fantasma" id="btnFecharPrinter">Fechar</button></div></div></div>
 
@@ -5129,7 +5174,8 @@ $('#btnImportar').addEventListener('click',()=>{if(!souGerente())return toast('�
 $('#inputImport').addEventListener('change',async e=>{if(!souGerente())return toast('🔒 Só o gerente pode importar backup');const file=e.target.files[0];if(!file)return;try{const txt=await file.text();const d=JSON.parse(txt);if(!confirm('Importar vai SUBSTITUIR os dados. Continuar?'))return;produtos=d.produtos||[];carrinho=d.carrinho||{};pedidos=d.pedidos||[];historico=d.historico||[];clientes=d.clientes||[];proximoNumeroCliente=d.proximoNumeroCliente||1;contadores=d.contadores||{geral:0,diario:0,dataRef:''};
  if(contadores.diario === undefined) contadores.diario = 0;
  if(contadores.dataRef === undefined) contadores.dataRef = '';;configLoja=d.configLoja||{nome:'Rei Da Chapa'};paes=d.paes||paes;ingredientes=d.ingredientes||[];despesas=d.despesas||[];bensEmpresa=Array.isArray(d.bensEmpresa)?d.bensEmpresa:[];categoriasBens=Array.isArray(d.categoriasBens)&&d.categoriasBens.length?d.categoriasBens:['Equipamento','Veículo','Móveis e utensílios','Informática','Outros'];motoboys=Array.isArray(d.motoboys)?d.motoboys:motoboys;motoboyConfig=d.motoboyConfig||{nome:'',telefone:''};if(Array.isArray(d.perdas)){window.perdas=d.perdas;if(typeof salvarPerdas==='function')salvarPerdas()}if(typeof aplicarMotivosPerda==='function')aplicarMotivosPerda(d.motivosPerda);salvar();renderTudo();renderClientes();renderPaes();renderIngredientes();$('#modalBackup').classList.remove('aberto');toast('📥 Importado!')}catch(err){toast('❌ Inválido')}finally{e.target.value=''}});
-$('#btnLimparTudo').addEventListener('click',()=>{if(!souGerente())return toast('🔒 Só o gerente pode apagar os dados');if(!confirm('⚠️ Apagar TUDO?'))return;if(!confirm('⚠️⚠️ CERTEZA?'))return;produtos=[];carrinho={};pedidos=[];historico=[];clientes=[];bensEmpresa=[];categoriasBens=['Equipamento','Veículo','Móveis e utensílios','Informática','Outros'];motoboys=[];window.perdas=[];aplicarMotivosPerda(null);if(typeof salvarPerdas==='function')salvarPerdas();proximoNumeroCliente=1;contadores={geral:0,mensal:0,mesRef:mesAtual()};paes=paesPadrao();ingredientes=[];despesas=[];salvar();renderTudo();renderClientes();renderPaes();renderIngredientes();$('#modalBackup').classList.remove('aberto');toast('🗑️ Apagado')});
+function apagarDadosDaLoja(){produtos=[];carrinho={};pedidos=[];historico=[];clientes=[];bensEmpresa=[];categoriasBens=['Equipamento','Veículo','Móveis e utensílios','Informática','Outros'];motoboys=[];window.perdas=[];aplicarMotivosPerda(null);if(typeof salvarPerdas==='function')salvarPerdas();proximoNumeroCliente=1;contadores={geral:0,mensal:0,mesRef:mesAtual()};paes=paesPadrao();ingredientes=[];despesas=[];salvar();renderTudo();renderClientes();renderPaes();renderIngredientes();$('#modalBackup').classList.remove('aberto');toast('🗑️ Apagado')}
+
 
 const printerState={device:null,server:null,characteristic:null,serialPort:null,serialWriter:null,transporte:null,conectado:false,larguraPapel:32};
 const ESC=0x1B,GS=0x1D;
@@ -6136,6 +6182,11 @@ function excelPlanilhaCompleta(){
       {name:'Config_Loja',tableName:'tbConfigLoja',headers:['Loja','Configuração de motoboy','Loja ativa','Contadores','Próximo número de cliente'],rows:configs},
       {name:'Carrinho',tableName:'tbCarrinho',headers:['Item','Quantidade'],rows:Object.keys(carrinho||{}).map(function(k){return{Item:k,Quantidade:excelNumero(carrinho[k])}})}
     ];
+    gravarExcel(abas,'rei-da-chapa-relatorio-'+data.getFullYear()+'-'+String(data.getMonth()+1).padStart(2,'0')+'-'+String(data.getDate()).padStart(2,'0')+'.xlsx',{ml:ml,cl:cl});
+    toast('📊 Excel completo baixado');return true;
+  }catch(e){console.error('Falha ao gerar Excel:',e);toast('❌ Não foi possível gerar o Excel: '+(e.message||'erro'));return false}
+}
+function gravarExcel(abas,nome,graficos){
     var files=[],overrides=[],wid=0;
     abas.forEach(function(a,i){a.name=String(a.name).slice(0,31);a.sheetNo=i+1;if(a.tableName){wid++;a.tableId=wid}
       var built=excelXmlAba(a);files.push({nome:'xl/worksheets/sheet'+a.sheetNo+'.xml',dados:built.xml});
@@ -6145,12 +6196,15 @@ function excelPlanilhaCompleta(){
         overrides.push('<Override PartName="/xl/tables/table'+t.id+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>')}
       overrides.push('<Override PartName="/xl/worksheets/sheet'+a.sheetNo+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>')
     });
+    if(graficos){
+    var ml=graficos.ml,cl=graficos.cl;
     var mNames=ml.map(function(x){return x.mes}),mV=ml.map(function(x){return x.vendas}),mG=ml.map(function(x){return x.gastos}),mP=ml.map(function(x){return x.perdas}),cNames=cl.map(function(x){return x.nome}),cVals=cl.map(function(x){return x.valor});
     files.push({nome:'xl/charts/chart1.xml',dados:excelGraficoVendas(mNames,[{nome:'Vendas',valores:mV},{nome:'Compras/Gastos',valores:mG},{nome:'Perdas',valores:mP}])});
     files.push({nome:'xl/charts/chart2.xml',dados:excelGraficoCategorias(cNames,cVals)});
     files.push({nome:'xl/drawings/drawing1.xml',dados:excelDesenho()});
     files.push({nome:'xl/drawings/_rels/drawing1.xml.rels',dados:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart2.xml"/></Relationships>'});
     overrides.push('<Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>','<Override PartName="/xl/charts/chart2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>','<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>');
+    }
     var sheetTags=abas.map(function(a){return'<sheet name="'+excelEscapar(a.name)+'" sheetId="'+a.sheetNo+'" r:id="rId'+a.sheetNo+'"/>'}).join('');
     var rels=abas.map(function(a){return'<Relationship Id="rId'+a.sheetNo+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+a.sheetNo+'.xml"/>'}).join('');
     var sty=abas.length+1,styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="&quot;R$&quot; #,##0.00"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFC857"/><sz val="16"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF28211A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><bottom style="thin"><color rgb="FFD4A23C"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
@@ -6159,9 +6213,8 @@ function excelPlanilhaCompleta(){
     files.push({nome:'xl/_rels/workbook.xml.rels',dados:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels+'<Relationship Id="rId'+sty+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'});
     files.push({nome:'_rels/.rels',dados:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'});
     files.push({nome:'[Content_Types].xml',dados:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+overrides.join('')+'</Types>'});
-    var bytes=excelZip(files),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a'),nome='rei-da-chapa-relatorio-'+data.getFullYear()+'-'+String(data.getMonth()+1).padStart(2,'0')+'-'+String(data.getDate()).padStart(2,'0')+'.xlsx';
-    a.href=url;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);toast('📊 Excel completo baixado');return true;
-  }catch(e){console.error('Falha ao gerar Excel:',e);toast('❌ Não foi possível gerar o Excel: '+(e.message||'erro'));return false}
+    var bytes=excelZip(files),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);
 }
 const BackupSys = {
   DIAS_AUTO_BACKUP:7,LIMITE_BACKUPS_COMPRA:50,
@@ -14041,7 +14094,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 </script>
 <script src="print-queue.js"></script>
 <script src="purchase-payables-app.js"></script>
-<script src="supabase-usage.js?v=1.0.78"></script>
+<script src="supabase-usage.js?v=2"></script>
 <script src="catalogo-pedidos-pdv.js"></script>
 <script src="cardapio/aviso.js"></script>
 <script src="catalogo-config-pdv.js"></script>
@@ -14074,5 +14127,6 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
     copiarTexto
   });
 </script>
+<script src="backup-periodo.js"></script>
 </body>
 </html>
