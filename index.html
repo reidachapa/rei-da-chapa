@@ -5833,7 +5833,7 @@ async function subirParaServidor(operacaoVendaManual = null){
           if(!remoto||!remoto.dados)throw new Error('O estado atual não pôde ser relido; nenhuma cópia foi substituída.');
           if(remoto.atualizado_em===versaoBase)throw new Error('O Supabase não confirmou a gravação. Confira a conexão e a permissão de atualização; sua nota continua como rascunho.');
           cacheHistoricoVendas=cache;
-          const vendaCatalogo=checkoutPedidoPendente?.pedido;
+          const vendaCatalogo=typeof checkoutPedidoPendente==='undefined'?null:checkoutPedidoPendente?.pedido;
           if(vendaCatalogo?.catalogoReferencia){
             const lojaRemota=remoto.dados.porLoja?.[lojaAtivaId];
             if([...(lojaRemota?.pedidos||[]),...(lojaRemota?.historico||[])].some(venda=>venda.id===vendaCatalogo.id)){
