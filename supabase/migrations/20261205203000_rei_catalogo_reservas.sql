@@ -1,6 +1,9 @@
 -- A fila guarda o consumo da receita vigente na criação. O PDV continua
 -- sendo o único responsável pela baixa física ao gravar a venda.
-alter table app_internal.rei_catalogo_pedidos add column reserva jsonb;
+alter table app_internal.rei_catalogo_pedidos add column reserva jsonb,
+  add column tokens_revogados uuid[] not null default '{}',
+  add column posse_legada boolean not null default false;
+update app_internal.rei_catalogo_pedidos set posse_legada=true where estado='em_atendimento';
 alter table app_internal.rei_catalogo_pedidos drop constraint rei_catalogo_pedidos_estado_check;
 alter table app_internal.rei_catalogo_pedidos add check
   (estado in ('pendente','em_atendimento','entregue_ao_pdv','descartado'));
@@ -50,6 +53,34 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
  ) s
 $$;
 
+-- Confere a posse na mesma transação que grava a venda e a baixa física.
+-- Isso vale também para o envio recuperado após perda de conexão.
+create function app_internal.rei_catalogo_validar_checkout()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare venda jsonb; fila app_internal.rei_catalogo_pedidos%rowtype;
+begin
+  for venda in select n from jsonb_array_elements(new.dados #> '{porLoja,l1,pedidos}') n
+    where n ? 'catalogoReferencia' and not coalesce(
+      old.dados #> '{porLoja,l1,pedidos}' @> jsonb_build_array(jsonb_build_object('id',n->'id')),false)
+  loop
+    if venda->>'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then continue; end if;
+    select * into fila from app_internal.rei_catalogo_pedidos where id=(venda->>'id')::uuid for update;
+    if not found then continue; end if;
+    if fila.estado <> 'em_atendimento' or fila.expira_em <= clock_timestamp()
+       or (not (fila.posse_legada and not (venda ? 'catalogoPosse')) and
+           venda->>'catalogoPosse' is distinct from md5(fila.token::text)) then
+      raise exception 'CATALOGO_POSSE_ENCERRADA' using errcode='23514';
+    end if;
+    update app_internal.rei_catalogo_pedidos set estado='entregue_ao_pdv', expira_em=null where id=fila.id;
+  end loop;
+  return new;
+end;
+$$;
+revoke all on function app_internal.rei_catalogo_validar_checkout() from public, anon, authenticated;
+create trigger rei_catalogo_validar_checkout before update of dados on public.estado
+  for each row when (new.id='atual' and old.dados #> '{porLoja,l1,pedidos}' is distinct from new.dados #> '{porLoja,l1,pedidos}')
+  execute function app_internal.rei_catalogo_validar_checkout();
+
 alter function public.rei_catalogo_fila(text,jsonb) rename to rei_catalogo_fila_selecao;
 alter function public.rei_catalogo_fila_selecao(text,jsonb) set schema app_internal;
 create function public.rei_catalogo_fila(p_acao text,p_dados jsonb)
@@ -69,7 +100,9 @@ begin
       where id=(p_dados->>'id')::uuid and estado='descartado') then
     return '{"status":409,"code":"PEDIDO_DESCARTADO","message":"Este pedido foi encerrado."}';
   end if;
-  if p_acao in ('claim','release','complete','discard','liberarAtendimento') then
+  if p_acao in ('claim','renew','release','complete','discard','liberarAtendimento') then
+    -- A gravação normal do PDV bloqueia estado antes da fila.
+    perform 1 from public.estado where id='atual' for share;
     select * into pedido from app_internal.rei_catalogo_pedidos where id=(p_dados->>'id')::uuid for update;
     if pedido.estado='descartado' then
       if p_acao='discard' then return '{"ok":true}'; end if;
@@ -80,7 +113,8 @@ begin
          pedido.expira_em is distinct from (p_dados->>'claimExpiraEm')::timestamptz then
         return '{"status":409,"code":"PEDIDO_EM_ATENDIMENTO","message":"O atendimento mudou. Atualize a fila."}';
       end if;
-      update app_internal.rei_catalogo_pedidos set estado='pendente',expira_em=null,token=null where id=pedido.id;
+      update app_internal.rei_catalogo_pedidos set estado='pendente',expira_em=null,token=null,
+        tokens_revogados=array_append(tokens_revogados,token),posse_legada=false where id=pedido.id;
       return '{"ok":true}';
     end if;
     if p_acao='discard' then
@@ -95,12 +129,29 @@ begin
       return '{"ok":true}';
     end if;
   end if;
-  if p_acao='claim' then
-    resultado := app_internal.rei_catalogo_fila_selecao(p_acao,p_dados);
+  if p_acao='release' then
+    resultado := app_internal.rei_catalogo_fila_selecao('release',p_dados);
+    if resultado ? 'ok' and pedido.token is not null then
+      update app_internal.rei_catalogo_pedidos set tokens_revogados=array_append(tokens_revogados,token),
+        token=null,posse_legada=false where id=pedido.id;
+    end if;
+    return resultado;
+  end if;
+  if p_acao in ('claim','renew') then
+    if (p_dados->>'claimToken')::uuid = any(pedido.tokens_revogados) or
+       (pedido.estado='em_atendimento' and pedido.token=(p_dados->>'claimToken')::uuid and pedido.expira_em<=clock_timestamp()) or
+       (p_acao='renew' and pedido.estado is distinct from 'entregue_ao_pdv' and
+         (pedido.estado is distinct from 'em_atendimento' or pedido.token is distinct from (p_dados->>'claimToken')::uuid)) then
+      return '{"status":409,"code":"PEDIDO_EM_ATENDIMENTO","message":"Este atendimento foi encerrado neste aparelho. Atualize a fila."}';
+    end if;
+    resultado := app_internal.rei_catalogo_fila_selecao('claim',p_dados);
     if resultado ? 'claimToken' then
-      update app_internal.rei_catalogo_pedidos set expira_em=now()+interval '60 minutes'
+      update app_internal.rei_catalogo_pedidos set expira_em=clock_timestamp()+interval '60 minutes',
+        tokens_revogados=case when pedido.token is not null and pedido.token<>token then array_append(tokens_revogados,pedido.token) else tokens_revogados end,
+        posse_legada=p_acao='claim' and cardinality(tokens_revogados)=0 and
+          (pedido.token is null or (posse_legada and pedido.token=token))
         where id=pedido.id returning * into pedido;
-      return app_internal.rei_catalogo_recibo(pedido,true);
+      return app_internal.rei_catalogo_recibo(pedido,true) || jsonb_build_object('provaPosse',md5(pedido.token::text));
     end if;
     return resultado;
   end if;

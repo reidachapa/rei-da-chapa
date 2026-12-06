@@ -228,14 +228,14 @@ export function criarManipulador(config: Config) {
         }
         return json(await banco(acao, { id: uuid(entrada.id), claimExpiraEm: entrada.claimExpiraEm }));
       }
-      if (acao !== 'discard' && acao !== 'list' && acao !== 'claim' && acao !== 'release' && acao !== 'complete') {
+      if (acao !== 'discard' && acao !== 'list' && acao !== 'claim' && acao !== 'renew' && acao !== 'release' && acao !== 'complete') {
         return json({ code: 'OPERACAO_INVALIDA', message: 'Operação desconhecida.' }, 400);
       }
       await exigirSessao(requisicao, false);
       if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id) }));
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
       const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken) });
-      return json(acao === 'claim' ? { pedido: resultado } : resultado);
+      return json((acao === 'claim' || acao === 'renew') ? { pedido: resultado } : resultado);
     } catch (erro) {
       if (erro instanceof Falha) return json({ code: erro.code, message: erro.message }, erro.status);
       return json({ code: 'SERVICO_INDISPONIVEL', message: 'O serviço do cardápio está indisponível agora.' }, 503);
