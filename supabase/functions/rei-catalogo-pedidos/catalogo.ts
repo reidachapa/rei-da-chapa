@@ -197,19 +197,16 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
 export function lerItens(entrada: unknown): ItemSolicitado[] {
   const invalido = () => new Falha('Confira os itens e as quantidades do pedido.', 400, 'ITENS_INVALIDOS');
   if (!Array.isArray(entrada) || !entrada.length || entrada.length > 30) throw invalido();
-  let quantidadeTotal = 0;
   const itens = new Map<string, ItemSolicitado>();
   for (const registro of entrada) {
     const { produtoId, quantidade, adicionais } = objeto(registro);
-    if (!idValido(produtoId) || typeof quantidade !== 'number' || !Number.isInteger(quantidade) ||
-      quantidade < 1 || quantidade > 20 || !Array.isArray(adicionais) || adicionais.length > 8 ||
+    if (!idValido(produtoId) || typeof quantidade !== 'number' || !Number.isSafeInteger(quantidade) ||
+      quantidade < 1 || quantidade > MAXIMO_TOTAL_CENTAVOS || !Array.isArray(adicionais) || adicionais.length > 8 ||
       !adicionais.every(idValido) || new Set(adicionais).size !== adicionais.length) throw invalido();
-    quantidadeTotal += quantidade;
-    if (quantidadeTotal > 60) throw invalido();
     const selecionados = [...adicionais].sort();
     const chave = JSON.stringify([produtoId, selecionados]);
     const somada = quantidade + (itens.get(chave)?.quantidade ?? 0);
-    if (somada > 20) throw invalido();
+    if (somada > MAXIMO_TOTAL_CENTAVOS) throw invalido();
     itens.set(chave, { produtoId, quantidade: somada, adicionais: selecionados });
   }
   return [...itens].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, item]) => item);
@@ -220,14 +217,21 @@ export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado
   const produtos = new Map(catalogo.produtos.map((item) => [item.publico.id, item]));
   const necessario = new Map<string, number>();
   const somar = (chave: string, quantidade: number) => necessario.set(chave, (necessario.get(chave) ?? 0) + quantidade);
+  const semControle = new Map<string, number>();
+  const estoqueAlterado = () => new Falha('A quantidade disponível mudou. Confira sua sacola.', 409, 'ESTOQUE_ALTERADO');
   let total = 0;
   const precificados = itens.map((item): ItemCotado => {
     const produto = produtos.get(item.produtoId);
-    if (!produto) throw alterado();
+    if (!produto) throw estoqueAlterado();
+    if (produto.publico.quantidadeDisponivel === null) {
+      const unidades = (semControle.get(item.produtoId) ?? 0) + item.quantidade;
+      if (unidades > 100) throw new Falha('O limite para este produto é de 100 unidades.', 400, 'ITENS_INVALIDOS');
+      semControle.set(item.produtoId, unidades);
+    }
     for (const [chave, quantidade] of produto.insumos) somar(chave, quantidade * item.quantidade);
     const adicionais = item.adicionais.map((id) => {
       const extra = produto.publico.adicionais.find((opcao) => opcao.id === id);
-      if (!extra) throw alterado();
+      if (!extra) throw estoqueAlterado();
       somar('ing:' + id.slice(4), item.quantidade);
       return { id, nome: extra.nome, preco: extra.preco };
     });
@@ -235,7 +239,7 @@ export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado
     total += item.quantidade * (preco + adicionais.reduce((soma, item) => soma + item.preco, 0));
     return { produtoId, nome, quantidade: item.quantidade, preco, adicionais };
   });
-  if (total !== totalEsperado ||
-    [...necessario].some(([chave, quantidade]) => !disponivel(catalogo.estoque, chave, quantidade))) throw alterado();
-  return { itens: precificados, total };
+  if ([...necessario].some(([chave, quantidade]) => !disponivel(catalogo.estoque, chave, quantidade))) throw estoqueAlterado();
+  if (total !== totalEsperado) throw alterado();
+  return { itens: precificados, total, consumo: Object.fromEntries(necessario) };
 }

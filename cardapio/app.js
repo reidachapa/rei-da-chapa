@@ -5,9 +5,9 @@
     ? '/__cardapio'
     : 'https://etzbidgbyntiidtsarln.supabase.co/functions/v1/rei-catalogo-pedidos';
   const whatsapp = '5537991958777';
-  const limiteQuantidade = 20;
+  const limiteSemEstoque = 100;
   const limiteLinhas = 30;
-  const limiteItens = 60;
+  const limiteTotalCentavos = 2_000_000;
   const limiteAdicionais = 8;
   const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const moeda = centavos => reais.format(centavos / 100);
@@ -178,7 +178,7 @@
     menos.dataset.cartAction = 'menos';
     const mais = botao('cart-step', '+', 'Aumentar quantidade de ' + linha.produto.nome);
     mais.dataset.cartAction = 'mais';
-    mais.disabled = preparando || limiteParaLinha(linha.produto, linha.adicionais, linha.chave) === 0;
+    mais.disabled = preparando || limiteParaLinha(linha.produto, linha.adicionais) === 0;
     const excluir = botao('cart-remove', 'Remover', 'Remover ' + linha.produto.nome + ' da sacola');
     excluir.disabled = preparando;
     excluir.dataset.cartAction = 'remover';
@@ -227,9 +227,14 @@
     return saldo;
   }
 
-  function limiteParaLinha(produto, adicionais, chave) {
-    return Math.max(0, Math.min(saldoForaDaSacola(produto), limiteItens - quantidadeNaSacola(),
-      limiteQuantidade - (carrinho.get(chave)?.quantidade || 0),
+  function limiteParaLinha(produto, adicionais) {
+    const linhas = [...carrinho.values()];
+    const semControle = produto.quantidadeDisponivel === null;
+    const unidadesDoProduto = linhas.reduce((n, linha) => n + (linha.produto.id === produto.id ? linha.quantidade : 0), 0);
+    const orcamento = limiteTotalCentavos - totais(linhas).valor;
+    return Math.max(0, Math.min(saldoForaDaSacola(produto),
+      semControle ? limiteSemEstoque - unidadesDoProduto : Infinity,
+      Math.floor(orcamento / precoUnitario({ produto, adicionais })),
       ...adicionais.map(adicional => saldoForaDaSacola(produto, adicional))));
   }
 
@@ -240,11 +245,11 @@
 
   function renderizarQuantidade() {
     const adicionais = adicionaisEscolhidos();
-    const limite = limiteParaLinha(produtoAberto, adicionais, chaveDaLinha(produtoAberto, adicionais));
+    const limite = limiteParaLinha(produtoAberto, adicionais);
     quantidadeAberta = Math.min(limite, Math.max(1, quantidadeAberta));
     const preco = precoUnitario({ produto: produtoAberto, adicionais });
     const disponibilidade = porId('detailAvailability');
-    const saldo = saldoForaDaSacola(produtoAberto);
+    const saldo = Math.min(saldoForaDaSacola(produtoAberto), ...adicionais.map(a => saldoForaDaSacola(produtoAberto, a)));
     const textoSaldo = saldo === 1 ? '1 unidade disponível' : saldo.toLocaleString('pt-BR') + ' unidades disponíveis';
     disponibilidade.textContent = saldo <= 0 ? 'Nenhuma unidade restante para adicionar.'
       : saldo === Infinity ? 'Disponível' : textoSaldo;
@@ -295,7 +300,7 @@
     if (preparando || !produtoAberto) return;
     const escolhidos = adicionaisEscolhidos();
     const chave = chaveDaLinha(produtoAberto, escolhidos);
-    const limite = limiteParaLinha(produtoAberto, escolhidos, chave);
+    const limite = limiteParaLinha(produtoAberto, escolhidos);
     if (quantidadeAberta < 1 || quantidadeAberta > limite) return;
     const atual = carrinho.get(chave);
     if (atual) atual.quantidade += quantidadeAberta;
@@ -312,10 +317,6 @@
     mostrarToast(produtoAberto.nome + ' foi para a sacola.');
   }
 
-
-  function quantidadeNaSacola() {
-    return Array.from(carrinho.values()).reduce((total, linha) => total + linha.quantidade, 0);
-  }
 
   function textoFeedback(mensagem) {
     const feedback = porId('sendFeedback');
@@ -470,17 +471,22 @@
       } catch {
         janela?.close();
       }
+      await carregarCardapio();
     } catch (erro) {
       janela?.close();
       if (erro.code === 'CATALOGO_PAUSADO') {
         mostrarCardapioPausado();
         textoFeedback('O cardápio está pausado. Seu pedido pode ser retomado quando a loja reabrir.');
-      } else if (erro.code === 'CATALOGO_ALTERADO' || erro.code === 'CATALOGO_DESATUALIZADO') {
+      } else if (erro.code === 'ESTOQUE_ALTERADO' || erro.code === 'CATALOGO_ALTERADO' || erro.code === 'CATALOGO_DESATUALIZADO') {
         pedidoId = null;
         catalogoDisponivel = false;
         await carregarCardapio();
-        textoFeedback(estoqueInsuficiente() ? 'O estoque mudou. Reduza a quantidade dos itens na sacola.'
+        textoFeedback(erro.code === 'ESTOQUE_ALTERADO' || estoqueInsuficiente() ? 'A quantidade disponível mudou. Confira sua sacola.'
           : 'O cardápio mudou. Confira de novo os itens e os preços da sua sacola.');
+      } else if (erro.code === 'PEDIDO_DESCARTADO') {
+        pedidoId = null;
+        await carregarCardapio();
+        textoFeedback('Este pedido foi encerrado. Confira a sacola antes de enviar novamente.');
       } else {
         textoFeedback(erro.code === 'LIMITE_PEDIDOS' && erro.message
           ? erro.message
@@ -512,7 +518,7 @@
     if (acao.dataset.cartAction === 'remover' || (acao.dataset.cartAction === 'menos' && linha.quantidade === 1)) {
       carrinho.delete(linha.chave);
     } else if (acao.dataset.cartAction === 'mais') {
-      if (limiteParaLinha(linha.produto, linha.adicionais, linha.chave) === 0) return;
+      if (limiteParaLinha(linha.produto, linha.adicionais) === 0) return;
       linha.quantidade++;
     } else if (acao.dataset.cartAction === 'menos') linha.quantidade--;
     pedidoAlterado();

@@ -21,6 +21,7 @@
     const painelSelecao = obter('listaSelecaoCatalogo');
     const controles = painelSelecao ? criarControlesSelecao() : null;
     const ordem = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+    const filtroMarcados = Symbol('marcados');
     let dados = null;
     let carregando = false;
     let selecao = null;
@@ -90,7 +91,7 @@
           const texto = resposta.status === 401 ? 'Sua sessão expirou. Entre novamente no PDV.'
             : resposta.status === 403 ? 'A configuração do catálogo precisa do acesso de gerente no PDV.'
             : resultado?.message || 'Não consegui atualizar o catálogo. Tente novamente.';
-          throw Object.assign(new Error(texto), { status: resposta.status });
+          throw Object.assign(new Error(texto), { status: resposta.status, code: resultado?.code });
         }
         return resultado;
       } finally {
@@ -168,7 +169,7 @@
       if (!selecao) return;
       const termo = textoBusca(controles.busca.value);
       const filtro = controles.filtro;
-      const produtos = selecao.produtos.filter(produto => (!filtro || produto.categoria === filtro) &&
+      const produtos = selecao.produtos.filter(produto => (filtro === filtroMarcados ? marcados.has(produto.id) : !filtro || produto.categoria === filtro) &&
         textoBusca(`${produto.nome} ${produto.categoria}`).includes(termo));
       if (!produtos.length) controles.lista.append(elemento('p', '', termo || filtro ? 'Nenhum produto encontrado.' : 'Nenhum produto para selecionar.'));
       for (const produto of produtos) {
@@ -177,13 +178,22 @@
         campo.type = 'checkbox';
         campo.value = produto.id;
         campo.checked = marcados.has(produto.id);
+        campo.disabled = !campo.checked && produto.quantidadeDisponivel === 0;
         campo.addEventListener('change', () => {
           if (campo.checked) marcados.add(produto.id);
           else marcados.delete(produto.id);
+          campo.disabled = !campo.checked && produto.quantidadeDisponivel === 0;
+          if (filtro === filtroMarcados && !campo.checked) {
+            desenharProdutos();
+            (controles.lista.querySelector?.('input') || controles.botoesCategoria[0]).focus();
+          }
           desenharContagem();
         });
         const descricao = produto.categoria ? `${produto.nome} · ${produto.categoria}` : produto.nome;
-        rotulo.append(campo, elemento('span', '', descricao));
+        const qtd = produto.quantidadeDisponivel;
+        const estoque = qtd === null ? 'Sem controle de estoque' : qtd === undefined ? 'Saldo indisponível'
+          : qtd === 0 ? 'Esgotado (0)' : qtd === 1 ? '1 unidade disponível' : `${qtd} unidades disponíveis`;
+        rotulo.append(campo, elemento('span', '', descricao + ' · ' + estoque));
         controles.lista.append(rotulo);
       }
     }
@@ -215,7 +225,7 @@
         throw new Error('O serviço não informou a seleção do catálogo.');
       }
       const produtos = resposta.produtos.filter(p => typeof p?.id === 'string' && p.id && typeof p.nome === 'string' && p.nome)
-        .map(p => ({ id: p.id, nome: p.nome, categoria: typeof p.categoria === 'string' ? p.categoria : '' }))
+        .map(p => ({ id: p.id, nome: p.nome, quantidadeDisponivel: p.quantidadeDisponivel, categoria: typeof p.categoria === 'string' ? p.categoria : '' }))
         .sort((a, b) => ordem.compare(a.nome, b.nome));
       const candidatos = new Set(produtos.map(produto => produto.id));
       const ids = Array.from(new Set(resposta.ids.filter(id => candidatos.has(id))));
@@ -233,11 +243,11 @@
         if (!disponivel()) return;
         selecao = validarSelecao(resultado);
         const categorias = [...new Set(selecao.produtos.map(produto => produto.categoria).filter(Boolean))].sort(ordem.compare);
-        if (!categorias.includes(controles.filtro)) controles.filtro = '';
-        controles.botoesCategoria = ['', ...categorias].map(categoria => {
-          const botao = elemento('button', '', categoria || 'Tudo');
+        if (controles.filtro !== filtroMarcados && !categorias.includes(controles.filtro)) controles.filtro = '';
+        controles.botoesCategoria = [filtroMarcados, '', ...categorias].map(categoria => {
+          const botao = elemento('button', '', categoria === filtroMarcados ? 'Marcados' : categoria || 'Tudo');
           botao.type = 'button';
-          botao.value = categoria;
+
           botao.setAttribute('aria-pressed', String(categoria === controles.filtro));
           botao.addEventListener('click', () => {
             controles.filtro = categoria;
@@ -254,7 +264,7 @@
         if (!disponivel()) return;
         if (salvar && erro.status === 409) {
           conflito = true;
-          controles.mensagem.textContent = 'A seleção mudou em outro aparelho. Recarregue a seleção atual e marque de novo os produtos.';
+          controles.mensagem.textContent = erro.code === 'ESTOQUE_ALTERADO' ? erro.message : 'A seleção mudou em outro aparelho. Recarregue a seleção atual e marque de novo os produtos.';
         } else controles.mensagem.textContent = mensagemErro(erro);
       } finally {
         carregandoSelecao = false;
