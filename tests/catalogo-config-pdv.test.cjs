@@ -77,12 +77,12 @@ test('categorias em ordem alfabética filtram a lista e preservam marcações em
   const ui = interfaceGerente();
   await ui.entrar();
   const botoes = ui.categorias.filhos;
-  assert.deepEqual(Array.from(botoes, botao => botao.textContent), ['Tudo', 'Lanches', 'Refrigerantes', 'Sobremesas']);
-  botoes[1].click();
+  assert.deepEqual(Array.from(botoes, botao => botao.textContent), ['Marcados', 'Tudo', 'Lanches', 'Refrigerantes', 'Sobremesas']);
+  botoes[2].click();
   assert.ok(ui.campo('hamburguer'));
   assert.equal(ui.campo('coca'), undefined);
   ui.marcar('hamburguer', true);
-  botoes[2].click();
+  botoes[3].click();
   ui.marcar('coca', true);
   botoes[0].click();
   assert.equal(ui.campo('hamburguer').checked, true);
@@ -190,4 +190,25 @@ test('atualização concorrente mantém as marcações visíveis e exige recarre
   assert.equal(ui.campo('hamburguer').checked, false);
   assert.equal(ui.campo('coca').checked, true);
   assert.equal(ui.contador.textContent, '1 produto selecionado');
+});
+
+test('Marcados acompanha as alterações locais e permite desmarcar esgotado', async () => {
+  const ui = interfaceGerente({ selecao: { ids: ['acai'], revisao: '1', produtos: produtos.map(p => ({
+    ...p, quantidadeDisponivel: p.id === 'acai' ? 0 : p.id === 'hamburguer' ? null : 62
+  })) } });
+  await ui.entrar();
+  assert.match(ui.lista.filhos[0].filhos[1].textContent, /Esgotado \(0\)/);
+  assert.match(ui.lista.filhos[1].filhos[1].textContent, /62 unidades disponíveis/);
+  assert.match(ui.lista.filhos[2].filhos[1].textContent, /Sem controle/);
+  ui.marcar('coca', true);
+  ui.categorias.filhos[0].click();
+  assert.equal(ui.campo('hamburguer'), undefined);
+  assert.equal(ui.campo('acai').disabled, false);
+  assert.equal(ui.campo('coca').checked, true);
+  ui.marcar('acai', false);
+  assert.equal(ui.campo('acai'), undefined);
+  ui.categorias.filhos[1].click();
+  assert.equal(ui.campo('acai').disabled, true);
+  await ui.salvar.click();
+  assert.deepEqual(ui.chamadas.at(-1).corpo.ids, ['coca']);
 });

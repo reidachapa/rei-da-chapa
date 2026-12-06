@@ -14025,6 +14025,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
   window.catalogoPedidosPDV=window.CatalogoPedidosPDV?.iniciarPDV({
     endpoint:SUPABASE_URL+'/functions/v1/rei-catalogo-pedidos',
     token:()=>window.pdvAuth?.token(),
+    gerente:()=>window.pdvAuth?.gerenteAtivo() && souGerente(),
     disponivel:()=>window.__authPermitido&&window.pdvAuth?.sessaoAtiva()&&lojaAtivaId==='l1'&&(role==='atendente'||role==='gerente'),
     checkoutEmCurso:()=>checkoutFinalizando||!!checkoutPedidoPendente||$('#modalFinalizar').classList.contains('aberto'),
     fecharCheckout:()=>$('#modalFinalizar').classList.remove('aberto'),

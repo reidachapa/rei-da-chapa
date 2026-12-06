@@ -231,6 +231,16 @@
         }
         cartao.append(itens);
         if (pedido.status === 'pendente') {
+          cartao.append(criarBotao('Descartar pedido', async () => {
+            if (!window.confirm('Descartar este pedido e liberar o estoque para o cardápio?')) return;
+            try {
+              await requisitar('discard', { id: pedido.id });
+            } catch (erro) {
+              pdv.aviso(erro.message);
+            } finally {
+              await atualizarFila();
+            }
+          }));
           cartao.append(criarBotao('Confirmar WhatsApp e abrir no PDV', () => {
             if (!window.confirm('Confirme que a mensagem deste pedido chegou no WhatsApp da loja. Depois disso, os itens serão carregados no PDV para você conferir e finalizar.')) return;
             return carregarPedido(pedido);
@@ -239,6 +249,18 @@
           const status = doc.createElement('small');
           status.textContent = 'Em atendimento';
           cartao.append(status);
+          if (pdv.gerente?.() && pedido.claimExpiraEm) {
+            cartao.append(criarBotao('Liberar atendimento', async () => {
+              if (!window.confirm('Devolver este atendimento à fila? O estoque continuará reservado.')) return;
+              try {
+                await requisitar('liberarAtendimento', { id: pedido.id, claimExpiraEm: pedido.claimExpiraEm });
+              } catch (erro) {
+                pdv.aviso(erro.message);
+              } finally {
+                await atualizarFila();
+              }
+            }));
+          }
         }
         lista.append(cartao);
       }

@@ -58,7 +58,7 @@ test('disponibilidade usa a receita-base sem expor saldos de insumos', async () 
   ]);
   const pedido = (quantidade) => lerItens([{ produtoId: 'burger', quantidade, adicionais: [] }]);
   assert.equal(cotar(catalogo, pedido(3), 3702).total, 3702);
-  assert.throws(() => cotar(catalogo, pedido(4), 4936), { code: 'CATALOGO_ALTERADO' });
+  assert.throws(() => cotar(catalogo, pedido(4), 4936), { code: 'ESTOQUE_ALTERADO' });
 });
 
 test('total usa centavos do catálogo e exige consentimento se o preço mudou', async () => {
@@ -88,7 +88,7 @@ test('quantidade do adicional considera o pão e o ingrediente usado na receita-
   ]);
   assert.throws(() => cotar(catalogo, lerItens([
     { produtoId: 'burger', quantidade: 3, adicionais: ['ing_bacon'] },
-  ]), 4071), { code: 'CATALOGO_ALTERADO' });
+  ]), 4071), { code: 'ESTOQUE_ALTERADO' });
 
   loja.produtos[0].ingredientes.bacon = 0.1;
   loja.ingredientes[0].estoque = 3.3;
@@ -106,7 +106,7 @@ test('estoque é agregado entre linhas com diferentes adicionais', async () => {
     { produtoId: 'burger', quantidade: 2, adicionais: ['ing_bacon'] },
     { produtoId: 'burger', quantidade: 1, adicionais: [] },
   ]);
-  assert.throws(() => cotar(catalogo, itens, 3948), { code: 'CATALOGO_ALTERADO', status: 409 });
+  assert.throws(() => cotar(catalogo, itens, 3948), { code: 'ESTOQUE_ALTERADO', status: 409 });
 });
 
 test('rejeita adicionais repetidos, estoque esgotado e identificadores fora da vitrine', async () => {
@@ -115,7 +115,7 @@ test('rejeita adicionais repetidos, estoque esgotado e identificadores fora da v
   assert.throws(() => lerItens([{ produtoId: 'burger', quantidade: 1, adicionais: ['ing_bacon', 'ing_bacon'] }]), { status: 400 });
   const preparo = (produtoId, quantidade, adicionais = []) => lerItens([{ produtoId, quantidade, adicionais }]);
   for (const itens of [preparo('burger', 4), preparo('burger', 1, ['ing_embalagem']), preparo('Patrimonio', 1)]) {
-    assert.throws(() => cotar(catalogo, itens, 1234), { code: 'CATALOGO_ALTERADO', status: 409 });
+    assert.throws(() => cotar(catalogo, itens, 1234), { code: 'ESTOQUE_ALTERADO', status: 409 });
   }
 });
 

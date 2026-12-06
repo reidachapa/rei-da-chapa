@@ -137,7 +137,7 @@ export function criarManipulador(config: Config) {
     }
     const produtos = tela.produtos.map(objeto).filter(item => typeof item.id === 'string' &&
       typeof item.nome === 'string' && typeof item.categoria === 'string' && secaoPublica(item.categoria))
-      .map(({ id, nome, categoria }) => ({ id, nome, categoria }));
+      .map(({ id, nome, categoria, quantidadeDisponivel }) => ({ id, nome, categoria, quantidadeDisponivel }));
     const elegiveis = new Set(produtos.map(produto => produto.id));
     return { produtos, revisao: tela.revisao, ids: tela.ids.filter(id => elegiveis.has(id)) };
   }
@@ -160,10 +160,14 @@ export function criarManipulador(config: Config) {
     const fonte = hexadecimal(await crypto.subtle.sign('HMAC', chave, codificador.encode('rei-catalogo:' + endereco)));
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       const { catalogo, versao, revisao } = await snapshot();
-      const cotado = cotar(catalogo, itens, total);
       try {
+        const cotado = cotar(catalogo, itens, total);
         return await banco('create', { id, assinatura, fonte, versao, revisao, ...cotado });
       } catch (erro) {
+        if (erro instanceof Falha && erro.code === 'ESTOQUE_ALTERADO') {
+          const repetido = await banco('replay', { id, assinatura });
+          if (repetido) return repetido;
+        }
         if (!(erro instanceof Falha) || erro.code !== 'CATALOGO_DESATUALIZADO' || tentativa === 1) throw erro;
       }
     }
@@ -217,10 +221,18 @@ export function criarManipulador(config: Config) {
         if (typeof configuracao.ativo !== 'boolean') throw new Error('Configuração do cardápio indisponível.');
         return json({ ativo: configuracao.ativo, url: urlPublica });
       }
-      if (acao !== 'list' && acao !== 'claim' && acao !== 'release' && acao !== 'complete') {
+      if (acao === 'liberarAtendimento') {
+        await exigirSessao(requisicao, true);
+        if (typeof entrada.claimExpiraEm !== 'string' || !Number.isFinite(Date.parse(entrada.claimExpiraEm))) {
+          throw new Falha('Atualize a fila antes de liberar o atendimento.', 400, 'ATENDIMENTO_INVALIDO');
+        }
+        return json(await banco(acao, { id: uuid(entrada.id), claimExpiraEm: entrada.claimExpiraEm }));
+      }
+      if (acao !== 'discard' && acao !== 'list' && acao !== 'claim' && acao !== 'release' && acao !== 'complete') {
         return json({ code: 'OPERACAO_INVALIDA', message: 'Operação desconhecida.' }, 400);
       }
       await exigirSessao(requisicao, false);
+      if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id) }));
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
       const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken) });
       return json(acao === 'claim' ? { pedido: resultado } : resultado);
