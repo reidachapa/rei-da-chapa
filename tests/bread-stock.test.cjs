@@ -64,7 +64,7 @@ test('formulário de novo pão começa com zero e editar conserva o saldo regist
 });
 
 test('limpar dados não recria saldos artificiais de pão', () => {
-  const start = html.indexOf("$('#btnLimparTudo').addEventListener('click'");
+  const start = html.indexOf("function apagarDadosDaLoja()");
   const end = html.indexOf('\n', start);
   assert(start >= 0 && end > start);
   const action = html.slice(start, end);
@@ -73,7 +73,7 @@ test('limpar dados não recria saldos artificiais de pão', () => {
     var window={};function souGerente(){return true}function confirm(){return true}function aplicarMotivosPerda(){}function salvarPerdas(){}function salvar(){}function renderTudo(){}function renderClientes(){}function renderPaes(){}function renderIngredientes(){}function toast(){}function mesAtual(){return '2026-11'}
     function $(id){return id==='#btnLimparTudo'?{addEventListener(type,fn){callback=fn}}:{classList:{remove(){}}};}
     ${source('paesPadrao', 'paesParaCompra')}
-    eval(actionSource);callback();return paes;
+    eval(actionSource + ';apagarDadosDaLoja()');return paes;
   `);
   assert.deepEqual(executar(action).map(p => [p.id, p.estoque]), [['brioche', 0], ['australia', 0], ['brioche-kids', 0]]);
 });
