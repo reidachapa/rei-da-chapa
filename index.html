@@ -1071,6 +1071,10 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   .uso-supabase-metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .uso-supabase-metrica small{color:var(--muted);font-size:11px}
   @media(max-width:360px){.uso-supabase-metricas{grid-template-columns:1fr}}
+  #usoSupabaseGrupos dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:6px 0 12px;font-size:13px}
+  #usoSupabaseGrupos dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  #usoSupabaseGrupos h4{margin:6px 0}
+  .uso-supabase-dialog .modal-box{overflow-y:auto}
   .uso-supabase-status:empty{display:none}
   .uso-supabase-acoes{display:flex;flex-wrap:wrap;gap:8px}
   .uso-supabase-acoes>*{flex:1 1 auto;min-height:42px}
@@ -1665,6 +1669,14 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <small id="usoSupabaseTotalFotos">Supabase Storage</small>
       </div>
     </div>
+    <section id="usoSupabaseGrupos" hidden>
+      <h4>Tabelas do aplicativo · medido</h4>
+      <p class="uso-supabase-ajuda">Parte do total do banco, incluindo índices. O banco também contém estruturas do Supabase.</p>
+      <dl id="usoSupabaseTabelas"></dl>
+      <h4>Conteúdo do estado · estimado</h4>
+      <p class="uso-supabase-ajuda">Detalhe da tabela Estado pelo tamanho dos dados de cada registro, sem índices ou espaço livre.</p>
+      <dl id="usoSupabaseConteudo"></dl>
+    </section>
     <p id="usoSupabaseStatus" class="uso-supabase-status" role="status"></p>
     <p class="uso-supabase-ajuda">Consulte tráfego, armazenamento de arquivos e limites do plano no painel do Supabase.</p>
     <div class="uso-supabase-acoes">
@@ -14012,7 +14024,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 </script>
 <script src="print-queue.js"></script>
 <script src="purchase-payables-app.js"></script>
-<script src="supabase-usage.js?v=1.0.78"></script>
+<script src="supabase-usage.js?v=2"></script>
 <script src="catalogo-pedidos-pdv.js"></script>
 <script src="cardapio/aviso.js"></script>
 <script src="catalogo-config-pdv.js"></script>
