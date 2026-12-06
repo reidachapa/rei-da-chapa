@@ -2603,8 +2603,8 @@ function renderVendas(preservarCategorias){
     
     const marca=String((ing||p).marca||'').trim();
     const nomeHtml=`<div class="card-nome">${esc(p.nome)}</div>`;
-    const tituloHtml=marca?`<div class="card-titulo">${nomeHtml}<small class="card-marca"><span aria-hidden="true">🏷️</span> ${esc(marca)}</small></div>`:nomeHtml;
-    btn.innerHTML=`${seloFome}${seloPromo}<div class="card-coroa">⚜️ 👑 ⚜️</div>${pesoHtml}<div class="card-img">${p.imagem?`<img src="${esc(p.imagem)}" alt="">`:'<span class="sem-img">'+esc(p.icone||(ehRefeicao(p)?'🍽️':'🍔'))+'</span>'}</div>${tituloHtml}<div class="card-preco-area">${precoHtml}</div><div class="card-estoque ${classeEst}">${esc(textoEst)}</div>`;
+    const marcaHtml=marca?`<small class="card-marca"><span aria-hidden="true">🏷️</span> ${esc(marca)}</small>`:'';
+    btn.innerHTML=`${seloFome}${seloPromo}<div class="card-coroa">⚜️ 👑 ⚜️</div>${pesoHtml}<div class="card-img">${p.imagem?`<img src="${esc(p.imagem)}" alt="">`:'<span class="sem-img">'+esc(p.icone||(ehRefeicao(p)?'🍽️':'🍔'))+'</span>'}</div><div class="card-titulo">${nomeHtml}${marcaHtml}<div class="card-estoque ${classeEst}">${esc(textoEst)}</div></div><div class="card-preco-area">${precoHtml}</div>`;
     if(p.imagem){const cardImg=btn.querySelector('.card-img');if(cardImg){cardImg.classList.add('tem-foto');cardImg.style.setProperty('--foto-produto','url('+JSON.stringify(String(p.imagem))+')')}}
     
     btn.addEventListener('click',()=>abrirPersonalizar(p.id,false));
@@ -2622,7 +2622,7 @@ function renderVendas(preservarCategorias){
       badge.className='badge-esgotado';
       badge.style.cssText='position:absolute;top:36px;left:8px;right:8px;background:linear-gradient(180deg,#ffb703,#e58c00);color:#000;font-size:9px;font-weight:800;padding:4px 6px;border-radius:4px;z-index:5;text-transform:uppercase;text-align:center;pointer-events:none;line-height:1.2';
       badge.textContent='⚠️ SEM '+esg.map(e=>e.nome.toUpperCase()).join(' · ');
-      card.appendChild(badge);
+      card.querySelector('.card-titulo').appendChild(badge);
     }
   });
 }
@@ -12485,10 +12485,16 @@ setTimeout(function(){var form=document.getElementById('formProduto');if(form&&!
  #gridProdutosCat .card-img .sem-img{opacity:.22!important;font-size:30px!important}
  #gridProdutosCat .card-nome{grid-column:2!important;grid-row:1!important}
  #gridProdutosCat .card-preco-area{grid-column:3!important;grid-row:1!important}
- #gridProdutosCat .card-estoque{display:block!important;position:relative!important;left:auto!important;bottom:auto!important;grid-column:2!important;grid-row:2!important;justify-self:start!important;align-self:start!important;z-index:4!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important;padding:3px 7px!important;border-radius:8px!important;background:rgba(0,0,0,.72)!important;text-align:left!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:9px!important;line-height:1.25!important}
- #gridProdutosCat .card-produto{grid-template-rows:auto auto!important;min-height:78px!important}
+
+
 }
-#gridProdutosCat .card-estoque{display:block!important;position:relative!important;left:auto!important;bottom:auto!important;grid-column:2!important;grid-row:2!important;justify-self:start!important;align-self:start!important;z-index:4!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important;padding:3px 8px!important;border-radius:8px!important;background:rgba(0,0,0,.72)!important;text-align:left!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:10px!important;line-height:1.25!important}
+#gridProdutosCat .card-produto { grid-template-rows:auto!important; }
+#gridProdutosCat .card-img, #gridProdutosCat .card-preco-area { grid-row:1!important; }
+#gridProdutosCat .card-titulo { display:flex; flex-direction:column; align-items:flex-start; gap:3px; }
+#gridProdutosCat .card-marca { margin:0; }
+#gridProdutosCat .card-titulo .badge-esgotado { display:block!important; position:static!important; max-width:100%; overflow-wrap:anywhere; }
+#gridProdutosCat .card-preco-placa .preco-linha:has(.preco-antigo) { display:block!important; }
+#gridProdutosCat .card-estoque{display:block!important;position:relative!important;left:auto!important;bottom:auto!important;z-index:4!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important;padding:3px 8px!important;border-radius:8px!important;background:rgba(0,0,0,.72)!important;text-align:left!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:10px!important;line-height:1.25!important}
 #gridProdutosCat .card-estoque.zerado{color:var(--red)!important}
 #gridProdutosCat .card-estoque.baixo{color:#ffb703!important}
 </style>
