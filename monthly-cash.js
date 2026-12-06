@@ -61,7 +61,7 @@
     }
   }
 
-  function recebimentos(pedido, valorDevido) {
+  function recebimentos(pedido, valorDevido, incluirTaxa = false) {
     if (pedido.pago !== true && pedido.pago !== false) return [];
     const total = centavos(pedido.total);
     const recebido = Math.max(0, total - centavos(valorDevido(pedido)));
@@ -74,7 +74,7 @@
     }
     if (!distribuidos.size) distribuidos.set(pedido.pagamento, recebido);
     const venda = Math.max(0, total - centavos(pedido.taxaEntrega));
-    const liquido = Math.round(recebido * venda / total);
+    const liquido = incluirTaxa ? recebido : Math.round(recebido * venda / total);
     const dataPedido = pedido.finalizadoEm || pedido.data;
     const ultimo = Array.isArray(pedido.log) && pedido.log.slice().reverse().find(evento =>
       evento && evento.status === 'pagamento_recebido' && evento.data === pedido.pagoEm);
@@ -185,5 +185,5 @@
     return resultado;
   }
 
-  return { calcular, diaBrasil, outroMes };
+  return { calcular, diaBrasil, outroMes, recebimentos, repartir };
 });
