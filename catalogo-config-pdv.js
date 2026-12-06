@@ -265,16 +265,32 @@
     const formAviso = document.querySelector?.('#formAvisoCatalogo');
     let revisaoAviso;
     let consultaAviso = 0;
+    const turnos = [];
     if (formAviso) {
-      root.AvisoCatalogo.dias.forEach((dia, i) => {
+      for (const dia of root.AvisoCatalogo.dias) {
+        const linha = elemento('div', 'turno-catalogo');
         const label = elemento('label', 'check-linha');
-        const input = elemento('input');
-        input.type = 'checkbox';
-        input.name = 'dia';
-        input.value = String(1 << i);
-        label.append(input, elemento('span', '', dia));
-        obter('diasAviso').append(label);
-      });
+        const aberto = elemento('input');
+        aberto.type = 'checkbox';
+        label.append(aberto, elemento('span', '', dia));
+        linha.append(label);
+        function campoHora(titulo) {
+          const rotulo = elemento('label', 'campo', titulo);
+          const input = elemento('input');
+          input.type = 'time';
+          input.required = true;
+          input.setAttribute('aria-label', titulo + ' · ' + dia);
+          rotulo.append(input);
+          linha.append(rotulo);
+          return input;
+        }
+        const inicio = campoHora('Abertura');
+        const fim = campoHora('Fim');
+        function atualizar() { inicio.disabled = fim.disabled = !aberto.checked; }
+        aberto.addEventListener('change', atualizar);
+        turnos.push({ aberto, inicio, fim, atualizar });
+        obter('diasAviso').append(linha);
+      }
       formAviso.addEventListener('submit', evento => {
         evento.preventDefault();
         editarAviso(true);
@@ -290,11 +306,12 @@
       let valores;
       if (salvar) {
         if (!revisaoAviso || painel.disabled) return;
-        const dias = [...campos.dia].reduce((n, dia) => n + (dia.checked ? Number(dia.value) : 0), 0);
-        valores = { dias, ativo: campos.ativo.checked, texto: campos.texto.value.trim(),
-          inicio: campos.inicio.value, fim: campos.fim.value };
-        if (!dias || !valores.texto || valores.inicio === valores.fim) {
-          feedback.textContent = 'Informe a mensagem, ao menos um dia e horários diferentes.';
+        const horarios_semanais = turnos.map(({ aberto, inicio, fim }) =>
+          aberto.checked ? inicio.value + '-' + fim.value : 'fechado');
+        valores = { horarios_semanais, ativo: campos.ativo.checked, texto: campos.texto.value.trim() };
+        if (!valores.texto || turnos.some(({ aberto, inicio, fim }) =>
+            aberto.checked && (!inicio.value || !fim.value || inicio.value === fim.value))) {
+          feedback.textContent = 'Informe a mensagem e horários diferentes para cada dia aberto.';
           return;
         }
       } else revisaoAviso = null;
@@ -308,9 +325,12 @@
         revisaoAviso = aviso.revisao;
         campos.ativo.checked = aviso.ativo;
         campos.texto.value = aviso.texto;
-        campos.inicio.value = aviso.inicio;
-        campos.fim.value = aviso.fim;
-        for (const dia of campos.dia) dia.checked = !!(aviso.dias & Number(dia.value));
+        root.AvisoCatalogo.semana(aviso).forEach((turno, i) => {
+          const { aberto, inicio, fim, atualizar } = turnos[i];
+          aberto.checked = turno !== 'fechado';
+          [inicio.value, fim.value] = aberto.checked ? turno.split('-') : [aviso.inicio, aviso.fim];
+          atualizar();
+        });
         feedback.textContent = salvar ? 'Aviso e horário salvos.' : '';
       } catch (erro) {
         if (consulta === consultaAviso) feedback.textContent = mensagemErro(erro);

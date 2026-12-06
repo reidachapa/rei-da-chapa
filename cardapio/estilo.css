@@ -342,3 +342,5 @@ h1, h2, h3 { line-height: 1.08; }
 #avisoTexto { white-space: pre-wrap; overflow-wrap: anywhere; }
 #avisoHorario { padding: .8rem 0; color: var(--gold); border-top: 1px solid var(--line); }
 #avisoPublico .primary-button { width: 100%; justify-content: center; }
+
+.hero .hero-hours, #avisoHorario { white-space: pre-line; }
