@@ -1105,6 +1105,11 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   #listaBackupsArquivados .backup-item.marcado{border-color:var(--gold)!important}
   @media(max-width:380px){#modalConfirmarExcluirBackup .backup-confirm-box{padding:22px 16px 18px}}
 </style>
+<style>
+#diasAviso .turno-catalogo {display:grid;grid-template-columns:1fr minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;margin-top:8px}
+#diasAviso .turno-catalogo input[type=time] {width:100%;min-width:0}
+#diasAviso .turno-catalogo input:disabled {opacity:.5}
+</style>
 </head><body class="pdv-bloqueado">
 <div id="conexaoGate" role="dialog" aria-modal="true" aria-labelledby="conexaoTitulo">
   <div class="conexao-caixa">
@@ -1447,9 +1452,9 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <legend>Aviso e horário de atendimento</legend>
         <label class="check-linha"><input type="checkbox" name="ativo"> Mostrar aviso ao abrir o cardápio</label>
         <label class="campo">Mensagem<textarea name="texto" required maxlength="500" rows="3"></textarea></label>
-        <fieldset id="diasAviso"><legend>Dias de início do atendimento</legend></fieldset>
-        <label class="campo">Abertura<input type="time" name="inicio" required></label>
-        <label class="campo">Encerramento<input type="time" name="fim" required></label>
+        <fieldset id="diasAviso"><legend>Horários por dia</legend>
+          <p>Marque os dias de atendimento. Se o encerramento for antes da abertura, o turno termina no dia seguinte.</p>
+        </fieldset>
         <button class="btn-primario" type="submit">Salvar aviso e horário</button>
       </fieldset>
       <p role="status"></p>
