@@ -10,9 +10,12 @@
       location.replace('https://conveniencia-rei-da-chapa.pages.dev/');
     }
   </script>
-  <title>Cardápio · Rei da Chapa</title>
+  <title>Conveniência Rei da Chapa</title>
+  <meta property="og:title" content="Conveniência Rei da Chapa">
+  <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=4">
+  <link rel="stylesheet" href="estilo.css?v=ciencia1">
+  <script src="privacidade.js" defer></script>
   <script src="aviso.js" defer></script>
   <script src="app.js?v=4" defer></script>
 </head>
@@ -37,6 +40,10 @@
   </header>
 
   <main class="main-shell" id="inicio">
+    <aside id="barraPrivacidade" class="barra-privacidade" aria-label="Privacidade" hidden>
+      <p>Usamos os dados do pedido para atender você. <a href="privacidade.html">Leia o aviso de privacidade</a>.</p>
+      <button type="button" id="entendiPrivacidade">Entendi</button>
+    </aside>
     <section data-view="menu" aria-labelledby="menuTitle">
       <section class="hero">
         <div class="cover-photo" aria-hidden="true"></div>
@@ -51,7 +58,7 @@
       <div class="menu-layout">
         <section class="menu-column" id="cardapio" aria-labelledby="itemsTitle">
           <div class="section-heading">
-            <div><h2 id="itemsTitle">Cardápio</h2><p id="menuCount" aria-live="polite"></p></div>
+            <div><h2 id="itemsTitle"><span class="sr-only">Cardápio</span><img src="logo.png" width="62" height="62" alt=""></h2><p id="menuCount" aria-live="polite"></p></div>
             <label class="menu-search">
               <span aria-hidden="true" class="search-icon"></span>
               <span class="sr-only">Buscar no cardápio</span>
@@ -95,7 +102,7 @@
         <span>Ver pedido <span id="mobileCartCount"></span></span><strong id="mobileCartPrice">R$ 0,00</strong>
       </button>
     </section>
-    <footer class="site-footer"><a href="privacidade.html">Aviso de privacidade</a></footer>
+    <footer class="site-footer"><a href="privacidade.html">Aviso de privacidade</a> <button type="button" id="reabrirPrivacidade" hidden>Rever aviso</button></footer>
   </main>
 
   <dialog id="productDialog" class="product-dialog" aria-labelledby="detailTitle">

@@ -344,3 +344,28 @@ h1, h2, h3 { line-height: 1.08; }
 #avisoPublico .primary-button { width: 100%; justify-content: center; }
 
 .hero .hero-hours, #avisoHorario { white-space: pre-line; }
+
+.barra-privacidade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 14px;
+}
+.barra-privacidade p { flex: 1 1 220px; }
+.barra-privacidade a { color: var(--neon); }
+.barra-privacidade button, #reabrirPrivacidade {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+#reabrirPrivacidade { margin-inline-start: 10px; }
+#itemsTitle img { object-fit: contain; }
