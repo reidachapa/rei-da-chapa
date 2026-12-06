@@ -231,6 +231,16 @@
         }
         cartao.append(itens);
         if (pedido.status === 'pendente') {
+          cartao.append(criarBotao('Descartar pedido', async () => {
+            if (!window.confirm('Descartar este pedido e liberar o estoque para o cardápio?')) return;
+            try {
+              await requisitar('discard', { id: pedido.id });
+            } catch (erro) {
+              pdv.aviso(erro.message);
+            } finally {
+              await atualizarFila();
+            }
+          }));
           cartao.append(criarBotao('Confirmar WhatsApp e abrir no PDV', () => {
             if (!window.confirm('Confirme que a mensagem deste pedido chegou no WhatsApp da loja. Depois disso, os itens serão carregados no PDV para você conferir e finalizar.')) return;
             return carregarPedido(pedido);
@@ -239,6 +249,18 @@
           const status = doc.createElement('small');
           status.textContent = 'Em atendimento';
           cartao.append(status);
+          if (pdv.gerente?.() && pedido.claimExpiraEm) {
+            cartao.append(criarBotao('Liberar atendimento', async () => {
+              if (!window.confirm('Devolver este atendimento à fila? O estoque continuará reservado.')) return;
+              try {
+                await requisitar('liberarAtendimento', { id: pedido.id, claimExpiraEm: pedido.claimExpiraEm });
+              } catch (erro) {
+                pdv.aviso(erro.message);
+              } finally {
+                await atualizarFila();
+              }
+            }));
+          }
         }
         lista.append(cartao);
       }
@@ -295,7 +317,7 @@
           guardar({ id: pedido.id, referencia: pedido.referencia, claimToken: crypto.randomUUID(), etapa: 'receber' });
         }
         desenhar();
-        const resposta = await requisitar('claim', dadosAtivos());
+        const resposta = await requisitar(atendimento.etapa === 'receber' ? 'claim' : 'renew', dadosAtivos());
         if (!pdv.disponivel() || pdv.checkoutEmCurso() || (!anexado && temItens(pdv.carrinho()))) {
           throw new Error('Finalize o carrinho atual antes de retomar o pedido do cardápio.');
         }
@@ -358,7 +380,9 @@
       if (!pdv.disponivel()) throw new Error('Abra o PDV da loja do cardápio para finalizar este pedido.');
       validarSaldo(pdv.carrinho(), pdv);
       try {
-        await requisitar('claim', dadosAtivos());
+        const { pedido } = await requisitar('renew', dadosAtivos());
+        if (!pedido?.provaPosse) throw new Error('A fila não confirmou a posse deste pedido.');
+        return { id: atendimento.id, referencia: atendimento.referencia, provaPosse: pedido.provaPosse };
       } catch (erro) {
         if (erro.code === 'JA_REGISTRADO' || erro.code === 'PEDIDO_EM_ATENDIMENTO' || erro.status === 404) {
           encerrar();
@@ -366,7 +390,6 @@
         }
         throw erro;
       }
-      return { id: atendimento.id, referencia: atendimento.referencia };
     }
 
     async function sincronizarConclusao() {
@@ -456,6 +479,7 @@
 
     return {
       temAtendimento: () => anexado,
+      encerrarSeFor(id) { if (atendimento?.id === id) encerrar(); },
       capturarCarrinho,
       aplicarCarrinho,
       prepararCheckout,

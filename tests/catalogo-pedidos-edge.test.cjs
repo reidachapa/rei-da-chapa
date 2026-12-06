@@ -108,14 +108,14 @@ test('somente gerente com segundo fator pode ler ou salvar a seleção', async (
     }
     assert.equal(acao, 'gestaoSnapshot');
     return { ids: ['suco', 'interno'], revisao, produtos: [
-      { id: 'suco', nome: 'Suco', categoria: 'Suco', custo: 300 },
+      { id: 'suco', nome: 'Suco', categoria: 'Suco', quantidadeDisponivel: 62, custo: 300 },
       { id: 'interno', nome: 'Máquina', categoria: 'Patrimônio' },
     ] };
   });
   assert.equal((await chamar('selection', {}, `Bearer ${tokenAtendente}`)).status, 403);
   assert.equal((await chamar('setSelection', { ids: ['suco'], revisao }, `Bearer ${tokenSemMfa}`)).status, 401);
   const resposta = await chamar('setSelection', { ids: ['suco'], revisao }, `Bearer ${tokenGerente}`);
-  assert.deepEqual(await resposta.json(), { ids: ['suco'], revisao, produtos: [{ id: 'suco', nome: 'Suco', categoria: 'Suco' }] });
+  assert.deepEqual(await resposta.json(), { ids: ['suco'], revisao, produtos: [{ id: 'suco', nome: 'Suco', categoria: 'Suco', quantidadeDisponivel: 62 }] });
   assert.deepEqual(chamadas, ['setSelection', 'gestaoSnapshot']);
 });
 

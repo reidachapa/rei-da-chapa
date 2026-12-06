@@ -118,4 +118,24 @@ test('seleção explícita do cardápio no PostgreSQL local', { skip: !pglite },
     assert.equal((await rpc('snapshot')).code, 'CATALOGO_PAUSADO');
     assert.deepEqual((await rpc('gestaoSnapshot')).ids, ['pipoca']);
   });
+
+  await t.test('a gestão mostra livres, mantém zerados marcados e recusa novas inclusões zeradas', async () => {
+    await db.exec(`reset role; alter table public.estado add column rei_historico_revisao bigint;
+      create table app_internal.rei_vendas_historico(loja_id text,pedido_id text,dados jsonb);
+      grant select on app_internal.rei_vendas_historico to service_role;`);
+    const loja = structuredClone(dadosLoja);
+    loja.porLoja.l1.produtos.push({ id:'prato', nome:'Prato', categoria:'Refeições', tipoCadastro:'refeicao', preco:12 });
+    await db.query("update public.estado set dados=$1 where id='atual'",[JSON.stringify(loja)]);
+    await migrar('20261205203000_rei_catalogo_reservas.sql');
+    await migrar('20261205203500_rei_catalogo_selecao_saldo.sql');
+    await db.exec('set role service_role');
+    const gestao = await rpc('gestaoSnapshot');
+    assert.deepEqual(Object.fromEntries(gestao.produtos.map(p=>[p.id,p.quantidadeDisponivel])),
+      { hamburguer:2, pipoca:0, prato:null, suco:2 });
+    const mantida = await rpc('setSelection',{revisao:gestao.revisao, ids:['pipoca','suco']});
+    assert.deepEqual(mantida.ids,['pipoca','suco']);
+    const retirada = await rpc('setSelection',{revisao:mantida.revisao, ids:['suco']});
+    assert.equal((await rpc('setSelection',{revisao:retirada.revisao,ids:['pipoca','suco']})).code,'ESTOQUE_ALTERADO');
+    assert.deepEqual((await rpc('selection')).ids,['suco']);
+  });
 });

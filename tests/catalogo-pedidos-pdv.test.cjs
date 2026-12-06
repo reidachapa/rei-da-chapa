@@ -114,8 +114,8 @@ function interfacePDV(opcoes = {}) {
     chamadas.push(corpo);
     autorizacoes.push(req.headers.Authorization);
     if (corpo.action === 'list') return { ok: true, json: async () => ({ pedidos: [pedido()] }) };
-    if (corpo.action === 'claim' && erroClaim) return { ok: false, status: 409, json: async () => ({ code: erroClaim, message: 'O pedido está em outro atendimento.' }) };
-    if (corpo.action === 'claim') return { ok: true, json: async () => ({ pedido: { ...pedido(), claimToken: corpo.claimToken } }) };
+    if (['claim','renew'].includes(corpo.action) && erroClaim) return { ok: false, status: 409, json: async () => ({ code: erroClaim, message: 'O pedido está em outro atendimento.' }) };
+    if (['claim','renew'].includes(corpo.action)) return { ok: true, json: async () => ({ pedido: { ...pedido(), claimToken: corpo.claimToken, provaPosse: 'prova' } }) };
     if (corpo.action === 'complete' && erroComplete) return { ok: false, status: 503, json: async () => ({}) };
     return { ok: true, json: async () => ({ ok: true }) };
   };
@@ -200,8 +200,10 @@ test('atendimento confirma UUID no checkout e tenta concluir a fila após a conf
   await conferir(h);
   const checkout = await h.api.prepararCheckout();
   assert.equal(checkout.id, id);
+  assert.equal(checkout.provaPosse,'prova');
+  assert(h.chamadas.some(chamada => chamada.action === 'renew'));
   assert.equal(checkout.referencia, 'RC-7ZQF');
-  assert.equal(h.chamadas.filter(chamada => chamada.action === 'claim').length, 2);
+  assert.equal(h.chamadas.filter(chamada => chamada.action === 'claim').length, 1);
   assert(!h.chamadas.some(chamada => chamada.action === 'complete'));
 
   h.falharConclusao(true);

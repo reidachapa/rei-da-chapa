@@ -14,7 +14,7 @@
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="estilo.css?v=4">
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=5" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" aria-labelledby="avisoTitulo">
@@ -84,8 +84,9 @@
               <p id="sendFeedback" role="status" hidden></p>
             </div>
             <section id="receipt" class="receipt" aria-labelledby="receiptTitle" aria-live="polite" hidden>
-              <p id="receiptTitle">Pedido enviado à loja</p>
+              <p id="receiptTitle">Pedido aguardando confirmação</p>
               <strong id="receiptRef"></strong>
+              <p>Seu pedido ainda não está confirmado. Envie a mensagem no WhatsApp e aguarde nossa resposta. Se a mensagem não for enviada, o pedido poderá ser cancelado.</p>
               <a class="primary-button" id="receiptWhatsapp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp <span aria-hidden="true">↗</span></a>
             </section>
           </div>
