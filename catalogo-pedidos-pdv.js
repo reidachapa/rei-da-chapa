@@ -49,8 +49,17 @@
           throw new Error(`A receita de ${produto.nome} mudou. Confira a montagem antes de registrar.`);
         }
       }
-      const chave = pdv.chaveItem(produto.id, produto.pao || null, receita);
-      carrinho[chave] = (carrinho[chave] || 0) + item.quantidade;
+      let chave = pdv.chaveItem(produto.id, produto.pao || null, receita);
+      const fardo = item.fardo ?? 1;
+      if (item.fardo !== undefined) {
+        if (!Number.isSafeInteger(fardo) || fardo < 2 || !Number.isSafeInteger(item.preco) ||
+          item.preco <= 0 || item.preco % fardo !== 0 || produto.pao || produto.isIng ||
+          pdv.ehRefeicao(produto) || Object.values(receita).some(qtd => Number(qtd) > 0)) {
+          throw new Error(`Confira o cadastro e o formato do fardo de ${produto.nome}.`);
+        }
+        chave += `|fardo:${fardo}:${item.preco / fardo}`;
+      }
+      carrinho[chave] = (carrinho[chave] || 0) + item.quantidade * fardo;
     }
     validarSaldo(carrinho, pdv);
     return carrinho;
@@ -160,7 +169,7 @@
         resposta = await fetch(pdv.endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${acesso}` },
-          body: JSON.stringify({ action, ...dados, ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1 } : {}) }),
+          body: JSON.stringify({ action, ...dados, ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1 } : {}) }),
           cache: 'no-store',
           signal: controle.signal
         });
@@ -246,7 +255,8 @@
           const cortes = (item.montagem?.reducoes ?? []).map(corte =>
             item.montagem.receita[corte.id] ? `−${corte.quantidade} ${corte.nome}` : 'SEM ' + corte.nome);
           const detalhes = [...cortes, ...[...extras].map(([nome, qtd]) => `+${qtd} ${nome}`)];
-          linha.textContent = [`${item.quantidade}× ${item.nome}`, ...detalhes.map(d => d.toLocaleUpperCase('pt-BR'))].join(' · ');
+          const formato = item.fardo ? ' (fardo de ' + item.fardo + ' unidades)' : '';
+          linha.textContent = [`${item.quantidade}× ${item.nome}${formato}`, ...detalhes.map(d => d.toLocaleUpperCase('pt-BR'))].join(' · ');
           itens.append(linha);
         }
         cartao.append(itens);

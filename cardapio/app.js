@@ -21,6 +21,7 @@
   let produtoAberto = null;
   const mudancas = new Map();
   let quantidadeAberta = 1;
+  let fardoAberto;
   let pedidoId = null;
   let preparando = false;
   let catalogoDisponivel = false;
@@ -197,7 +198,7 @@
   }
 
   function precoUnitario(linha) {
-    return linha.produto.preco + linha.adicionais.reduce((total, adicional) => total + adicional.preco, 0);
+    return linha.produto.preco * (linha.fardo ?? 1) + linha.adicionais.reduce((total, adicional) => total + adicional.preco, 0);
   }
 
   function totais(itens) {
@@ -221,6 +222,7 @@
     item.dataset.cartKey = linha.chave;
     const info = elemento('div', 'cart-row-main');
     info.append(elemento('strong', 'cart-row-name', linha.produto.nome));
+    if (linha.fardo) info.append(elemento('small', 'cart-row-addons', 'Fardo de ' + linha.fardo + ' unidades'));
     if (linha.adicionais.length || Object.keys(linha.reducoes ?? {}).length) info.append(elemento('small', 'cart-row-addons', textoAdicionais(linha)));
 
     const controles = elemento('div', 'cart-row-controls');
@@ -229,7 +231,7 @@
     menos.dataset.cartAction = 'menos';
     const mais = botao('cart-step', '+', 'Aumentar quantidade de ' + linha.produto.nome);
     mais.dataset.cartAction = 'mais';
-    mais.disabled = preparando || limiteParaLinha(linha.produto, linha.adicionais) === 0;
+    mais.disabled = preparando || limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0;
     const excluir = botao('cart-remove', 'Remover', 'Remover ' + linha.produto.nome + ' da sacola');
     excluir.disabled = preparando;
     excluir.dataset.cartAction = 'remover';
@@ -289,8 +291,8 @@
     return Object.fromEntries([...mudancas].filter(([, qtd]) => qtd < 0).sort().map(([id, qtd]) => [id, -qtd]));
   }
 
-  function chaveDaLinha(produto, adicionais, reducoes) {
-    return JSON.stringify([produto.id, adicionais.map(adicional => String(adicional.id)), reducoes]);
+  function chaveDaLinha(produto, adicionais, reducoes, fardo) {
+    return JSON.stringify([produto.id, adicionais.map(adicional => String(adicional.id)), reducoes, fardo]);
   }
 
   function controlesMontagem(area) {
@@ -338,20 +340,20 @@
     if (saldo === null) return Infinity;
     for (const linha of carrinho.values()) {
       if (linha.produto.id === produto.id && (!adicional || linha.adicionais.some(escolhido => escolhido.id === adicional.id))) {
-        saldo -= linha.quantidade;
+        saldo -= linha.quantidade * (linha.fardo ?? 1);
       }
     }
     return saldo;
   }
 
-  function limiteParaLinha(produto, adicionais) {
+  function limiteParaLinha(produto, adicionais, fardo) {
     const linhas = [...carrinho.values()];
     const semControle = produto.quantidadeDisponivel === null;
     const unidadesDoProduto = linhas.reduce((n, linha) => n + (linha.produto.id === produto.id ? linha.quantidade : 0), 0);
     const orcamento = limiteTotalCentavos - totais(linhas).valor;
-    return Math.max(0, Math.min(saldoForaDaSacola(produto),
+    return Math.max(0, Math.min(Math.floor(saldoForaDaSacola(produto) / (fardo ?? 1)),
       semControle ? limiteSemEstoque - unidadesDoProduto : Infinity,
-      Math.floor(orcamento / precoUnitario({ produto, adicionais })),
+      Math.floor(orcamento / precoUnitario({ produto, adicionais, fardo })),
       ...adicionais.map(adicional => saldoForaDaSacola(produto, adicional))));
   }
 
@@ -363,12 +365,15 @@
   function renderizarQuantidade() {
     const adicionais = adicionaisEscolhidos();
     porId('detailAddons').querySelectorAll('.montagem-ingrediente').forEach(linha => linha.atualizar());
-    const limite = limiteParaLinha(produtoAberto, adicionais);
+    const limite = limiteParaLinha(produtoAberto, adicionais, fardoAberto);
     quantidadeAberta = Math.min(limite, Math.max(1, quantidadeAberta));
-    const preco = precoUnitario({ produto: produtoAberto, adicionais });
+    const preco = precoUnitario({ produto: produtoAberto, adicionais, fardo: fardoAberto });
     const disponibilidade = porId('detailAvailability');
-    const saldo = Math.min(saldoForaDaSacola(produtoAberto), ...adicionais.map(a => saldoForaDaSacola(produtoAberto, a)));
-    const textoSaldo = saldo === 1 ? '1 unidade disponível' : saldo.toLocaleString('pt-BR') + ' unidades disponíveis';
+    const saldo = Math.floor(Math.min(saldoForaDaSacola(produtoAberto),
+      ...adicionais.map(a => saldoForaDaSacola(produtoAberto, a))) / (fardoAberto ?? 1));
+    const textoSaldo = fardoAberto
+      ? (saldo === 1 ? '1 fardo disponível' : saldo.toLocaleString('pt-BR') + ' fardos disponíveis')
+      : (saldo === 1 ? '1 unidade disponível' : saldo.toLocaleString('pt-BR') + ' unidades disponíveis');
     disponibilidade.textContent = saldo <= 0 ? 'Nenhuma unidade restante para adicionar.'
       : saldo === Infinity ? 'Disponível' : textoSaldo;
     disponibilidade.toggleAttribute('data-esgotado', saldo <= 0);
@@ -384,6 +389,11 @@
     produtoAberto = produtos.find(produto => produto.id === id);
     if (!produtoAberto) return;
     quantidadeAberta = 1;
+    fardoAberto = undefined;
+    porId('detailFormato').hidden = !produtoAberto.unidadesPorFardo;
+    porId('detailFormatoUnidade').checked = true;
+    porId('detailFormatoFardoRotulo').textContent = produtoAberto.unidadesPorFardo
+      ? 'Fardo (' + produtoAberto.unidadesPorFardo + ' unidades)' : 'Fardo';
     mudancas.clear();
     preencherFoto(porId('detailPhoto'), produtoAberto);
     porId('detailTitle').textContent = produtoAberto.nome;
@@ -424,8 +434,8 @@
     if (preparando || !catalogoDisponivel || !produtoAberto) return;
     const escolhidos = adicionaisEscolhidos();
     const reducoes = produtoAberto.receita ? reducoesEscolhidas() : undefined;
-    const chave = chaveDaLinha(produtoAberto, escolhidos, reducoes);
-    const limite = limiteParaLinha(produtoAberto, escolhidos);
+    const chave = chaveDaLinha(produtoAberto, escolhidos, reducoes, fardoAberto);
+    const limite = limiteParaLinha(produtoAberto, escolhidos, fardoAberto);
     if (quantidadeAberta < 1 || quantidadeAberta > limite) return;
     const atual = carrinho.get(chave);
     if (atual) atual.quantidade += quantidadeAberta;
@@ -434,7 +444,7 @@
         mostrarToast('A sacola chegou ao limite de itens diferentes.');
         return;
       }
-      carrinho.set(chave, { chave, quantidade: quantidadeAberta, produto: produtoAberto, adicionais: escolhidos, reducoes });
+      carrinho.set(chave, { chave, quantidade: quantidadeAberta, produto: produtoAberto, adicionais: escolhidos, reducoes, fardo: fardoAberto });
     }
     pedidoAlterado();
     renderizarCarrinho();
@@ -486,6 +496,7 @@
       preco: produto.preco,
       quantidadeDisponivel: quantidade(produto),
       vendaDireta: produto.vendaDireta === true,
+      unidadesPorFardo: produto.unidadesPorFardo,
       vegetariano: produto.vegetariano === true,
       receita: Array.isArray(produto.receita) ? produto.receita : null,
       adicionais: Array.isArray(produto.adicionais) ? produto.adicionais.filter(itemValido).map(adicional => ({
@@ -499,6 +510,11 @@
       const produto = porProduto.get(linha.produto.id);
       if (!produto) {
         carrinho.delete(chave);
+        continue;
+      }
+      if (linha.fardo && produto.unidadesPorFardo !== linha.fardo) {
+        carrinho.delete(chave);
+        textoFeedback('O tamanho do fardo mudou. Escolha o fardo novamente.');
         continue;
       }
       const adicionais = linha.adicionais.map(anterior =>
@@ -578,7 +594,8 @@
     const linhas = pedido.itens.map(linha => {
       const nomes = linha.adicionais.map(adicional => adicional.nome).join(', ');
       const unitario = linha.adicionais.reduce((valor, extra) => valor + extra.preco, linha.preco);
-      return linha.quantidade + ' × ' + linha.nome + (nomes ? ' (+ ' + nomes + ')' : '') +
+      const formato = linha.fardo ? ' (fardo de ' + linha.fardo + ' unidades)' : '';
+      return linha.quantidade + ' × ' + linha.nome + formato + (nomes ? ' (+ ' + nomes + ')' : '') +
         ' — ' + moeda(unitario * linha.quantidade);
     });
     const mensagem = ['Olá! Fiz o pedido ' + pedido.referencia + ' pelo cardápio da Rei da Chapa.',
@@ -609,6 +626,7 @@
           quantidade: linha.quantidade,
           adicionais: linha.adicionais.map(adicional => String(adicional.id)),
           reducoes: linha.reducoes,
+          fardo: linha.fardo,
         })),
       });
       const link = linkWhatsApp(pedido);
@@ -635,6 +653,10 @@
         await carregarCardapio();
         textoFeedback(erro.code === 'ESTOQUE_ALTERADO' || estoqueInsuficiente() ? 'A quantidade disponível mudou. Confira sua sacola.'
           : 'O cardápio mudou. Confira de novo os itens e os preços da sua sacola.');
+      } else if (erro.code === 'FARDO_ALTERADO') {
+        pedidoId = null;
+        await carregarCardapio();
+        textoFeedback('O tamanho do fardo mudou. Escolha o fardo novamente.');
       } else if (erro.code === 'TARIFA_ALTERADA') {
         pedidoId = null;
         await atualizarTarifa();
@@ -675,7 +697,7 @@
     if (acao.dataset.cartAction === 'remover' || (acao.dataset.cartAction === 'menos' && linha.quantidade === 1)) {
       carrinho.delete(linha.chave);
     } else if (acao.dataset.cartAction === 'mais') {
-      if (limiteParaLinha(linha.produto, linha.adicionais) === 0) return;
+      if (limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0) return;
       linha.quantidade++;
     } else if (acao.dataset.cartAction === 'menos') linha.quantidade--;
     pedidoAlterado();
@@ -690,6 +712,11 @@
       evento.target.checked = false;
       mostrarToast('Você pode incluir até ' + limiteAdicionais + ' adicionais por item.');
     }
+    renderizarQuantidade();
+  });
+  porId('detailFormato').addEventListener('change', evento => {
+    fardoAberto = evento.target.value === 'fardo' ? produtoAberto.unidadesPorFardo : undefined;
+    quantidadeAberta = 1;
     renderizarQuantidade();
   });
   porId('detailMinus').addEventListener('click', () => {

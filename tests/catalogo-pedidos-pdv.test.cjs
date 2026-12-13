@@ -273,3 +273,18 @@ test('montagem da vitrine mantém duas receitas separadas e recusa mudança sile
   assert.deepEqual(Array.from(texto({ings:{queijo:2},adicionados:[{qtd:2,nome:'Queijo'}],
     removidos:[{id:'frango',qtd:1,nome:'Frango'}]})),['SEM FRANGO','+2 QUEIJO']);
 });
+
+test('fardo já enviado dá baixa em unidades e mantém formato e preço da cotação', () => {
+  const pdv=adaptar();
+  pdv.lerItem = chave => {
+    const [produtoId, paoId, ings] = JSON.parse(chave.split('|')[0]);
+    return {produto:pdv.buscarProduto(produtoId),paoId,ings};
+  };
+  const unitario={produtoId:'refri',quantidade:1,preco:700,adicionais:[]};
+  const emFardo={...unitario,fardo:6,preco:3600};
+  const carrinho=montarCarrinho(pedido([unitario,emFardo]),pdv);
+  assert.equal(Object.keys(carrinho).length,2);
+  const chave=Object.keys(carrinho).find(k=>k.endsWith('|fardo:6:600'));
+  assert.equal(carrinho[chave],6);
+  assert.throws(()=>montarCarrinho(pedido([unitario,{...emFardo,quantidade:2}]),pdv),/Estoque insuficiente/);
+});
