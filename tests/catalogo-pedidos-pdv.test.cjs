@@ -146,7 +146,7 @@ const avancar = () => new Promise(resolve => setImmediate(resolve));
 async function conferir(h) {
   await h.elemento('btnAtualizarPedidosCatalogo').clicar();
   const cartao = h.elemento('listaPedidosCatalogo').filhos[0];
-  await cartao.filhos.at(-1).clicar();
+  await cartao.filhos.at(-1).filhos[0].clicar();
 }
 
 test('a fila usa a sessão atual do PDV por requisição e deixa de usar o código local', async () => {
@@ -287,4 +287,19 @@ test('fardo já enviado dá baixa em unidades e mantém formato e preço da cota
   const chave=Object.keys(carrinho).find(k=>k.endsWith('|fardo:6:600'));
   assert.equal(carrinho[chave],6);
   assert.throws(()=>montarCarrinho(pedido([unitario,{...emFardo,quantidade:2}]),pdv),/Estoque insuficiente/);
+});
+
+test('fila destaca a referência legada, total, status e ação principal sem trocar o identificador', async () => {
+  const h = interfacePDV();
+  await h.elemento('btnAtualizarPedidosCatalogo').clicar();
+  const [cartao] = h.elemento('listaPedidosCatalogo').filhos;
+  const [topo, status, itens, acoes] = cartao.filhos;
+  assert.equal(topo.filhos[0].textContent, 'Pedido RC-7ZQF');
+  assert.equal(topo.filhos[1].filhos[1].textContent, 'R$ 14');
+  assert.equal(status.textContent, 'Aguardando confirmação');
+  assert.equal(itens.filhos[0].filhos[0].textContent, '2×');
+  assert.equal(acoes.filhos[0].className, 'btn-primario');
+  assert.match(acoes.filhos[1].className, /catalogo-pedido-descartar/);
+  await acoes.filhos[0].clicar();
+  assert.equal(h.chamadas.find(chamada => chamada.action === 'claim').id, id);
 });

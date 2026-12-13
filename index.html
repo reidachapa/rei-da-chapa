@@ -1575,7 +1575,18 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   #modalPedidosCatalogo .modal-acoes{flex-wrap:wrap}
   #listaPedidosCatalogo{display:grid;gap:9px;margin:10px 0}
   .catalogo-pedido-card{display:grid;gap:8px;border:1px solid var(--iron-5);border-radius:12px;padding:12px}
-  .catalogo-pedido-card ul{margin:0;padding-inline-start:1rem;color:var(--muted)}
+  .catalogo-pedido-topo{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+  .catalogo-pedido-topo h4{color:var(--gold-2);font-size:1rem;overflow-wrap:anywhere}
+  .catalogo-pedido-total{margin:0;color:var(--muted);white-space:nowrap;font-size:.75rem}
+  .catalogo-pedido-total strong{color:var(--txt);font-size:1rem;font-variant-numeric:tabular-nums}
+  .catalogo-pedido-status{justify-self:start;margin:0;padding:3px 7px;border:1px solid var(--iron-5);border-radius:8px;color:var(--muted);font-size:.75rem;font-weight:700}
+  .catalogo-pedido-aguardando{color:var(--gold-2);border-color:var(--gold-dark)}
+  .catalogo-pedido-itens{display:grid;gap:6px;margin:0;padding:8px 0;border-block:1px solid var(--iron-5);list-style:none}
+  .catalogo-pedido-itens li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:baseline;overflow-wrap:anywhere}
+  .catalogo-pedido-qtd{min-width:2.2rem;color:var(--gold-2);font-variant-numeric:tabular-nums}
+  .catalogo-pedido-itens small{display:block;margin-top:2px;color:var(--muted)}
+  .catalogo-pedido-acoes{display:grid;gap:3px}
+  .catalogo-pedido-descartar{justify-self:end;width:auto;border-color:transparent}
 </style>
 <div id="modalFinalizar" class="modal">
   <div class="modal-box">
@@ -14375,7 +14386,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 <script src="print-queue.js"></script>
 <script src="purchase-payables-app.js"></script>
 <script src="supabase-usage.js?v=2"></script>
-<script src="catalogo-pedidos-pdv.js"></script>
+<script src="catalogo-pedidos-pdv.js?v=fila1"></script>
 <script src="cardapio/aviso.js"></script>
 <script src="tarifas-entrega-pdv.js"></script>
 <script src="catalogo-config-pdv.js?v=abas1"></script>
