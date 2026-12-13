@@ -244,24 +244,62 @@
         if (atendimento?.id === pedido.id) continue;
         const cartao = doc.createElement('article');
         cartao.className = 'catalogo-pedido-card';
-        const titulo = doc.createElement('strong');
-        titulo.textContent = `${pedido.referencia} · ${pdv.moeda(pedido.total / 100)}`;
-        cartao.append(titulo);
+        const topo = doc.createElement('header');
+        topo.className = 'catalogo-pedido-topo';
+        const titulo = doc.createElement('h4');
+        titulo.textContent = `Pedido ${pedido.referencia}`;
+        const total = doc.createElement('p');
+        total.className = 'catalogo-pedido-total';
+        const valor = doc.createElement('strong');
+        valor.textContent = pdv.moeda(pedido.total / 100);
+        total.append('Total ', valor);
+        topo.append(titulo, total);
+        const pendente = pedido.status === 'pendente';
+        const status = doc.createElement('p');
+        status.className = pendente ? 'catalogo-pedido-status catalogo-pedido-aguardando' : 'catalogo-pedido-status';
+        status.textContent = pendente ? 'Aguardando confirmação' : 'Em atendimento';
+        cartao.append(topo, status);
+
         const itens = doc.createElement('ul');
+        itens.className = 'catalogo-pedido-itens';
         for (const item of pedido.itens) {
           const linha = doc.createElement('li');
+          const quantidade = doc.createElement('strong');
+          quantidade.className = 'catalogo-pedido-qtd';
+          quantidade.textContent = `${item.quantidade}×`;
+          const descricao = doc.createElement('div');
+          const nome = doc.createElement('strong');
+          nome.textContent = item.nome;
+          descricao.append(nome);
+          if (item.fardo) {
+            const formato = doc.createElement('small');
+            formato.textContent = `Fardo de ${item.fardo} unidades`;
+            descricao.append(formato);
+          }
           const extras = new Map();
           for (const adicional of item.adicionais || []) extras.set(adicional.nome, (extras.get(adicional.nome) || 0) + 1);
           const cortes = (item.montagem?.reducoes ?? []).map(corte =>
             item.montagem.receita[corte.id] ? `−${corte.quantidade} ${corte.nome}` : 'SEM ' + corte.nome);
           const detalhes = [...cortes, ...[...extras].map(([nome, qtd]) => `+${qtd} ${nome}`)];
-          const formato = item.fardo ? ' (fardo de ' + item.fardo + ' unidades)' : '';
-          linha.textContent = [`${item.quantidade}× ${item.nome}${formato}`, ...detalhes.map(d => d.toLocaleUpperCase('pt-BR'))].join(' · ');
+          if (detalhes.length) {
+            const personalizacao = doc.createElement('small');
+            personalizacao.textContent = detalhes.map(d => d.toLocaleUpperCase('pt-BR')).join(' · ');
+            descricao.append(personalizacao);
+          }
+          linha.append(quantidade, descricao);
           itens.append(linha);
         }
         cartao.append(itens);
-        if (pedido.status === 'pendente') {
-          cartao.append(criarBotao('Descartar pedido', async () => {
+
+        if (pendente) {
+          const acoes = doc.createElement('div');
+          acoes.className = 'catalogo-pedido-acoes';
+          const confirmar = criarBotao('Confirmar WhatsApp e abrir no PDV', () => {
+            if (!window.confirm('Confirme que a mensagem deste pedido chegou no WhatsApp da loja. Depois disso, os itens serão carregados no PDV para você conferir e finalizar.')) return;
+            return carregarPedido(pedido);
+          });
+          confirmar.className = 'btn-primario';
+          const descartar = criarBotao('Descartar pedido', async () => {
             if (!window.confirm('Descartar este pedido e liberar o estoque para o cardápio?')) return;
             try {
               await requisitar('discard', { id: pedido.id });
@@ -270,27 +308,21 @@
             } finally {
               await atualizarFila();
             }
+          });
+          descartar.className = 'btn-fantasma catalogo-pedido-descartar';
+          acoes.append(confirmar, descartar);
+          cartao.append(acoes);
+        } else if (pdv.gerente?.() && pedido.claimExpiraEm) {
+          cartao.append(criarBotao('Liberar atendimento', async () => {
+            if (!window.confirm('Devolver este atendimento à fila? O estoque continuará reservado.')) return;
+            try {
+              await requisitar('liberarAtendimento', { id: pedido.id, claimExpiraEm: pedido.claimExpiraEm });
+            } catch (erro) {
+              pdv.aviso(erro.message);
+            } finally {
+              await atualizarFila();
+            }
           }));
-          cartao.append(criarBotao('Confirmar WhatsApp e abrir no PDV', () => {
-            if (!window.confirm('Confirme que a mensagem deste pedido chegou no WhatsApp da loja. Depois disso, os itens serão carregados no PDV para você conferir e finalizar.')) return;
-            return carregarPedido(pedido);
-          }));
-        } else {
-          const status = doc.createElement('small');
-          status.textContent = 'Em atendimento';
-          cartao.append(status);
-          if (pdv.gerente?.() && pedido.claimExpiraEm) {
-            cartao.append(criarBotao('Liberar atendimento', async () => {
-              if (!window.confirm('Devolver este atendimento à fila? O estoque continuará reservado.')) return;
-              try {
-                await requisitar('liberarAtendimento', { id: pedido.id, claimExpiraEm: pedido.claimExpiraEm });
-              } catch (erro) {
-                pdv.aviso(erro.message);
-              } finally {
-                await atualizarFila();
-              }
-            }));
-          }
         }
         lista.append(cartao);
       }
