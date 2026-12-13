@@ -114,8 +114,8 @@
         if (!disponivel()) return;
         dados = validarDados(resultado);
         if (action === 'setActive') mensagem.textContent = dados.ativo
-          ? 'Os clientes podem fazer pedidos pelo link.'
-          : 'O link está pausado. Os pedidos já recebidos continuam na fila.';
+          ? 'Os clientes podem pedir durante o horário de atendimento.'
+          : 'Pedidos pausados. Os produtos continuam visíveis e os pedidos já recebidos continuam na fila.';
         else if (!dados.url) mensagem.textContent = 'O endereço público do catálogo ainda precisa ser configurado no servidor.';
       } catch (erro) {
         dados = null;

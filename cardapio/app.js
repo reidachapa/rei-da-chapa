@@ -23,6 +23,8 @@
   let pedidoId = null;
   let preparando = false;
   let catalogoDisponivel = false;
+  let relogioAtendimento;
+  let consultaCatalogo = 0;
   let timerToast;
 
   function texto(valor) {
@@ -258,7 +260,7 @@
     porId('detailPrice').textContent = moeda(preco * quantidadeAberta);
     porId('detailMinus').disabled = quantidadeAberta <= 1;
     porId('detailPlus').disabled = quantidadeAberta >= limite;
-    porId('addToCart').disabled = limite === 0;
+    porId('addToCart').disabled = !catalogoDisponivel || limite === 0;
   }
 
   function abrirProduto(id) {
@@ -297,7 +299,7 @@
   }
 
   function adicionarAoCarrinho() {
-    if (preparando || !produtoAberto) return;
+    if (preparando || !catalogoDisponivel || !produtoAberto) return;
     const escolhidos = adicionaisEscolhidos();
     const chave = chaveDaLinha(produtoAberto, escolhidos);
     const limite = limiteParaLinha(produtoAberto, escolhidos);
@@ -384,6 +386,8 @@
   }
 
   async function carregarCardapio() {
+    const consulta = ++consultaCatalogo;
+    clearTimeout(relogioAtendimento);
     const feedback = porId('menuFeedback');
     const retry = porId('retryMenu');
     retry.hidden = true;
@@ -391,16 +395,17 @@
     feedback.textContent = 'Carregando cardápio…';
     try {
       const cardapio = await api('catalog');
+      if (consulta !== consultaCatalogo) return;
       if (!Array.isArray(cardapio.produtos)) throw new Error('Cardápio inválido');
       atualizarProdutos(cardapio.produtos);
-      catalogoDisponivel = true;
-      categoria = '';
+      mostrarAtendimento(cardapio.atendimento);
       renderizarCategorias();
       renderizarMenu();
       feedback.hidden = true;
     } catch (erro) {
+      if (consulta !== consultaCatalogo) return;
       catalogoDisponivel = false;
-      if (erro.code === 'CATALOGO_PAUSADO') mostrarCardapioPausado();
+      if (erro.code === 'CATALOGO_PAUSADO') { mostrarAtendimento({ estado: 'pausado' }); feedback.hidden = true; }
       else {
         feedback.textContent = 'O cardápio está indisponível agora.';
         retry.hidden = false;
@@ -410,15 +415,32 @@
     }
   }
 
-  function mostrarCardapioPausado() {
-    catalogoDisponivel = false;
-    if (dialog.open) dialog.close();
-    porId('categories').replaceChildren();
-    porId('menuItems').replaceChildren();
-    porId('menuCount').textContent = '';
-    porId('menuFeedback').hidden = false;
-    porId('menuFeedback').textContent = 'Cardápio temporariamente pausado. Volte mais tarde.';
-    porId('retryMenu').hidden = false;
+  function mostrarAtendimento(atendimento) {
+    const aviso = porId('avisoAtendimento');
+    const estado = atendimento?.estado;
+    catalogoDisponivel = estado === 'aberto';
+    aviso.hidden = catalogoDisponivel;
+    let mensagem = 'Não foi possível conferir o horário de atendimento.';
+    const mudanca = Date.parse(atendimento?.mudancaEm);
+    if (estado === 'pausado') mensagem = 'Pedidos temporariamente pausados. Volte mais tarde.';
+    if (estado === 'fechado') {
+      mensagem = 'Pedidos encerrados neste horário.';
+      if (Number.isFinite(mudanca)) {
+        const proxima = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit',
+          month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+        mensagem += ' Próxima abertura: ' + proxima.format(mudanca) + '.';
+      }
+    }
+    aviso.textContent = catalogoDisponivel ? '' : mensagem;
+    if (dialog.open && produtoAberto) renderizarQuantidade();
+    clearTimeout(relogioAtendimento);
+    if (Number.isFinite(mudanca)) {
+      relogioAtendimento = setTimeout(() => {
+        catalogoDisponivel = false;
+        renderizarCarrinho();
+        carregarCardapio();
+      }, Math.max(1000, mudanca - Date.now() + 200));
+    }
   }
 
   function linkWhatsApp(pedido) {
@@ -474,9 +496,10 @@
       await carregarCardapio();
     } catch (erro) {
       janela?.close();
-      if (erro.code === 'CATALOGO_PAUSADO') {
-        mostrarCardapioPausado();
-        textoFeedback('O cardápio está pausado. Seu pedido pode ser retomado quando a loja reabrir.');
+      if (erro.code === 'CATALOGO_PAUSADO' || erro.code === 'FORA_DO_HORARIO') {
+        mostrarAtendimento({ estado: erro.code === 'CATALOGO_PAUSADO' ? 'pausado' : 'fechado' });
+        textoFeedback(porId('avisoAtendimento').textContent);
+        await carregarCardapio();
       } else if (erro.code === 'ESTOQUE_ALTERADO' || erro.code === 'CATALOGO_ALTERADO' || erro.code === 'CATALOGO_DESATUALIZADO') {
         pedidoId = null;
         catalogoDisponivel = false;
@@ -526,7 +549,7 @@
   });
 
   porId('menuSearch').addEventListener('input', () => {
-    if (catalogoDisponivel) renderizarMenu();
+    renderizarMenu();
   });
   porId('detailAddons').addEventListener('change', evento => {
     if (adicionaisEscolhidos().length > limiteAdicionais) {

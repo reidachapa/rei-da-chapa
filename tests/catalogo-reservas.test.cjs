@@ -23,6 +23,21 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
   const migrar = async nome => db.exec(await readFile(resolve(__dirname, '../supabase/migrations',nome),'utf8'));
   await migrar('20261203163250_rei_catalogo_pedidos.sql');
   await migrar('20261204071304_rei_catalogo_selecao.sql');
+  await db.exec("create function public.rei_pdv_sessao() returns jsonb language sql as $$select '{}'::jsonb$$");
+  await migrar('20261205192527_rei_catalogo_aviso.sql');
+  await migrar('20261206001000_rei_catalogo_horarios.sql');
+  await migrar('20261206114000_rei_catalogo_atendimento.sql');
+  // São Paulo: sexta 20–04, sábado fechado, domingo 12–15. O turno é do dia da abertura.
+  const semana = ['fechado','fechado','fechado','fechado','20:00-04:00','fechado','12:00-15:00'];
+  const turno = async instante => (await db.query('select app_internal.rei_catalogo_turno($1,$2) r',[semana,instante])).rows[0].r;
+  assert.equal((await turno('2026-12-04T22:59:59Z')).estado,'fechado');
+  assert.equal((await turno('2026-12-04T23:00:00Z')).estado,'aberto');
+  assert.equal((await turno('2026-12-05T06:59:59Z')).estado,'aberto');
+  const fim = await turno('2026-12-05T07:00:00Z');
+  assert.equal(fim.estado,'fechado');
+  assert.equal(Date.parse(fim.mudancaEm),Date.parse('2026-12-06T15:00:00Z'));
+  assert.equal((await turno('2026-12-06T18:00:00Z')).estado,'fechado');
+  await db.exec("update public.rei_catalogo_aviso set inicio=to_char((now() at time zone 'America/Sao_Paulo')-interval '1 hour','HH24:MI'), fim=to_char((now() at time zone 'America/Sao_Paulo')+interval '1 hour','HH24:MI')");
   await db.exec('create table app_internal.rei_vendas_historico(loja_id text,pedido_id text,dados jsonb); grant select on app_internal.rei_vendas_historico to service_role');
   const rpc = async (acao,dados={}) => (await db.query('select public.rei_catalogo_fila($1,$2) r',[acao,JSON.stringify(dados)])).rows[0].r;
   await rpc('setActive',{ ativo:true });
@@ -46,6 +61,17 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
   await chamar('create',dez);
   await migrar('20261205203000_rei_catalogo_reservas.sql');
   await db.exec('set role service_role');
+  // A pausa manual prevalece mesmo com todos os dias fechados; o replay preserva o recibo.
+  await db.exec("reset role; update public.rei_catalogo_aviso set horarios_semanais=array_fill('fechado'::text,array[7]), ativo=false; set role service_role");
+  assert.equal((await chamar('catalog')).atendimento.estado,'fechado');
+  assert.equal((await chamar('create',pedido(1))).code,'FORA_DO_HORARIO');
+  await rpc('setActive',{ativo:false});
+  assert.equal((await chamar('catalog')).atendimento.estado,'pausado');
+  assert.equal(await unidades('garrafa'),62);
+  assert.equal((await chamar('create',pedido(1))).code,'CATALOGO_PAUSADO');
+  assert.equal((await chamar('create',dez)).pedido.id,dez.requestId);
+  await rpc('setActive',{ativo:true});
+  await db.exec("reset role; update public.rei_catalogo_aviso set horarios_semanais=null; set role service_role");
   assert.equal(await unidades('garrafa'),62);
   assert.equal((await chamar('create',dez)).pedido.id,dez.requestId);
   assert.equal((await chamar('create',pedido(63))).code,'ESTOQUE_ALTERADO');

@@ -8,7 +8,7 @@ const tokenSemMfa = 'sessao.semMfa.assinatura';
 const urlPublica = origem + '/rei-da-chapa/cardapio/';
 const id = '0c41134f-ae65-4dba-8274-b0917dd1c089';
 const revisao = '50bb1bd9-2541-401a-8364-12306768afe2';
-const estado = { revisao, versao: '2026-12-03T01:00:00Z', dados: { porLoja: { l1: {
+const estado = { atendimento: { estado: 'aberto' }, revisao, versao: '2026-12-03T01:00:00Z', dados: { porLoja: { l1: {
   produtos: [{ id: 'suco', nome: 'Suco', preco: 7.5, estoque: 3, categoria: 'Suco', custo: 4, margem: 30 }],
   clientes: [{ nome: 'Interno' }],
 } } } };
@@ -47,7 +47,7 @@ test('cardápio público entrega nome e preço de venda com campos de vitrine en
   const resposta = await chamar('catalog');
   assert.equal(resposta.status, 200);
   assert.equal(resposta.headers.get('access-control-allow-origin'), origem);
-  assert.deepEqual(await resposta.json(), { loja: 'Rei da Chapa', whatsapp: '5537991958777', produtos: [
+  assert.deepEqual(await resposta.json(), { atendimento: { estado: 'aberto' }, loja: 'Rei da Chapa', whatsapp: '5537991958777', produtos: [
     { id: 'suco', nome: 'Suco', categoria: 'Suco', descricao: '', preco: 750, quantidadeDisponivel: 3, adicionais: [] },
   ] });
   assert.deepEqual(chamadas, ['snapshot']);

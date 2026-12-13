@@ -259,6 +259,11 @@ test('migração e fila privada de pedidos no PostgreSQL local', { skip: !pglite
     await db.exec('RESET ROLE');
     const selecaoPath = require('node:path').resolve(__dirname, '../supabase/migrations/20261204071304_rei_catalogo_selecao.sql');
     await db.exec(await readFile(selecaoPath, 'utf8'));
+    await db.exec("create function public.rei_pdv_sessao() returns jsonb language sql as $$select '{}'::jsonb$$");
+    for (const nome of ['20261205192527_rei_catalogo_aviso','20261206001000_rei_catalogo_horarios','20261206114000_rei_catalogo_atendimento']) {
+      await db.exec(await readFile(require('node:path').join(require('node:path').dirname(selecaoPath),nome+'.sql'),'utf8'));
+    }
+    await db.exec("update public.rei_catalogo_aviso set inicio=to_char((now() at time zone 'America/Sao_Paulo')-interval '1 hour','HH24:MI'), fim=to_char((now() at time zone 'America/Sao_Paulo')+interval '1 hour','HH24:MI')");
     await db.exec('SET ROLE service_role');
     const { revisao } = await rpc('selection');
     assert.deepEqual((await rpc('setSelection', { ids: ['burger'], revisao })).ids, ['burger']);
@@ -290,10 +295,12 @@ test('migração e fila privada de pedidos no PostgreSQL local', { skip: !pglite
     assert.equal(pedido.status, 'pendente');
     assert.equal(pedido.total, 2714);
     assert.deepEqual(await (await chamar('setActive', { ativo: false }, chaveGerente)).json(), { ativo: false, url: urlPublica });
-    for (const resposta of [await chamar('catalog'), await chamar('create', { ...envio, requestId: randomUUID() })]) {
-      assert.equal(resposta.status, 503);
-      assert.deepEqual(await resposta.json(), { code: 'CATALOGO_PAUSADO', message: 'O cardápio está temporariamente pausado.' });
-    }
+    const vitrine = await (await chamar('catalog')).json();
+    assert.equal(vitrine.atendimento.estado,'pausado');
+    assert.deepEqual(vitrine.produtos.map(item=>item.id),['burger']);
+    const novo = await chamar('create', { ...envio, requestId: randomUUID() });
+    assert.equal(novo.status, 409);
+    assert.deepEqual(await novo.json(), { code:'CATALOGO_PAUSADO', message:'Pedidos temporariamente pausados. Volte mais tarde.' });
     assert.deepEqual(await (await chamar('create', envio)).json(), { pedido });
     assert.equal((await chamar('list')).status, 401);
     const { pedidos } = await (await chamar('list', {}, chaveLoja)).json();
