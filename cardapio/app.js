@@ -650,6 +650,7 @@
     catalogoDisponivel = !expirado && estadoAtendimento === 'aberto';
     if (!catalogoDisponivel) taxaEntrega = null;
     aviso.hidden = catalogoDisponivel;
+    aviso.dataset.estado = expirado ? '' : estadoAtendimento ?? '';
     let mensagem = expirado ? 'Conferindo o horário de atendimento…' : 'Não foi possível conferir o horário de atendimento.';
     if (!expirado && estadoAtendimento === 'pausado') mensagem = 'Pedidos temporariamente pausados. Volte mais tarde.';
     if (!expirado && estadoAtendimento === 'fechado') {
@@ -679,8 +680,10 @@
     validadeAtendimento = undefined;
     catalogoDisponivel = false;
     taxaEntrega = null;
-    porId('avisoAtendimento').textContent = 'Conferindo o horário de atendimento…';
-    porId('avisoAtendimento').hidden = false;
+    const aviso = porId('avisoAtendimento');
+    delete aviso.dataset.estado;
+    aviso.textContent = 'Conferindo o horário de atendimento…';
+    aviso.hidden = false;
     if (dialog.open && produtoAberto) renderizarQuantidade();
     carregarCardapio();
     renderizarCarrinho();
