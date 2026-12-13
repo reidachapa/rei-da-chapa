@@ -379,19 +379,11 @@ h1, h2, h3 { line-height: 1.08; }
 }
 
 .product-media { position: relative; }
-.product-meta {
-  position: absolute; inset: .4rem .4rem auto; pointer-events: none;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .3rem;
-  font-size: clamp(.625rem, 2vw, .75rem); line-height: 1.2; color: var(--ink);
+.product-vegetariano {
+  position: absolute; top: .4rem; right: .4rem; pointer-events: none;
+  padding: .25rem .35rem; border-radius: 6px; background: var(--dark);
+  font-size: clamp(.625rem, 2vw, .75rem); line-height: 1.2; color: var(--neon); font-weight: 750;
 }
-.product-category, .product-stock, .product-vegetariano {
-  display: block; padding: .25rem .35rem; border-radius: 6px; background: var(--dark);
-  overflow-wrap: anywhere;
-}
-.product-category, .product-stock { font-size: clamp(.58rem, 1.85vw, .7rem); }
-.product-category { justify-self: start; }
-.product-card-status { display: grid; justify-items: end; gap: .25rem; text-align: end; }
-.product-vegetariano { color: var(--neon); font-weight: 750; }
 button.product-photo { display: block; padding: 0; border-width: 0 0 1px; }
 .product-card .product-actions { flex-wrap: wrap; }
 .product-stepper { justify-content: space-between; min-width: 0; gap: .25rem; margin-inline-start: auto; }
