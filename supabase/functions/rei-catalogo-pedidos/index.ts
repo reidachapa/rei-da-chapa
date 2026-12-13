@@ -247,7 +247,8 @@ export function criarManipulador(config: Config) {
       await exigirSessao(requisicao, false);
       if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id) }));
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
-      const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken) });
+      const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken),
+        ...(entrada.versaoMontagem === 1 ? { versaoMontagem: 1 } : {}) });
       return json((acao === 'claim' || acao === 'renew') ? { pedido: resultado } : resultado);
     } catch (erro) {
       if (erro instanceof Falha) return json({ code: erro.code, message: erro.message }, erro.status);

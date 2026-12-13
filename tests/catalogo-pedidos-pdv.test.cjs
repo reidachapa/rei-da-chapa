@@ -256,3 +256,20 @@ test('integração do PDV preserva revisão nos dois caminhos de atualização e
   assert.match(html, /const requestId=pedidoCatalogo\?\.id\|\|obterIdTentativaCheckout\(\)/);
   assert.match(html, /async function trocarLoja[^\r\n]+catalogoPedidosPDV\?\.temAtendimento/);
 });
+
+test('montagem da vitrine mantém duas receitas separadas e recusa mudança silenciosa de preço', () => {
+  const padrao = { produtoId:'burger', nome:'Artesanal', quantidade:1, preco:2500, adicionais:[] };
+  const extra = { id:'ing_queijo', nome:'Queijo', preco:200 };
+  const personalizado = { ...padrao, adicionais:[extra,extra], montagem:{
+    pao:pao.id, reducoes:[{id:'frango',nome:'Frango',quantidade:1}], receita:{queijo:2}
+  }};
+  const linhas = montarCarrinho(pedido([padrao,personalizado]),adaptar());
+  assert.deepEqual(Object.values(linhas),[1,1]);
+  assert.ok(Object.keys(linhas).some(k=>JSON.parse(k)[2].queijo===2));
+  assert.throws(()=>montarCarrinho(pedido([{...personalizado,preco:2400}]),adaptar()),/preço/);
+  const inicio=html.indexOf('function textosMontagemComanda(');
+  const fim=html.indexOf('function imprimirViaNavegadorDirect(',inicio);
+  const texto = vm.runInNewContext(html.slice(inicio,fim)+'; textosMontagemComanda');
+  assert.deepEqual(Array.from(texto({ings:{queijo:2},adicionados:[{qtd:2,nome:'Queijo'}],
+    removidos:[{id:'frango',qtd:1,nome:'Frango'}]})),['SEM FRANGO','+2 QUEIJO']);
+});

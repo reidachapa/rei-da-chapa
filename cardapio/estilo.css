@@ -383,3 +383,8 @@ h1, h2, h3 { line-height: 1.08; }
 button.product-photo { display: block; padding: 0; border-width: 0 0 1px; }
 .product-stepper { justify-content: space-between; margin-top: .45rem; min-width: 0; gap: .25rem; }
 .product-stepper button { min-height: 44px; min-width: 38px; padding-inline: .25rem; }
+
+.product-card-status { margin-inline-start: auto; display: grid; justify-items: end; gap: .25rem; }
+.product-vegetariano { color: var(--neon); font-weight: 750; }
+.montagem-ingrediente { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.montagem-ingrediente .stepper button { min-width: 44px; min-height: 44px; }

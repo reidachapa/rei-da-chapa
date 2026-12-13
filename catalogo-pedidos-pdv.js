@@ -31,7 +31,23 @@
         if (!ingrediente || pdv.ehRefeicao(produto)) {
           throw new Error(`O adicional ${adicional.nome} está indisponível para ${produto.nome}.`);
         }
+        if (item.montagem && Math.round(((Number(ingrediente.precoExtra) || 0) + Number.EPSILON) * 100) !== adicional.preco) {
+          throw new Error(`O preço de ${adicional.nome} mudou. Confira o pedido antes de registrar.`);
+        }
         receita[id] = (Number(receita[id]) || 0) + 1;
+      }
+      for (const corte of item.montagem?.reducoes ?? []) {
+        receita[corte.id] = Math.max(0, (Number(receita[corte.id]) || 0) - corte.quantidade);
+      }
+      if (item.montagem) {
+        if (Math.round(((Number(produto.preco) || 0) + Number.EPSILON) * 100) !== item.preco) {
+          throw new Error(`O preço de ${produto.nome} mudou. Confira o pedido antes de registrar.`);
+        }
+        const ids = new Set([...Object.keys(receita), ...Object.keys(item.montagem.receita)]);
+        if (produto.pao !== item.montagem.pao || [...ids].some(id =>
+          Math.abs((Number(receita[id]) || 0) - (item.montagem.receita[id] || 0)) > 1e-8)) {
+          throw new Error(`A receita de ${produto.nome} mudou. Confira a montagem antes de registrar.`);
+        }
       }
       const chave = pdv.chaveItem(produto.id, produto.pao || null, receita);
       carrinho[chave] = (carrinho[chave] || 0) + item.quantidade;
@@ -144,7 +160,7 @@
         resposta = await fetch(pdv.endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${acesso}` },
-          body: JSON.stringify({ action, ...dados }),
+          body: JSON.stringify({ action, ...dados, ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1 } : {}) }),
           cache: 'no-store',
           signal: controle.signal
         });
@@ -225,8 +241,12 @@
         const itens = doc.createElement('ul');
         for (const item of pedido.itens) {
           const linha = doc.createElement('li');
-          const extras = (item.adicionais || []).map(adicional => adicional.nome);
-          linha.textContent = `${item.quantidade}× ${item.nome}${extras.length ? ` + ${extras.join(', ')}` : ''}`;
+          const extras = new Map();
+          for (const adicional of item.adicionais || []) extras.set(adicional.nome, (extras.get(adicional.nome) || 0) + 1);
+          const cortes = (item.montagem?.reducoes ?? []).map(corte =>
+            item.montagem.receita[corte.id] ? `−${corte.quantidade} ${corte.nome}` : 'SEM ' + corte.nome);
+          const detalhes = [...cortes, ...[...extras].map(([nome, qtd]) => `+${qtd} ${nome}`)];
+          linha.textContent = [`${item.quantidade}× ${item.nome}`, ...detalhes.map(d => d.toLocaleUpperCase('pt-BR'))].join(' · ');
           itens.append(linha);
         }
         cartao.append(itens);

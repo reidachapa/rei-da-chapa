@@ -11,11 +11,13 @@ type ProdutoPublico = {
   imagem?: string;
   adicionais: AdicionalPublico[];
   vendaDireta?: true;
+  vegetariano?: true;
+  receita?: { id: string; nome: string; quantidade: number }[];
 };
 type Produto = { publico: ProdutoPublico; insumos: Map<string, number> };
 type Catalogo = { produtos: Produto[]; estoque: Map<string, number> };
-export type ItemSolicitado = { produtoId: string; quantidade: number; adicionais: string[] };
-export type ItemCotado = { produtoId: string; nome: string; quantidade: number; preco: number; adicionais: Adicional[] };
+export type ItemSolicitado = { produtoId: string; quantidade: number; adicionais: string[]; reducoes?: Record<string, number> };
+export type ItemCotado = { produtoId: string; nome: string; quantidade: number; preco: number; adicionais: Adicional[]; montagem?: { reducoes: { id: string; nome: string; quantidade: number }[]; receita: Record<string, number>; pao: string } };
 
 export const MAXIMO_TOTAL_CENTAVOS = 2_000_000;
 const MAXIMO_PRECO_CENTAVOS = 500_000;
@@ -137,6 +139,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
   const loja = objeto(objeto(raiz.porLoja).l1);
   const estoque = new Map<string, number>();
   const opcoes: Adicional[] = [];
+  const nomes = new Map<string, string>();
   const ocultas = new Set(Array.isArray(raiz.categoriasPDVOcultas) ? raiz.categoriasPDVOcultas.map(normalizar) : []);
   const ids = new Set<string>();
   const produtos: Produto[] = [];
@@ -148,6 +151,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
     if (!idValido(ing.id) || estoque.has('ing:' + ing.id)) continue;
     estoque.set('ing:' + ing.id, ing.semEstoque === true ? Infinity : numero(ing.estoque));
     const nome = texto(ing.nome, 120);
+    if (nome) nomes.set(String(ing.id), nome);
     const preco = centavos(ing.precoExtra);
     if (nome && preco && unidadeDeAdicional(ing) &&
       (CATEGORIAS_ADICIONAIS.has(normalizar(ing.categoria)) || NOME_ADICIONAL.test(normalizar(nome)))) {
@@ -167,6 +171,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
     const refeicao = registro.tipoCadastro === 'refeicao';
     const comPao = !refeicao && idValido(registro.pao);
     const insumos = new Map<string, number>();
+    const hamburguer = comPao && /^hamburguer(?:es)?(?: |$)/.test(normalizar(categoria));
     if (!refeicao) {
       for (const [ingrediente, regra] of Object.entries(objeto(registro.ingredientes))) {
         const quantidade = numero(regra);
@@ -194,6 +199,14 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
       id, nome, categoria, descricao: texto(registro.peso || registro.descricao, 180), preco, quantidadeDisponivel, adicionais,
     };
     if (imagem) publico.imagem = imagem;
+    if (hamburguer) {
+      publico.receita = [...insumos].flatMap(([chave, quantidade]) => {
+        const id = chave.slice(4);
+        const nome = chave.startsWith('ing:') && nomes.get(id);
+        return nome ? [{ id, nome, quantidade }] : [];
+      });
+      if (registro.vegetariano === true) publico.vegetariano = true;
+    }
     if (!refeicao && !registro.pao && insumos.size === 1 &&
       ['un', 'unidade', 'unidades'].includes(normalizar(registro.unidade ?? registro.unid))) publico.vendaDireta = true;
     produtos.push({ publico, insumos });
@@ -206,15 +219,23 @@ export function lerItens(entrada: unknown): ItemSolicitado[] {
   if (!Array.isArray(entrada) || !entrada.length || entrada.length > 30) throw invalido();
   const itens = new Map<string, ItemSolicitado>();
   for (const registro of entrada) {
-    const { produtoId, quantidade, adicionais } = objeto(registro);
+    const { produtoId, quantidade, adicionais, reducoes } = objeto(registro);
     if (!idValido(produtoId) || typeof quantidade !== 'number' || !Number.isSafeInteger(quantidade) ||
       quantidade < 1 || quantidade > MAXIMO_TOTAL_CENTAVOS || !Array.isArray(adicionais) || adicionais.length > 8 ||
-      !adicionais.every(idValido) || new Set(adicionais).size !== adicionais.length) throw invalido();
+      !adicionais.every(idValido) || (reducoes === undefined && new Set(adicionais).size !== adicionais.length)) throw invalido();
+    if (reducoes !== undefined && (!reducoes || typeof reducoes !== 'object' || Array.isArray(reducoes))) throw invalido();
+    const entradas = Object.entries(objeto(reducoes)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    if (entradas.length > 40 || entradas.some(([id, qtd]) =>
+      !idValido(id) || typeof qtd !== 'number' || !Number.isSafeInteger(qtd) || qtd < 1 ||
+      adicionais.includes('ing_' + id))) throw invalido();
+    const cortes = Object.fromEntries(entradas) as Record<string, number>;
     const selecionados = [...adicionais].sort();
-    const chave = JSON.stringify([produtoId, selecionados]);
+    const chave = JSON.stringify([produtoId, selecionados, reducoes === undefined ? null : cortes]);
     const somada = quantidade + (itens.get(chave)?.quantidade ?? 0);
     if (somada > MAXIMO_TOTAL_CENTAVOS) throw invalido();
-    itens.set(chave, { produtoId, quantidade: somada, adicionais: selecionados });
+    const item: ItemSolicitado = { produtoId, quantidade: somada, adicionais: selecionados };
+    if (reducoes !== undefined) item.reducoes = cortes;
+    itens.set(chave, item);
   }
   return [...itens].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, item]) => item);
 }
@@ -235,16 +256,35 @@ export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado
       if (unidades > 100) throw new Falha('O limite para este produto é de 100 unidades.', 400, 'ITENS_INVALIDOS');
       semControle.set(item.produtoId, unidades);
     }
-    for (const [chave, quantidade] of produto.insumos) somar(chave, quantidade * item.quantidade);
+    const consumo = new Map(produto.insumos);
+    if (item.reducoes && !produto.publico.receita) throw alterado();
+    const reducoes = Object.entries(item.reducoes ?? {}).map(([id, qtd]) => {
+      const base = produto.publico.receita?.find(ing => ing.id === id);
+      if (!base || qtd > Math.ceil(base.quantidade)) throw alterado();
+      const reduzido = Math.min(base.quantidade, qtd);
+      consumo.set('ing:' + id, base.quantidade - reduzido);
+      return { id, nome: base.nome, quantidade: reduzido };
+    });
     const adicionais = item.adicionais.map((id) => {
       const extra = produto.publico.adicionais.find((opcao) => opcao.id === id);
       if (!extra) throw estoqueAlterado();
-      somar('ing:' + id.slice(4), item.quantidade);
+      const chave = 'ing:' + id.slice(4);
+      consumo.set(chave, (consumo.get(chave) ?? 0) + 1);
       return { id, nome: extra.nome, preco: extra.preco };
     });
+    for (const [chave, quantidade] of consumo) {
+      if (quantidade > 0) somar(chave, quantidade * item.quantidade);
+    }
     const { id: produtoId, nome, preco } = produto.publico;
     total += item.quantidade * (preco + adicionais.reduce((soma, item) => soma + item.preco, 0));
-    return { produtoId, nome, quantidade: item.quantidade, preco, adicionais };
+    const cotado: ItemCotado = { produtoId, nome, quantidade: item.quantidade, preco, adicionais };
+    if (item.reducoes) {
+      const receita = Object.fromEntries([...consumo].filter(([chave, qtd]) => chave.startsWith('ing:') && qtd > 0)
+        .map(([chave, qtd]) => [chave.slice(4), qtd]));
+      const pao = [...consumo.keys()].find(chave => chave.startsWith('pao:'))!;
+      cotado.montagem = { reducoes, receita, pao: pao.slice(4) };
+    }
+    return cotado;
   });
   if ([...necessario].some(([chave, quantidade]) => !disponivel(catalogo.estoque, chave, quantidade))) throw estoqueAlterado();
   if (total !== totalEsperado) throw alterado();
