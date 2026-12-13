@@ -14,10 +14,10 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=fardo1">
+  <link rel="stylesheet" href="estilo.css?v=cartoes2">
   <script src="privacidade.js" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=fardo1" defer></script>
+  <script src="app.js?v=cartoes2" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" aria-labelledby="avisoTitulo">
@@ -51,7 +51,7 @@
         <div class="hero-copy">
           <p class="hero-hours">Atendimento das 20h às 04h</p>
           <h1 id="menuTitle">Monte seu<br>pedido.</h1>
-          <p>Escolha seus favoritos e envie seu pedido para a loja.</p>
+          <p id="heroPedido" hidden>Escolha seus favoritos e envie seu pedido para a loja.</p>
           <a class="hero-button" href="#cardapio">Ver cardápio <span aria-hidden="true">↓</span></a>
         </div>
       </section>
@@ -94,7 +94,7 @@
               <div class="cart-total"><span>Taxa de entrega</span><strong id="deliveryFee"></strong></div>
               <div class="cart-total"><span>Total do pedido</span><strong id="orderTotal"></strong></div>
               <button type="button" class="primary-button whatsapp-button" id="sendOrder" disabled>Enviar pedido <span aria-hidden="true">↗</span></button>
-              <p>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
+              <p id="comoEnviarPedido" hidden>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
               <p><a href="privacidade.html" target="_blank" rel="noopener noreferrer">Como seus dados são usados</a></p>
               <p id="sendFeedback" role="status" hidden></p>
             </div>
