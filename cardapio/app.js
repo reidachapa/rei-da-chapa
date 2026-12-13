@@ -12,6 +12,7 @@
   const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const moeda = centavos => reais.format(centavos / 100);
   const porId = id => document.getElementById(id);
+  const cart = porId('cart');
   const cartItems = porId('cartItems');
   const emptyCart = porId('emptyCart');
   const dialog = porId('productDialog');
@@ -29,13 +30,15 @@
   let estadoAtendimento;
   let avisoDaLoja;
   let estadoComAviso;
-  let avisoLojaMostrado = false;
+  let podeMostrarAvisoDaLoja = true;
   let validadeAtendimento;
   let taxaEntrega = null;
   let modalidade = 'retirada';
   let relogioAtendimento;
   let consultaCatalogo = 0;
   let consultandoCardapio = false;
+  let consultandoTarifa = false;
+  let cardapioCarregado = false;
   let timerToast;
 
   function emSimulacao() {
@@ -48,6 +51,7 @@
 
   async function atualizarTarifa() {
     const consulta = consultaCatalogo;
+    consultandoTarifa = true;
     let cotacao;
     try {
       cotacao = await api('deliveryQuote');
@@ -55,9 +59,10 @@
       // A retirada continua disponível quando não há cotação.
     }
     if (consulta !== consultaCatalogo || !catalogoDisponivel) return;
+    consultandoTarifa = false;
     taxaEntrega = cotacao?.configurada && Number.isSafeInteger(cotacao.taxaEntrega) && cotacao.taxaEntrega >= 0
       ? cotacao.taxaEntrega : null;
-    renderizarCarrinho();
+    preservarPosicaoNaSacola(renderizarCarrinho);
   }
 
   function texto(valor) {
@@ -99,15 +104,24 @@
     return texto.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   }
 
+  function trocarFilhosSeMudaram(container, filhos) {
+    if (container.children.length !== filhos.length || filhos.some((filho, i) => filho !== container.children[i])) {
+      container.replaceChildren(...filhos);
+    }
+  }
+
   function renderizarCategorias() {
-    const categorias = [...new Set(produtos.map(produto => produto.categoria))];
-    const botoes = ['', ...categorias].map(categoria => {
-      const opcao = botao('', categoria || 'Tudo');
-      opcao.dataset.category = categoria;
-      opcao.setAttribute('aria-pressed', String(categoria === opcao.dataset.category));
+    const barra = porId('categories');
+    const categorias = ['', ...new Set(produtos.map(produto => produto.categoria))];
+    if (barra.children.length === categorias.length &&
+        categorias.every((nome, i) => barra.children[i].dataset.category === nome)) return;
+    const botoes = categorias.map(nome => {
+      const opcao = botao('', nome || 'Tudo');
+      opcao.dataset.category = nome;
+      opcao.setAttribute('aria-pressed', String(categoria === nome));
       return opcao;
     });
-    porId('categories').replaceChildren(...botoes);
+    barra.replaceChildren(...botoes);
   }
 
   function preencherFoto(foto, produto) {
@@ -154,15 +168,35 @@
     }, 2500);
   }
 
+  function aparenciaDoProduto(produto) {
+    return JSON.stringify([produto.nome, produto.descricao, produto.categoria, produto.imagem,
+      produto.vegetariano, produto.vendaDireta]);
+  }
+
   function renderizarMenu() {
     const termo = normalizar(porId('menuSearch')?.value || '');
     const visiveis = produtos.filter(produto =>
       (!categoria || produto.categoria === categoria) &&
       normalizar([produto.nome, produto.descricao, produto.categoria].join(' ')).includes(termo));
 
+    const grade = porId('menuItems');
     porId('menuCount').textContent = visiveis.length + (visiveis.length === 1 ? ' item' : ' itens');
-    porId('menuItems').replaceChildren(...visiveis.map(produto => {
+    if (!visiveis.length) {
+      const mensagem = produtos.length ? 'Nenhum item encontrado.' : 'Os produtos ainda estão sendo preparados para o catálogo. Volte em breve.';
+      if (grade.children.length !== 1 || grade.firstElementChild.textContent !== mensagem) {
+        grade.replaceChildren(elemento('p', 'menu-empty', mensagem));
+      }
+      return;
+    }
+    const existentes = new Map(Array.from(grade.children, card => [card.dataset.produtoId, card]));
+    const cartoes = visiveis.map(novo => {
+      const anterior = existentes.get(novo.id);
+      if (anterior?.atualizarProduto(novo)) return anterior;
+
+      let produto = novo;
+      const aparencia = aparenciaDoProduto(produto);
       const card = elemento('article', 'product-card');
+      card.dataset.produtoId = produto.id;
       const foto = botao('product-photo', '', 'Ver detalhes de ' + produto.nome);
       foto.dataset.product = produto.id;
       preencherFoto(foto, produto);
@@ -172,7 +206,8 @@
       const compra = elemento('div', 'product-actions');
       const abrir = botao('add-product', '+', 'Personalizar ' + produto.nome);
       abrir.dataset.product = produto.id;
-      compra.append(elemento('strong', 'product-price', moeda(produto.preco)), abrir);
+      const preco = elemento('strong', 'product-price', moeda(produto.preco));
+      compra.append(preco, abrir);
       info.append(titulo);
       if (produto.descricao) info.append(descricao);
       info.append(compra);
@@ -202,12 +237,17 @@
         mais.disabled = preparando || !podeMontarSacola() ||
           (!naSacola && carrinho.size >= limiteLinhas) || limiteParaLinha(produto, []) === 0;
       };
+      card.atualizarProduto = atualizado => {
+        if (aparencia !== aparenciaDoProduto(atualizado)) return false;
+        if (produto.preco !== atualizado.preco) preco.textContent = moeda(atualizado.preco);
+        produto = atualizado;
+        card.atualizarControles();
+        return true;
+      };
       card.atualizarControles();
       return card;
-    }));
-    if (!visiveis.length) {
-      porId('menuItems').append(elemento('p', 'menu-empty', produtos.length ? 'Nenhum item encontrado.' : 'Os produtos ainda estão sendo preparados para o catálogo. Volte em breve.'));
-    }
+    });
+    trocarFilhosSeMudaram(grade, cartoes);
   }
 
   function precoUnitario(linha) {
@@ -240,17 +280,28 @@
 
     const controles = elemento('div', 'cart-row-controls');
     const menos = botao('cart-step', '−', 'Diminuir quantidade de ' + linha.produto.nome);
-    menos.disabled = preparando;
     menos.dataset.cartAction = 'menos';
     const mais = botao('cart-step', '+', 'Aumentar quantidade de ' + linha.produto.nome);
     mais.dataset.cartAction = 'mais';
-    mais.disabled = preparando || !podeMontarSacola() || limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0;
     const excluir = botao('cart-remove', 'Remover', 'Remover ' + linha.produto.nome + ' da sacola');
-    excluir.disabled = preparando;
     excluir.dataset.cartAction = 'remover';
-    controles.append(menos, elemento('span', 'cart-quantity', linha.quantidade), mais, excluir);
+    const quantidade = elemento('span', 'cart-quantity');
+    controles.append(menos, quantidade, mais, excluir);
     info.append(controles);
-    item.append(info, elemento('strong', 'cart-row-price', moeda(precoUnitario(linha) * linha.quantidade)));
+    const preco = elemento('strong', 'cart-row-price');
+    item.append(info, preco);
+    const nome = linha.produto.nome;
+    const personalizacao = textoAdicionais(linha);
+    item.atualizarLinha = atual => {
+      if (nome !== atual.produto.nome || personalizacao !== textoAdicionais(atual)) return false;
+      const valor = moeda(precoUnitario(atual) * atual.quantidade);
+      if (preco.textContent !== valor) preco.textContent = valor;
+      if (quantidade.textContent !== String(atual.quantidade)) quantidade.textContent = atual.quantidade;
+      menos.disabled = excluir.disabled = preparando;
+      mais.disabled = preparando || !podeMontarSacola() || limiteParaLinha(atual.produto, atual.adicionais, atual.fardo) === 0;
+      return true;
+    };
+    item.atualizarLinha(linha);
     return item;
   }
 
@@ -272,9 +323,12 @@
     porId('menuItems').querySelectorAll('.product-card').forEach(card => card.atualizarControles?.());
     const itens = Array.from(carrinho.values());
     const { quantidade, valor } = totais(itens);
-    const linhas = itens.map(linhaCarrinho);
-    if (cartItems.contains(emptyCart)) linhas.unshift(emptyCart);
-    cartItems.replaceChildren(...linhas);
+    const existentes = new Map(Array.from(cartItems.children, item => [item.dataset.cartKey, item]));
+    const linhas = itens.map(linha => {
+      const anterior = existentes.get(linha.chave);
+      return anterior?.atualizarLinha(linha) ? anterior : linhaCarrinho(linha);
+    });
+    trocarFilhosSeMudaram(cartItems, linhas);
     const confirmou = !porId('receipt').hidden;
     emptyCart.hidden = quantidade > 0 || confirmou;
     const simulacao = emSimulacao();
@@ -298,7 +352,7 @@
     porId('mobileCart').setAttribute('aria-label', simulacao ? 'Ver simulação' : 'Ver meu pedido');
     porId('mobileCartCount').textContent = quantidade;
     porId('mobileCart').hidden = quantidade === 0;
-    porId('sendOrder').disabled = preparando || consultandoCardapio || taxa === null ||
+    porId('sendOrder').disabled = preparando || consultandoCardapio || (modalidade === 'entrega' && consultandoTarifa) || taxa === null ||
       !catalogoDisponivel || quantidade === 0 || estoqueInsuficiente();
     porId('sendOrder').firstChild.textContent = preparando ? 'Enviando… ' : 'Enviar pedido ';
     porId('heroPedido').hidden = !catalogoDisponivel;
@@ -563,48 +617,77 @@
     }
   }
 
+  function preservarPosicaoNaSacola(atualizar) {
+    // Meça só na hora da atualização, para respeitar a rolagem durante a consulta.
+    const antes = cart.getBoundingClientRect();
+    atualizar();
+    if (antes.bottom <= 0 || antes.top >= window.innerHeight) return;
+    const delta = cart.getBoundingClientRect().top - antes.top;
+    if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' });
+  }
+
   async function carregarCardapio() {
     const consulta = ++consultaCatalogo;
     const inicioConsulta = Date.now();
     clearTimeout(relogioAtendimento);
+    if (cardapioCarregado) podeMostrarAvisoDaLoja = false;
     consultandoCardapio = true;
+    consultandoTarifa = false;
     porId('cartVerificarAtendimento').disabled = true;
+    porId('sendOrder').disabled = true;
     const feedback = porId('menuFeedback');
     const retry = porId('retryMenu');
-    retry.hidden = true;
-    feedback.hidden = false;
-    feedback.textContent = 'Carregando cardápio…';
-    try {
-      const cardapio = await api('catalog');
-      if (consulta !== consultaCatalogo) return;
-      if (!Array.isArray(cardapio.produtos)) throw new Error('Cardápio inválido');
-      const simulandoAntes = emSimulacao();
-      atualizarProdutos(cardapio.produtos);
-      mostrarAtendimento(cardapio.atendimento, inicioConsulta);
-      if (catalogoDisponivel) {
-        void atualizarTarifa();
-        if (simulandoAntes && carrinho.size) {
-          textoFeedback(estoqueInsuficiente() ? 'O atendimento voltou e a disponibilidade mudou. Reduza a quantidade na sacola.' :
-            'O atendimento voltou. Confira os preços e as quantidades antes de enviar.');
-        }
-      }
-      renderizarCategorias();
-      renderizarMenu();
-      feedback.hidden = true;
-    } catch (erro) {
-      if (consulta !== consultaCatalogo) return;
-      if (erro.code === 'CATALOGO_PAUSADO') { mostrarAtendimento({ estado: 'pausado' }); feedback.hidden = true; }
-      else {
-        mostrarAtendimento();
-        feedback.textContent = 'O cardápio está indisponível agora.';
-        retry.hidden = false;
-      }
-    } finally {
-      if (consulta === consultaCatalogo) {
-        consultandoCardapio = false;
-        renderizarCarrinho();
-      }
+    retry.disabled = true;
+    if (!cardapioCarregado) {
+      retry.hidden = true;
+      feedback.hidden = false;
+      feedback.textContent = 'Carregando cardápio…';
     }
+    let cardapio;
+    let erro;
+    try {
+      cardapio = await api('catalog');
+      if (!Array.isArray(cardapio.produtos)) throw new Error('Cardápio inválido');
+    } catch (falha) {
+      erro = falha;
+    }
+    if (consulta !== consultaCatalogo) return;
+
+    preservarPosicaoNaSacola(() => {
+      consultandoCardapio = false;
+      retry.disabled = false;
+      if (erro) {
+        if (erro.code === 'CATALOGO_PAUSADO') {
+          mostrarAtendimento({ estado: 'pausado' });
+          feedback.hidden = true;
+          retry.hidden = true;
+        } else if (cardapioCarregado && emSimulacao()) {
+          mostrarToast('Não foi possível atualizar o cardápio agora.');
+        } else {
+          mostrarAtendimento();
+          feedback.hidden = false;
+          feedback.textContent = 'O cardápio está indisponível agora.';
+          retry.hidden = false;
+        }
+      } else {
+        const simulandoAntes = emSimulacao();
+        atualizarProdutos(cardapio.produtos);
+        mostrarAtendimento(cardapio.atendimento, inicioConsulta);
+        if (catalogoDisponivel) {
+          void atualizarTarifa();
+          if (simulandoAntes && carrinho.size) {
+            textoFeedback(estoqueInsuficiente() ? 'O atendimento voltou e a disponibilidade mudou. Reduza a quantidade na sacola.' :
+              'O atendimento voltou. Confira os preços e as quantidades antes de enviar.');
+          }
+        }
+        renderizarCategorias();
+        renderizarMenu();
+        cardapioCarregado = true;
+        feedback.hidden = true;
+        retry.hidden = true;
+      }
+      renderizarCarrinho();
+    });
   }
 
   function mostrarJanelaAviso(aviso) {
@@ -626,8 +709,8 @@
     if (janelaAviso.open && (avisoAtual === 'loja'
       ? catalogoDisponivel && avisoDaLoja?.ativo : avisoAtual === estadoAtendimento)) return;
     if (janelaAviso.open) janelaAviso.close();
-    if (!dialog.open && catalogoDisponivel && avisoDaLoja?.ativo && !avisoLojaMostrado) {
-      avisoLojaMostrado = true;
+    if (!dialog.open && catalogoDisponivel && avisoDaLoja?.ativo && podeMostrarAvisoDaLoja) {
+      podeMostrarAvisoDaLoja = false;
       mostrarJanelaAviso('loja');
     }
   }
@@ -677,16 +760,7 @@
 
   function revalidarAtendimento() {
     if (consultandoCardapio) return;
-    validadeAtendimento = undefined;
-    catalogoDisponivel = false;
-    taxaEntrega = null;
-    const aviso = porId('avisoAtendimento');
-    delete aviso.dataset.estado;
-    aviso.textContent = 'Conferindo o horário de atendimento…';
-    aviso.hidden = false;
-    if (dialog.open && produtoAberto) renderizarQuantidade();
     carregarCardapio();
-    renderizarCarrinho();
   }
 
   function linkWhatsApp(pedido) {
@@ -708,7 +782,7 @@
   }
 
   async function enviarPedido() {
-    if (preparando || consultandoCardapio || (modalidade === 'entrega' && taxaEntrega === null) ||
+    if (preparando || consultandoCardapio || (modalidade === 'entrega' && (consultandoTarifa || taxaEntrega === null)) ||
         !catalogoDisponivel || !carrinho.size || estoqueInsuficiente()) return;
     if (validadeAtendimento !== undefined && Date.now() >= validadeAtendimento) {
       revalidarAtendimento();
@@ -868,8 +942,7 @@
   });
   window.addEventListener('pageshow', evento => {
     if (!evento.persisted) return;
-    estadoComAviso = undefined;
-    avisoLojaMostrado = false;
+    podeMostrarAvisoDaLoja = false;
     revalidarAtendimento();
     mostrarAviso();
   });
