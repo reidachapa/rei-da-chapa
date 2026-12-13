@@ -143,3 +143,16 @@ test('criação grava o preço do servidor e o mesmo envio recupera o comprovant
   assert.deepEqual(await (await chamar('create', { ...envio, totalEsperado: 1500 })).json(), { pedido: recebido });
   assert.deepEqual(chamadas, ['replay', 'snapshot', 'replay', 'snapshot', 'create', 'replay']);
 });
+
+test('seleção mantém os produtos legados identificados e deixa os demais itens fora', async () => {
+  const produtos = [
+    { id: 'lata', nome: '473ml Antarctica', categoria: 'Produtos', quantidadeDisponivel: 12 },
+    { id: 'fera', nome: '+ Fera 100gr', categoria: 'Batata / Pipoca / Salgadinho', quantidadeDisponivel: 3 },
+    { id: 'box', nome: 'Box', categoria: 'Produtos' },
+    { id: 'tabaco', nome: 'Cigarro', categoria: 'Cigarro Isqueiro' },
+    { id: 'frasco', nome: 'Embalagem de gelo', categoria: 'Gelo' },
+  ];
+  const { chamar } = await cenario(() => ({ produtos, revisao, ids: [] }));
+  const resposta = await chamar('selection', {}, 'Bearer ' + tokenGerente);
+  assert.deepEqual(await resposta.json(), { produtos: produtos.slice(0, 2), revisao, ids: [] });
+});

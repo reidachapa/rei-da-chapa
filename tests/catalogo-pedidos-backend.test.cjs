@@ -321,3 +321,19 @@ test('migração e fila privada de pedidos no PostgreSQL local', { skip: !pglite
     assert.deepEqual((await catalogo.json()).produtos.map(item => item.id), ['burger']);
   });
 });
+
+test('venda direta só para unidades simples e mantém o saldo que limita a cotação', async () => {
+  const { lerCatalogo, cotar } = await modules();
+  const dados = structuredClone(estado);
+  const { produtos } = dados.porLoja.l1;
+  produtos.push({ id: 'lata', nome: '473ml Antarctica', categoria: 'Produtos',
+    unidade: 'un', preco: 5, estoque: 10 });
+  produtos[0].unidade = 'un';
+  const catalogo = lerCatalogo(dados, origin);
+  const lata = catalogo.produtos.find(p => p.publico.id === 'lata').publico;
+  assert.equal(lata.vendaDireta, true);
+  assert.equal(lata.quantidadeDisponivel, 10);
+  assert.equal(catalogo.produtos.find(p => p.publico.id === 'burger').publico.vendaDireta, undefined);
+  assert.deepEqual(cotar(catalogo,[{produtoId:'lata', quantidade:10, adicionais:[]}], 5000).consumo, {'prod:lata':10});
+  assert.throws(() => cotar(catalogo,[{produtoId:'lata', quantidade:11, adicionais:[]}], 5500), {code:'ESTOQUE_ALTERADO'});
+});

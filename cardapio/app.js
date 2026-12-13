@@ -143,9 +143,12 @@
     porId('menuCount').textContent = visiveis.length + (visiveis.length === 1 ? ' item' : ' itens');
     porId('menuItems').replaceChildren(...visiveis.map(produto => {
       const card = elemento('article', 'product-card');
-      const foto = elemento('div', 'product-photo');
+      const meta = elemento('div', 'product-meta');
+      const saldo = elemento('span', 'product-stock');
+      meta.append(elemento('span', '', produto.categoria), saldo);
+      const foto = botao('product-photo', '', 'Ver detalhes de ' + produto.nome);
+      foto.dataset.product = produto.id;
       preencherFoto(foto, produto);
-      foto.setAttribute('aria-hidden', 'true');
       const info = elemento('div', 'product-info');
       const titulo = elemento('h3', 'product-name', produto.nome);
       const descricao = elemento('p', 'product-description', produto.descricao);
@@ -156,7 +159,32 @@
       info.append(titulo);
       if (produto.descricao) info.append(descricao);
       info.append(compra);
-      card.append(foto, info);
+      card.append(meta, foto, info);
+      const controles = produto.vendaDireta ? elemento('div', 'stepper product-stepper') : null;
+      let menos, mais, quantidade;
+      if (controles) {
+        menos = botao('add-product', '−', 'Diminuir ' + produto.nome);
+        mais = botao('add-product', '+', 'Adicionar ' + produto.nome);
+        quantidade = elemento('output', '', '0');
+        quantidade.setAttribute('aria-label', 'Quantidade na sacola');
+        menos.addEventListener('click', () => alterarUnidades(produto, -1));
+        mais.addEventListener('click', () => alterarUnidades(produto, 1));
+        controles.append(menos, quantidade, mais);
+        abrir.remove();
+        info.append(controles);
+      }
+      card.atualizarSaldo = () => {
+        const livre = Math.max(0, saldoForaDaSacola(produto));
+        saldo.textContent = livre === Infinity ? 'Disponível' : livre + ' em estoque';
+        if (!controles) return;
+        const chave = chaveDaLinha(produto, []);
+        const naSacola = carrinho.get(chave)?.quantidade || 0;
+        quantidade.textContent = naSacola;
+        menos.disabled = preparando || naSacola === 0;
+        mais.disabled = preparando || !catalogoDisponivel ||
+          (!naSacola && carrinho.size >= limiteLinhas) || limiteParaLinha(produto, []) === 0;
+      };
+      card.atualizarSaldo();
       return card;
     }));
     if (!visiveis.length) {
@@ -203,7 +231,21 @@
     return item;
   }
 
+  function alterarUnidades(produto, delta) {
+    const chave = chaveDaLinha(produto, []);
+    const linha = carrinho.get(chave);
+    if (preparando || (delta < 0 && !linha)) return;
+    if (delta > 0 && (!catalogoDisponivel || (!linha && carrinho.size >= limiteLinhas) ||
+        limiteParaLinha(produto, []) === 0)) return;
+    const quantidade = (linha?.quantidade || 0) + delta;
+    if (quantidade === 0) carrinho.delete(chave);
+    else carrinho.set(chave, { chave, quantidade, produto, adicionais: [] });
+    pedidoAlterado();
+    renderizarCarrinho();
+  }
+
   function renderizarCarrinho() {
+    porId('menuItems').querySelectorAll('.product-card').forEach(card => card.atualizarSaldo?.());
     const itens = Array.from(carrinho.values());
     const { quantidade, valor } = totais(itens);
     const linhas = itens.map(linhaCarrinho);
@@ -381,6 +423,7 @@
       categoria: texto(produto.categoria) || 'Outros',
       preco: produto.preco,
       quantidadeDisponivel: quantidade(produto),
+      vendaDireta: produto.vendaDireta === true,
       adicionais: Array.isArray(produto.adicionais) ? produto.adicionais.filter(itemValido).map(adicional => ({
         id: String(adicional.id), nome: texto(adicional.nome), preco: adicional.preco, quantidadeDisponivel: quantidade(adicional),
       })) : [],

@@ -138,7 +138,7 @@ export function criarManipulador(config: Config) {
       throw new Error('Seleção do cardápio indisponível.');
     }
     const produtos = tela.produtos.map(objeto).filter(item => typeof item.id === 'string' &&
-      typeof item.nome === 'string' && typeof item.categoria === 'string' && secaoPublica(item.categoria))
+      typeof item.nome === 'string' && typeof item.categoria === 'string' && secaoPublica(item.categoria, item.nome))
       .map(({ id, nome, categoria, quantidadeDisponivel }) => ({ id, nome, categoria, quantidadeDisponivel }));
     const elegiveis = new Set(produtos.map(produto => produto.id));
     return { produtos, revisao: tela.revisao, ids: tela.ids.filter(id => elegiveis.has(id)) };
