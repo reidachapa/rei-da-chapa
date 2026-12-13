@@ -326,7 +326,10 @@
           throw new Error('A fila não confirmou o atendimento deste pedido. Tente retomar.');
         }
         const itens = atendimento.carrinho || montarCarrinho(recebido, pdv);
-        guardar({ ...atendimento, referencia: recebido.referencia, etapa: 'conferir', carrinho: itens });
+        const entrega = ['entrega', 'retirada'].includes(recebido.modalidade) && Number.isSafeInteger(recebido.taxaEntrega)
+          ? { modalidade: recebido.modalidade, taxaOriginalCentavos: recebido.taxaEntrega, horarioTarifa: recebido.horarioTarifa }
+          : null;
+        guardar({ ...atendimento, entrega, referencia: recebido.referencia, etapa: 'conferir', carrinho: itens });
         if (!anexado) carrinhoCompartilhado = pdv.carrinho();
         anexado = true;
         pdv.usarCarrinho({ ...itens });
@@ -478,6 +481,11 @@
     desenhar();
 
     return {
+      entrega: () => anexado ? atendimento?.entrega : null,
+      taxaRascunho: () => anexado ? atendimento?.taxaRascunho : null,
+      guardarTaxa: centavos => {
+        if (anexado && atendimento?.entrega && Number.isSafeInteger(centavos)) guardar({ ...atendimento, taxaRascunho: centavos });
+      },
       temAtendimento: () => anexado,
       encerrarSeFor(id) { if (atendimento?.id === id) encerrar(); },
       capturarCarrinho,

@@ -369,4 +369,8 @@ h1, h2, h3 { line-height: 1.08; }
 }
 #reabrirPrivacidade { margin-inline-start: 10px; }
 #itemsTitle img { object-fit: contain; }
+#orderMode { margin: 0 0 .4rem; padding: 0; border: 0; }
+#orderMode legend { font-weight: 700; }
+#orderMode label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding-right: 1rem; }
+#deliveryStatus { display: block; margin-bottom: .65rem; }
 .aviso-atendimento { margin: 1rem 0; padding: 1rem 1.25rem; border: 2px solid var(--gold); border-radius: 14px; color: var(--gold); background: #241f15; font-size: clamp(1.15rem, 3.5vw, 1.65rem); font-weight: 750; line-height: 1.35; }

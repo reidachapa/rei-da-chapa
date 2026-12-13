@@ -14,10 +14,10 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=atendimento1">
+  <link rel="stylesheet" href="estilo.css?v=entrega1">
   <script src="privacidade.js" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=atendimento1" defer></script>
+  <script src="app.js?v=entrega1" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" aria-labelledby="avisoTitulo">
@@ -85,7 +85,14 @@
           <div id="cartItems" class="cart-items"></div>
           <div class="cart-footer">
             <div id="cartCheckout">
-              <div class="cart-total"><span>Total dos itens</span><strong id="cartSubtotal">R$ 0,00</strong></div>
+              <fieldset id="orderMode"><legend>Como deseja receber?</legend>
+                <label><input type="radio" name="orderMode" value="retirada" checked> Retirada</label>
+                <label><input type="radio" name="orderMode" value="entrega" id="deliveryMode" disabled> Entrega</label>
+              </fieldset>
+              <small id="deliveryStatus" role="status"></small>
+              <div class="cart-total"><span>Subtotal dos itens</span><strong id="cartSubtotal">R$ 0,00</strong></div>
+              <div class="cart-total"><span>Taxa de entrega</span><strong id="deliveryFee"></strong></div>
+              <div class="cart-total"><span>Total do pedido</span><strong id="orderTotal"></strong></div>
               <button type="button" class="primary-button whatsapp-button" id="sendOrder" disabled>Enviar pedido <span aria-hidden="true">↗</span></button>
               <p>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
               <p><a href="privacidade.html" target="_blank" rel="noopener noreferrer">Como seus dados são usados</a></p>

@@ -86,7 +86,7 @@ function harness({filtro = 'mes', despesas = [], historico = [], perdas = [], be
   assert(deps.PeriodosDRE, 'o módulo publica o mesmo global PeriodosDRE usado no navegador');
   const app = new Function('deps', `
     var Date=deps.Date,document=deps.document;
-    var window={PeriodosDRE:deps.PeriodosDRE,Patrimonio:deps.Patrimonio,perdas:deps.perdas};
+    var window={DatasPedido:{diaBrasil:s=>s.slice(0,10)},PeriodosDRE:deps.PeriodosDRE,Patrimonio:deps.Patrimonio,perdas:deps.perdas};
     var dreFiltro=deps.filtro,despesas=deps.despesas,historico=deps.historico,bensEmpresa=deps.bens;
     var ingredientes=[{id:'i1',nome:'Ingrediente com estoque',semEstoque:false}],paes=[],produtos=[];
     var DESPESA_LABEL={manutencao:{txt:'Manutenção',e:'🔧'},outro:{txt:'Outros',e:'💸'}},PAGAMENTO_LABEL={pix:{txt:'Pix'}};
@@ -220,4 +220,17 @@ test('seletor lista meses sem vendas e mantém o mês escolhido durante novos re
   assert.equal(h.app.filtro, 'mes');
   assert.equal(h.nodes.selMesDre.value, '');
   assert.deepEqual(h.botoes.filter(botao => botao.classList.contains('ativo')).map(botao => botao.dataset.filtro), ['mes']);
+});
+
+test('DRE separa tarifa final do catálogo e repasse legado sem presumir custo de motoboy',()=>{
+  const comum={data:'2026-11-15',pago:true,tipo:'entrega',subtotal:20,custoTotal:8};
+  const h=harness({historico:[
+    {...comum,total:26,taxaEntrega:6,catalogoEntrega:{taxaOriginalCentavos:499,taxaFinalCentavos:600}},
+    {...comum,total:25,taxaEntrega:5}
+  ]});
+  const saida=h.render();
+  assert.match(saida,/Taxas de entrega recebidas<\/span>[^\n]+R\$ 11,00/);
+  assert.match(saida,/Taxas pagas ao motoboy<\/span>[^\n]+R\$ 5,00/);
+  assert.match(saida,/LUCRO BRUTO<\/b>[^\n]+R\$ 30,00/);
+  assert.match(saida,/1 entrega\(s\) com repasse não informado/);
 });

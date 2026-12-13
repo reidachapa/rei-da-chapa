@@ -151,3 +151,11 @@ test('Caixa mantém o mês ao navegar entre dezembro e janeiro', () => {
   assert.equal(outroMes('2026-12', 1), '2027-01');
   assert.equal(outroMes('2026-01', -1), '2025-12');
 });
+
+test('caixa reconhece tarifa do cliente sem registrá-la como custo de motoboy',()=>{
+  const base={id:'catalogo',status:'finalizado',pago:true,data:'2026-11-05',total:26,taxaEntrega:6,pagamento:'pix'};
+  const novo={...base,catalogoEntrega:{taxaOriginalCentavos:499,taxaFinalCentavos:600}};
+  const {calcular}=caixa();
+  assert.equal(calcular({historico:[novo],despesas:[]},'2026-11',valorDevido).recebido,2600);
+  assert.equal(calcular({historico:[base],despesas:[]},'2026-11',valorDevido).recebido,2000);
+});
