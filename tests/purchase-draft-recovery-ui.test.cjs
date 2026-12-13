@@ -17,7 +17,7 @@ const draftScript = html.slice(draftStart, draftEnd);
 const applyShopScript = html.slice(html.indexOf('function aplicarEstadoLoja('), html.indexOf('function salvarEstadoLojaAtivo('));
 const lerEstado = html.slice(html.indexOf('async function lerEstadoComVendas('), html.indexOf('function carregarLojas()'));
 const applyStateScript = html.slice(html.indexOf('function aplicarDadosEstadoAtual('), html.indexOf('function hexToRgba('));
-const saveScript = html.slice(html.indexOf('async function salvarCompraDaNota('), html.indexOf('// Um único ponto de gravação controla'));
+const saveScript = html.slice(html.indexOf('function produtoVinculadoNaCompra('), html.indexOf('// Um único ponto de gravação controla'));
 const formatarDecimalScript = html.slice(html.indexOf('function formatarDecimalCompra('), html.indexOf('function normalizarNomeCadastro('));
 const descontoScript = html.slice(html.indexOf('function textoDescontoNotaCompra('), html.indexOf('function lerQuantidade('));
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));

@@ -290,7 +290,7 @@
         catalogo = porTipoId[tipo].get(vinc.slice(tipo.length + 1)) || null;
       }
       if (tipo === 'pao' && !catalogo) return;
-      if (!catalogo && nome) catalogo = porTipoNome[tipo].get(nome) || null;
+      if (!catalogo && nome && !it.semSugestaoProduto) catalogo = porTipoNome[tipo].get(nome) || null;
       var chave = tipo + ':' + (catalogo ? 'id:' + String(catalogo.id) : nome ? 'nome:' + nome : 'rascunho:' + indice);
       var grupo = porChave.get(chave);
       if (!grupo) {

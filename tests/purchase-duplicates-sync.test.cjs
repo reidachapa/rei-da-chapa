@@ -12,7 +12,7 @@ const helpersStart = html.indexOf('function clonarDadosEstado(');
 const helpersEnd = html.indexOf('window.notaCompraIgual=', helpersStart);
 const syncStart = html.indexOf('async function subirParaServidor(');
 const syncEnd = html.indexOf('window.__subirSupabase=', syncStart);
-const saveStart = html.indexOf('async function salvarCompraDaNota(');
+const saveStart = html.indexOf('function produtoVinculadoNaCompra(');
 const saveEnd = html.indexOf('// Um único ponto de gravação controla', saveStart);
 assert(helpersStart >= 0 && helpersEnd > helpersStart && syncStart >= 0 && syncEnd > syncStart);
 const helpers = html.slice(helpersStart, helpersEnd);
@@ -261,7 +261,7 @@ function preflightLocal(itens) {
     window: { ComprasDuplicadas, despItensTemp: copy(itens || existente.itens), editandoDespesaId: null,
       _descontoNotaTipo: 'valor', PrecosCompra: { calcular() { mutacoes.push('preço'); throw Error('preço não deveria ser calculado'); } } },
     document: { getElementById(id) { return campos[id] || null; } },
-    despesas: [copy(existente)], despItensTemp: [], produtos: [], ingredientes: [], paes: [],
+    despesas: [copy(existente)], despItensTemp: [], produtos: loja().produtos, ingredientes: [], paes: [],
     editandoDespesaId: null, compraNotaEmAndamento: false, notaCompraEmSincronizacaoId: null,
     souGerente: () => true, buscarIngredienteCompra: () => null,
     lerMoeda: value => Number(value) || 0,

@@ -66,7 +66,8 @@ test('formulário ativo exibe custo unitário de 35 unidades e permite escolher 
     normalizarNomeCadastro:v=>String(v||'').toLowerCase(), buscarIngredienteCompra(){return null}};
   const formatacao = html.slice(html.indexOf('function formatarDecimalCompra('), html.indexOf('function normalizarNomeCadastro('));
   const desconto = html.slice(html.indexOf('function textoDescontoNotaCompra('), html.indexOf('function lerQuantidade('));
-  vm.runInNewContext(formatacao+desconto+html.slice(inicio,fim)+'\nwindow.renderDespItens();',contexto);
+  const vinculo = html.slice(html.indexOf('function produtoVinculadoNaCompra('), html.indexOf('async function salvarCompraDaNota('));
+  vm.runInNewContext(formatacao+desconto+vinculo+html.slice(inicio,fim)+'\nwindow.renderDespItens();',contexto);
   assert.match(lista.innerHTML, /data-modo="unitario"/);
   assert.match(lista.innerHTML, /data-modo="total"/);
   assert.match(lista.innerHTML, /placeholder="Custo unitário R\$"[^>]*value="1,75"/);

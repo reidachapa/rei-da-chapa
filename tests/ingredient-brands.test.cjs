@@ -49,7 +49,7 @@ function memoria({ ingredientes = [], produtos = [], paes = [], notas = [], iten
   }
   const messages = [];
   const deps = { ingredientes, produtos, paes, notas, window, document, toast: msg => messages.push(msg), PrecosCompra };
-  const saveStart = html.indexOf('async function salvarCompraDaNota(');
+  const saveStart = html.indexOf('function produtoVinculadoNaCompra(');
   const saveEnd = html.indexOf('// Um único ponto de gravação', saveStart);
   const code = `
     var ingredientes=deps.ingredientes,produtos=deps.produtos,paes=deps.paes,despesas=deps.notas,despItensTemp=deps.window.despItensTemp,editandoDespesaId=deps.window.editandoDespesaId;
@@ -440,4 +440,26 @@ test('autocomplete reúne marcas de ingredientes, produtos e notas sem duplicar 
     [{ itens: [{ tipoItem: 'ing', marca: 'quero' }, { tipoItem: 'ing', marca: 'Bonduelle' }, { tipoItem: 'prod', marca: 'Del Valle' }] }]
   );
   assert.deepEqual(marcas, ['água', 'Bonduelle', 'Coca-Cola', 'Del Valle', 'Quero', 'Zulu']);
+});
+
+test('compra por ID preserva as grafias da nota e converte o peso para a unidade existente', async () => {
+  const produtos = [
+    { id:'a', nome:'Brahma 473 ml', estoque:429, unidade:'un', preco:5, custo:3, categoria:'Cerveja' },
+    { id:'b', nome:'Brahma 300 ml', estoque:24, unidade:'un', preco:4, custo:2, categoria:'Cerveja' },
+    { id:'c', nome:'Produto pesado', estoque:3, unidade:'kg', preco:10, custo:6, categoria:'Produtos' },
+  ];
+  const itens = [
+    {tipoItem:'prod',nome:'  BRAHMA LAT 473ML  ',qtd:10,valor:3,vinc:'prod:a',unid:'un'},
+    {tipoItem:'prod',nome:'Brahma 300 ml',qtd:7,valor:2,unid:'un'},
+    {tipoItem:'prod',nome:'Produto pesado NF',qtd:500,valor:1,vinc:'prod:c',unid:'g'},
+  ];
+  const fixture = memoria({ produtos, itens });
+  await fixture.app.salvarCompraDaNota();
+  assert.deepEqual(fixture.app.produtos.map(p=>[p.nome,p.estoque,p.unidade]),[
+    ['Brahma 473 ml',439,'un'],['Brahma 300 ml',31,'un'],['Produto pesado',3.5,'kg']
+  ]);
+  const nota=fixture.app.notas[0];
+  assert.equal(nota.itens[0].nome,'  BRAHMA LAT 473ML  ');
+  assert.equal(nota.itens[0].produtoEstoqueNome,'Brahma 473 ml');
+  assert.equal(nota.itens[2].aplicado.qtdEst,0.5);
 });

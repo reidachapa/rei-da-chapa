@@ -80,7 +80,10 @@ test('nome e marca usam as listas da loja e pedem que o navegador não preencha 
     const nome = cartao.match(/<input\b[^>]*class="ic-nome"[^>]*>/)?.[0];
     const marca = cartao.match(/<input\b[^>]*class="ic-subnome"[^>]*>/)?.[0];
     assert.match(nome, /autocomplete="off"/);
-    assert.match(nome, new RegExp(`list="${lista}"`));
+    if(tipoItem==='prod'){
+      assert.doesNotMatch(nome,/\blist="/);
+      assert.match(cartao,/aria-label="Buscar produto no estoque"/);
+    }else assert.match(nome, new RegExp(`list="${lista}"`));
     assert.match(marca, /autocomplete="off"/);
     assert.match(marca, /list="listaMarcasIngredientes"/);
   }
