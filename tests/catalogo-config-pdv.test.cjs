@@ -21,16 +21,17 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
   const chamadas = [], copias = [];
   let sessao = sessaoPDV;
   function criarElemento() {
-    const classes = new Set(), eventos = new Map();
+    const classes = new Set(), eventos = new Map(), atributos = new Map();
     return {
       value: '', dataset: {}, style: {}, filhos: [],
       classList: { add: nome => classes.add(nome), remove: nome => classes.delete(nome), contains: nome => classes.has(nome) },
       addEventListener: (nome, fn) => eventos.set(nome, fn),
       click() { if (!this.disabled) return eventos.get('click')?.({ target: this }); },
-      disparar(nome) { return eventos.get(nome)?.({ target: this }); },
+      disparar(nome, evento = {}) { return eventos.get(nome)?.({ target: this, ...evento }); },
       append(...filhos) { this.filhos.push(...filhos); },
       replaceChildren(...filhos) { this.filhos = filhos; },
-      setAttribute() {},
+      setAttribute(nome, valor) { atributos.set(nome, valor); },
+      getAttribute(nome) { return atributos.get(nome); },
       removeAttribute(nome) { delete this[nome]; },
       focus() { this.focado = true; }, select() { this.selecionado = true; },
     };
@@ -39,6 +40,12 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
     if (!itens.has(id)) itens.set(id, criarElemento());
     return itens.get(id);
   };
+  const abas = ['Link', 'Horarios', 'Produtos'].map(nome => {
+    const aba = elemento('aba' + nome + 'Catalogo');
+    aba.setAttribute('aria-controls', 'painel' + nome + 'Catalogo');
+    return aba;
+  });
+  elemento('modalLinkCatalogo').querySelectorAll = () => abas;
   const window = {
     localStorage: { getItem: key => local.get(key), setItem: (key, v) => local.set(key, v), removeItem: key => local.delete(key) },
     setTimeout, clearTimeout,
@@ -59,11 +66,13 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
   vm.runInNewContext(codigo, { window, document: { getElementById: elemento, createElement: criarElemento }, AbortController, URL });
   const api = window.CatalogoConfigPDV.iniciar({ endpoint: '/teste', disponivel: () => gerente, token: async () => sessao,
     copiarTexto: async link => { copias.push(link); return !falharCopia; } });
-  const [, campoBusca, lista, contador, mensagem, acoes] = elemento('listaSelecaoCatalogo').filhos;
+  const [campoBusca, rolagem, rodape] = elemento('listaSelecaoCatalogo').filhos;
+  const [lista] = rolagem.filhos;
+  const [contador, mensagem, acoes] = rodape.filhos;
   const busca = campoBusca.filhos[0].filhos[0];
   const [salvar, recarregar] = acoes.filhos;
   return {
-    elemento, chamadas, copias, local, lista, contador, mensagem, salvar, recarregar, categorias: campoBusca.filhos[1],
+    elemento, abas, chamadas, copias, local, lista, contador, mensagem, salvar, recarregar, categorias: campoBusca.filhos[1],
     mudarPapel: novo => { gerente = novo; api.desenhar(); },
     trocarSessao: token => { sessao = token; },
     mudarRemoto: (ids, revisao) => { selecao = { ...selecao, ids, revisao }; },
@@ -201,9 +210,9 @@ test('Marcados acompanha as alterações locais e permite desmarcar esgotado', a
     ...p, quantidadeDisponivel: p.id === 'acai' ? 0 : p.id === 'hamburguer' ? null : 62
   })) } });
   await ui.entrar();
-  assert.match(ui.lista.filhos[0].filhos[1].textContent, /Esgotado \(0\)/);
-  assert.match(ui.lista.filhos[1].filhos[1].textContent, /62 unidades disponíveis/);
-  assert.match(ui.lista.filhos[2].filhos[1].textContent, /Sem controle/);
+  assert.match(ui.lista.filhos[0].filhos[2].textContent, /Esgotado \(0\)/);
+  assert.match(ui.lista.filhos[1].filhos[2].textContent, /62 unidades disponíveis/);
+  assert.match(ui.lista.filhos[2].filhos[2].textContent, /Sem controle/);
   ui.marcar('coca', true);
   ui.categorias.filhos[0].click();
   assert.equal(ui.campo('hamburguer'), undefined);
@@ -215,4 +224,23 @@ test('Marcados acompanha as alterações locais e permite desmarcar esgotado', a
   assert.equal(ui.campo('acai').disabled, true);
   await ui.salvar.click();
   assert.deepEqual(ui.chamadas.at(-1).corpo.ids, ['coca']);
+});
+
+test('abas mostram um painel por vez e conservam as marcas sem chamadas extras', async () => {
+  const ui = interfaceGerente();
+  await ui.entrar();
+  const paineis = ui.abas.map(aba => ui.elemento(aba.getAttribute('aria-controls')));
+  assert.deepEqual(paineis.map(painel => painel.hidden), [false, true, true]);
+  const chamadas = ui.chamadas.length;
+  ui.abas[0].disparar('keydown', { key: 'End', preventDefault() {} });
+  assert.deepEqual(paineis.map(painel => painel.hidden), [true, true, false]);
+  assert.deepEqual(ui.abas.map(aba => aba.tabIndex), [-1, -1, 0]);
+  assert.equal(ui.abas[2].focado, true);
+  ui.marcar('coca', true);
+  ui.abas[1].click();
+  assert.deepEqual(paineis.map(painel => painel.hidden), [true, false, true]);
+  ui.abas[1].disparar('keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.deepEqual(paineis.map(painel => painel.hidden), [true, true, false]);
+  assert.equal(ui.campo('coca').checked, true);
+  assert.equal(ui.chamadas.length, chamadas);
 });
