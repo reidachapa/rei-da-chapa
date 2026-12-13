@@ -1261,6 +1261,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
          <div class="campo"><label id="labelCustoProduto">Custo unitário (média ponderada)</label><input id="inpCusto" type="text" inputmode="numeric" placeholder="0,00"></div><button type="button" id="btnVerAnalisePreco" class="btn-fantasma" style="width:100%;margin:6px 0">📊 Analisar custo, margem e preço</button><div id="analisePrecoProduto" class="analise-preco" style="display:none"></div>
         <label class="check-linha"><input type="checkbox" id="inpPromo"><span>🔥 Em PROMOÇÃO</span></label>
         <label class="check-linha" style="border-color:rgba(77,157,229,.4)"><input type="checkbox" id="inpBebida"><span>🥤 Bebida (pula direto pra pronto)</span></label>
+        <label class="check-linha"><input type="checkbox" id="inpVegetariano"><span>Vegetariano</span></label>
         <div class="campo" id="campoPrecoAntigo" style="display:none"><label>Preço antigo</label><input id="inpPrecoAntigo" type="text" inputmode="numeric" placeholder="0,00"></div>
         <div class="campo"><label>Peso/Descrição</label><input id="inpPeso"></div>
         <div class="campo"><label>📷 Foto</label><input id="inpArquivo" type="file" accept="image/*" style="display:none"><button type="button" class="btn-galeria" id="btnGaleria"><span class="icone">📷</span><span class="titulo" id="btnGaleriaTitulo">Escolher da galeria</span><span class="sub">Toque para escolher</span></button><div class="preview-wrap" id="previewWrap" style="display:none"><div class="preview-img"><img id="previewImgEl" src="" alt=""></div><button type="button" class="btn-remover-img" id="btnRemoverImg">✕ Remover</button></div></div>
@@ -1286,7 +1287,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <div class="campo" id="campoConsumoMediaIng"><label style="display:flex;align-items:flex-start;gap:8px;text-transform:none"><input id="ingConsumoMedia" type="checkbox" style="margin-top:2px"><span>Estimar consumo pela contagem<small style="display:block;color:var(--muted);font-size:10px;margin-top:3px">Na receita, use 1 como padrão. Depois informe os kg que sobraram; o app calcula a média.</small></span></label></div>
         <div class="campo"><label>Categoria</label><select id="ingCategoria"><option value="salada">🥬 Salada</option><option value="carne">🥩 Carne</option><option value="queijo">🧀 Queijo/Frio</option><option value="molho">🥫 Molho</option><option value="outro">🍴 Outro</option></select></div>
         <div class="tripla">
-          <div class="campo"><label>Preço extra</label><input id="ingPrecoExtra" type="text" inputmode="numeric" placeholder="0,00"></div>
+          <div class="campo"><label for="ingPrecoExtra">Preço extra por unidade ou porção cadastrada</label><input id="ingPrecoExtra" type="text" inputmode="numeric" placeholder="0,00"><small>Para oferecer no cardápio, use um adicional elegível com preço acima de zero.</small></div>
           <div class="campo"><label>Custo unid.</label><input id="ingCusto" type="text" inputmode="numeric" placeholder="0,00"></div>
           <div class="campo" id="campoEstoqueIng"><label id="labelEstoqueIng">Estoque</label><input id="ingQtd" type="number" min="0" step="any"></div>
         </div>
@@ -3884,6 +3885,7 @@ function iniciarEdicao(p){
   $('#inpPeso').value = p.peso || '';
   $('#inpPromo').checked = !!p.promocao;
   $('#inpBebida').checked = !!p.isBebida;
+  $('#inpVegetariano').checked = p.vegetariano === true;
   $('#inpPrecoAntigo').value = p.precoAntigo ? p.precoAntigo.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) : '';
   $('#campoPrecoAntigo').style.display = p.promocao ? 'flex' : 'none';
   
@@ -3938,6 +3940,7 @@ document.getElementById('buscaEstoqueProdutos').addEventListener('input',functio
    let custo=lerMoeda($('#inpCusto').value)||0;
   const promocao=$('#inpPromo').checked;
   const isBebida=$('#inpBebida').checked;
+  const vegetariano=$('#inpVegetariano').checked;
   const precoAntigo=promocao?lerMoeda($('#inpPrecoAntigo').value):0;
   const peso=$('#inpPeso').value.trim();
   
@@ -3983,10 +3986,11 @@ document.getElementById('buscaEstoqueProdutos').addEventListener('input',functio
        if(tipoProdutoForm==='refeicao')p.unidade='porção';
        if(tipoProdutoForm!=='refeicao'&&p.unidade==='porção')p.unidade='un';
        p.isBebida=isBebida;
+       p.vegetariano=vegetariano;
     }
     toast('✏️ Atualizado');
   }else{
-     produtos.push({id:uid(),nome,categoria,preco,custo,estoque:qtd,imagem:imagemTemp,promocao,precoAntigo,peso,pao:paoId,ingredientes:ings,tipoCadastro:tipoProdutoForm,tipoRefeicao,rendimentoLote,unidade:tipoProdutoForm==='refeicao'?'porção':'un',isBebida:isBebida});
+     produtos.push({id:uid(),nome,categoria,preco,custo,estoque:qtd,imagem:imagemTemp,promocao,precoAntigo,peso,pao:paoId,ingredientes:ings,tipoCadastro:tipoProdutoForm,tipoRefeicao,rendimentoLote,unidade:tipoProdutoForm==='refeicao'?'porção':'un',isBebida:isBebida,vegetariano});
     toast('✅ Cadastrado');
   }
   
@@ -4261,6 +4265,11 @@ $('#btnFecharDet').addEventListener('click',()=>$('#modalDetalhes').classList.re
 $('#btnExcluirDet').addEventListener('click',()=>{const id=$('#btnExcluirDet').dataset.id;if(id)excluirPedidoHist(id)});
 $('#btnReimprimirDet').addEventListener('click',()=>{const id=$('#btnReimprimirDet').dataset.id;if(id)reimprimirPedidoHist(id)});
 function reimprimirPedidoHist(id){const p=acharPedidoHist(id);if(!p)return toast('Pedido não encontrado');if(printerState.conectado){gerarCupom(p).then(bytes=>enviarImpressora(bytes)).then(()=>toast('🖨️ Reimpresso!')).catch(e=>alert('❌ '+e.message));return}conectarImpressoraParaUso().then(ok=>{if(ok)gerarCupom(p).then(bytes=>enviarImpressora(bytes)).then(()=>toast('🖨️ Reimpresso!')).catch(e=>alert('❌ '+e.message));else if(confirm('Não conectou à impressora. Imprimir pelo navegador?'))imprimirViaNavegadorDirect(p)})}
+function textosMontagemComanda(item){
+  const adicionais=(item.adicionados||[]).map(ing=>'+'+ing.qtd+' '+ing.nome);
+  const retirados=(item.removidos||[]).map(ing=>(item.ings?.[ing.id]?'−'+ing.qtd+' ':'SEM ')+ing.nome);
+  return [...retirados,...adicionais].map(texto=>texto.toLocaleUpperCase('pt-BR'));
+}
 function imprimirViaNavegadorDirect(p){
   const f=document.createElement('iframe');
   f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -4269,7 +4278,7 @@ function imprimirViaNavegadorDirect(p){
   const itens=p.itens.map(it=>{
     const paoTxt=it.paoNome?` [${esc(String(it.paoNome).replace('Pão ',''))}]`:'';
     const desconto=it.descontoItem>0?`<br><small>Desconto do item de ${dinheiroImpressao(it.descontoItem)}</small>`:'';
-    return `<tr><td>${esc(it.qtd)}x ${esc(it.nome)}${paoTxt}${desconto}</td><td style="text-align:right">R$ ${(it.preco*it.qtd).toFixed(2).replace('.',',')}</td></tr>`
+    return `<tr><td>${esc(it.qtd)}x ${esc(it.nome)}${paoTxt}${p.catalogoReferencia?textosMontagemComanda(it).map(texto=>`<br><small>${esc(texto)}</small>`).join(''):''}${desconto}</td><td style="text-align:right">R$ ${(it.preco*it.qtd).toFixed(2).replace('.',',')}</td></tr>`
   }).join('');
   const financeiro=resumoFinanceiroPedidoImpressao(p);
   const pagsNav=pagamentosDoPedido(p);
@@ -5334,6 +5343,7 @@ async function gerarCupom(p){
     const preco='R$'+(it.preco*it.qtd).toFixed(2).replace('.',',');
     const paoTxt=it.paoNome?' ['+it.paoNome.replace('Pão ','')+']':'';
     txt(it.qtd+'x '+it.nome+paoTxt);
+    if(p.catalogoReferencia) textosMontagemComanda(it).forEach(texto=>txt('   '+texto));
     txt('   '+preco);
     if(it.descontoItem>0)txt('   Desconto do item de '+dinheiroImpressao(it.descontoItem));
   });

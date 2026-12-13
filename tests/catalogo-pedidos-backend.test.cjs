@@ -36,7 +36,7 @@ test('vitrine publica somente as vendas e adicionais elegíveis da loja principa
   const catalogo = lerCatalogo(estado, origin).produtos.map((registro) => registro.publico);
   assert.deepEqual(catalogo, [
     { id: 'burger', nome: 'Hambúrguer da casa', categoria: 'Hambúrguer', descricao: '', preco: 1234, quantidadeDisponivel: 3,
-      imagem: foto, adicionais: [{ id: 'ing_bacon', nome: 'Bacon', preco: 123, quantidadeDisponivel: 2 }] },
+      imagem: foto, receita: [{id:'bacon', nome:'Bacon', quantidade:1}], adicionais: [{ id: 'ing_bacon', nome: 'Bacon', preco: 123, quantidadeDisponivel: 2 }] },
     { id: 'refri', nome: 'Refrigerante', categoria: 'Refrigerante', descricao: '', preco: 550, quantidadeDisponivel: 3, adicionais: [] },
   ]);
 });
@@ -336,4 +336,26 @@ test('venda direta só para unidades simples e mantém o saldo que limita a cota
   assert.equal(catalogo.produtos.find(p => p.publico.id === 'burger').publico.vendaDireta, undefined);
   assert.deepEqual(cotar(catalogo,[{produtoId:'lata', quantidade:10, adicionais:[]}], 5000).consumo, {'prod:lata':10});
   assert.throws(() => cotar(catalogo,[{produtoId:'lata', quantidade:11, adicionais:[]}], 5500), {code:'ESTOQUE_ALTERADO'});
+});
+
+test('montagens diferentes preservam o preço base, cobram dois extras e disputam o mesmo pão', async () => {
+  const { lerCatalogo, lerItens, cotar } = await modules();
+  const copia = structuredClone(estado);
+  const loja = copia.porLoja.l1;
+  loja.produtos[0].vegetariano = true;
+  loja.produtos[0].ingredientes.alface = 1;
+  loja.ingredientes.push({id:'alface',nome:'Alface',categoria:'Salada',estoque:4});
+  loja.paes[0].estoque = 1;
+  const catalogo = lerCatalogo(copia, origin);
+  assert.equal(catalogo.produtos[0].publico.vegetariano,true);
+  assert.ok(!catalogo.produtos[0].publico.adicionais.some(a=>a.id==='ing_alface'));
+  const normal = {produtoId:'burger', quantidade:1, adicionais:[], reducoes:{}};
+  const editado = {...normal, adicionais:['ing_bacon','ing_bacon'], reducoes:{alface:1}};
+  const pedido = cotar(catalogo,lerItens([editado]),1480);
+  assert.deepEqual(pedido.consumo,{'pao:brioche':1,'ing:bacon':3});
+  assert.deepEqual(pedido.itens[0].montagem.reducoes,[{id:'alface',nome:'Alface',quantidade:1}]);
+  assert.equal(lerItens([normal,editado]).length,2);
+  assert.throws(()=>cotar(catalogo,lerItens([normal,editado]),2714),{code:'ESTOQUE_ALTERADO'});
+  assert.throws(()=>cotar(catalogo,lerItens([{...normal,adicionais:['ing_alface']}]),1234),{code:'ESTOQUE_ALTERADO'});
+  assert.equal(cotar(catalogo,lerItens([{...normal,reducoes:{alface:1}}]),1234).total,1234);
 });

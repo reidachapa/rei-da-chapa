@@ -19,6 +19,7 @@
   let produtos = [];
   let categoria = '';
   let produtoAberto = null;
+  const mudancas = new Map();
   let quantidadeAberta = 1;
   let pedidoId = null;
   let preparando = false;
@@ -145,7 +146,10 @@
       const card = elemento('article', 'product-card');
       const meta = elemento('div', 'product-meta');
       const saldo = elemento('span', 'product-stock');
-      meta.append(elemento('span', '', produto.categoria), saldo);
+      const estoque = elemento('div', 'product-card-status');
+      estoque.append(saldo);
+      if (produto.vegetariano) estoque.append(elemento('span', 'product-vegetariano', 'Vegetariano'));
+      meta.append(elemento('span', '', produto.categoria), estoque);
       const foto = botao('product-photo', '', 'Ver detalhes de ' + produto.nome);
       foto.dataset.product = produto.id;
       preencherFoto(foto, produto);
@@ -205,7 +209,11 @@
   }
 
   function textoAdicionais(linha) {
-    return linha.adicionais.map(adicional => adicional.nome).join(', ');
+    const extras = new Map();
+    for (const adicional of linha.adicionais) extras.set(adicional.nome, (extras.get(adicional.nome) || 0) + 1);
+    const cortes = (linha.produto.receita ?? []).filter(ing => linha.reducoes?.[ing.id]).map(ing =>
+      linha.reducoes[ing.id] >= ing.quantidade ? 'SEM ' + ing.nome : '−' + linha.reducoes[ing.id] + ' ' + ing.nome);
+    return [...cortes, ...[...extras].map(([nome, qtd]) => '+' + qtd + ' ' + nome)].join(' · ');
   }
 
   function linhaCarrinho(linha) {
@@ -213,7 +221,7 @@
     item.dataset.cartKey = linha.chave;
     const info = elemento('div', 'cart-row-main');
     info.append(elemento('strong', 'cart-row-name', linha.produto.nome));
-    if (linha.adicionais.length) info.append(elemento('small', 'cart-row-addons', textoAdicionais(linha)));
+    if (linha.adicionais.length || Object.keys(linha.reducoes ?? {}).length) info.append(elemento('small', 'cart-row-addons', textoAdicionais(linha)));
 
     const controles = elemento('div', 'cart-row-controls');
     const menos = botao('cart-step', '−', 'Diminuir quantidade de ' + linha.produto.nome);
@@ -271,12 +279,58 @@
   }
 
   function adicionaisEscolhidos() {
+    if (produtoAberto.receita) return produtoAberto.adicionais.flatMap(adicional =>
+      Array(Math.max(0, mudancas.get(adicional.id.slice(4)) || 0)).fill(adicional));
     const marcados = new Set(Array.from(porId('detailAddons').querySelectorAll('input:checked'), campo => campo.value));
     return produtoAberto.adicionais.filter(adicional => marcados.has(String(adicional.id)));
   }
 
-  function chaveDaLinha(produto, adicionais) {
-    return JSON.stringify([produto.id, ...adicionais.map(adicional => String(adicional.id))]);
+  function reducoesEscolhidas() {
+    return Object.fromEntries([...mudancas].filter(([, qtd]) => qtd < 0).sort().map(([id, qtd]) => [id, -qtd]));
+  }
+
+  function chaveDaLinha(produto, adicionais, reducoes) {
+    return JSON.stringify([produto.id, adicionais.map(adicional => String(adicional.id)), reducoes]);
+  }
+
+  function controlesMontagem(area) {
+    if (!produtoAberto.receita) return false;
+    const itens = new Map(produtoAberto.receita.map(ing => [ing.id, ing]));
+    for (const extra of produtoAberto.adicionais) {
+      const id = extra.id.slice(4);
+      if (!itens.has(id)) itens.set(id, { id, nome: extra.nome, quantidade: 0 });
+    }
+    const campos = elemento('fieldset');
+    campos.append(elemento('legend', '', 'Monte seu hambúrguer'));
+    for (const ing of itens.values()) {
+      const extra = produtoAberto.adicionais.find(a => a.id === 'ing_' + ing.id);
+      const linha = elemento('div', 'addon-option montagem-ingrediente');
+      const detalhes = elemento('span', 'addon-details', ing.nome);
+      detalhes.append(elemento('small', 'addon-availability', extra ? '+' + moeda(extra.preco) + ' por extra' : 'Somente na receita'));
+      const menos = botao('cart-step', '−', 'Diminuir ' + ing.nome);
+      const mais = botao('cart-step', '+', 'Aumentar ' + ing.nome);
+      const valor = elemento('output');
+      valor.setAttribute('aria-label', 'Quantidade de ' + ing.nome);
+      const controles = elemento('span', 'stepper');
+      controles.append(menos, valor, mais);
+      linha.append(detalhes, controles);
+      linha.atualizar = () => {
+        const ajuste = mudancas.get(ing.id) || 0;
+        valor.textContent = Math.max(0, ing.quantidade + ajuste).toLocaleString('pt-BR');
+        menos.disabled = ajuste <= -Math.ceil(ing.quantidade);
+        mais.disabled = ajuste >= 0 && (!extra || adicionaisEscolhidos().length >= limiteAdicionais);
+      };
+      for (const [botao, delta] of [[menos, -1], [mais, 1]]) {
+        botao.addEventListener('click', () => {
+          mudancas.set(ing.id, (mudancas.get(ing.id) || 0) + delta);
+          renderizarQuantidade();
+        });
+      }
+      campos.append(linha);
+    }
+    area.replaceChildren(campos);
+    area.hidden = itens.size === 0;
+    return true;
   }
 
   function saldoForaDaSacola(produto, adicional) {
@@ -308,6 +362,7 @@
 
   function renderizarQuantidade() {
     const adicionais = adicionaisEscolhidos();
+    porId('detailAddons').querySelectorAll('.montagem-ingrediente').forEach(linha => linha.atualizar());
     const limite = limiteParaLinha(produtoAberto, adicionais);
     quantidadeAberta = Math.min(limite, Math.max(1, quantidadeAberta));
     const preco = precoUnitario({ produto: produtoAberto, adicionais });
@@ -329,9 +384,16 @@
     produtoAberto = produtos.find(produto => produto.id === id);
     if (!produtoAberto) return;
     quantidadeAberta = 1;
+    mudancas.clear();
     preencherFoto(porId('detailPhoto'), produtoAberto);
     porId('detailTitle').textContent = produtoAberto.nome;
     porId('detailDescription').textContent = produtoAberto.descricao;
+    const area = porId('detailAddons');
+    if (controlesMontagem(area)) {
+      renderizarQuantidade();
+      dialog.showModal();
+      return;
+    }
     const opcoes = produtoAberto.adicionais.map(adicional => {
       const label = elemento('label', 'addon-option');
       const campo = elemento('input');
@@ -347,7 +409,6 @@
       label.append(campo, detalhes, elemento('strong', 'addon-price', '+ ' + moeda(adicional.preco)));
       return label;
     });
-    const area = porId('detailAddons');
     area.replaceChildren();
     area.hidden = !opcoes.length;
     if (opcoes.length) {
@@ -362,7 +423,8 @@
   function adicionarAoCarrinho() {
     if (preparando || !catalogoDisponivel || !produtoAberto) return;
     const escolhidos = adicionaisEscolhidos();
-    const chave = chaveDaLinha(produtoAberto, escolhidos);
+    const reducoes = produtoAberto.receita ? reducoesEscolhidas() : undefined;
+    const chave = chaveDaLinha(produtoAberto, escolhidos, reducoes);
     const limite = limiteParaLinha(produtoAberto, escolhidos);
     if (quantidadeAberta < 1 || quantidadeAberta > limite) return;
     const atual = carrinho.get(chave);
@@ -372,7 +434,7 @@
         mostrarToast('A sacola chegou ao limite de itens diferentes.');
         return;
       }
-      carrinho.set(chave, { chave, quantidade: quantidadeAberta, produto: produtoAberto, adicionais: escolhidos });
+      carrinho.set(chave, { chave, quantidade: quantidadeAberta, produto: produtoAberto, adicionais: escolhidos, reducoes });
     }
     pedidoAlterado();
     renderizarCarrinho();
@@ -424,6 +486,8 @@
       preco: produto.preco,
       quantidadeDisponivel: quantidade(produto),
       vendaDireta: produto.vendaDireta === true,
+      vegetariano: produto.vegetariano === true,
+      receita: Array.isArray(produto.receita) ? produto.receita : null,
       adicionais: Array.isArray(produto.adicionais) ? produto.adicionais.filter(itemValido).map(adicional => ({
         id: String(adicional.id), nome: texto(adicional.nome), preco: adicional.preco, quantidadeDisponivel: quantidade(adicional),
       })) : [],
@@ -544,6 +608,7 @@
           produtoId: linha.produto.id,
           quantidade: linha.quantidade,
           adicionais: linha.adicionais.map(adicional => String(adicional.id)),
+          reducoes: linha.reducoes,
         })),
       });
       const link = linkWhatsApp(pedido);

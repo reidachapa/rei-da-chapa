@@ -16,7 +16,7 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
     grant select,update on public.estado to service_role;`);
   const loja = { produtos: [
     { id: 'garrafa', nome: '300ml Antarctica Retornável', categoria: 'Cerveja', preco: 5, estoque: 72 },
-    ...['a','b'].map(id => ({ id, nome: 'Lanche '+id, categoria: 'Lanche', preco: 10, pao: 'p', ingredientes: { bacon: 0.5 } })),
+    ...['a','b'].map(id => ({ id, nome: 'Lanche '+id, categoria: 'Hambúrguer', preco: 10, pao: 'p', ingredientes: { bacon: 0.5 } })),
   ], ingredientes: [{ id: 'bacon', nome: 'Bacon', categoria: 'carne', precoExtra: 2, estoque: 6 }],
     paes: [{ id: 'p', estoque: 10 }] };
   await db.query("insert into public.estado(id,dados) values('atual',$1)", [JSON.stringify({ porLoja: { l1: loja } })]);
@@ -118,4 +118,23 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
   assert.equal(await unidades('b'),3);
   assert.deepEqual(await chamar('complete',claim,true),{ok:true});
   assert.equal(await unidades('b'),3);
+  await db.exec('reset role');
+  await migrar('20261213052000_rei_catalogo_montagens.sql');
+  loja.ingredientes[0].estoque=5;
+  loja.paes[0].estoque=1;
+  await db.query("update public.estado set dados=$1, atualizado_em=now() where id='atual'",[JSON.stringify({porLoja:{l1:loja}})]);
+  await db.exec('set role service_role');
+  const montagem = pedido(1,'a');
+  montagem.itens[0].reducoes = {bacon:1};
+  const outra = pedido(1,'b',['ing_bacon']);
+  outra.itens[0].reducoes = {};
+  const disputa = await Promise.all([chamar('create',montagem),chamar('create',outra)]);
+  const ganho = disputa.find(r => r.pedido).pedido;
+  assert.equal(disputa.filter(r => r.pedido).length,1);
+  assert.equal(disputa.filter(r => r.code==='ESTOQUE_ALTERADO').length,1);
+  const assumir = { id: ganho.id, claimToken:randomUUID() };
+  assert.equal((await chamar('claim',assumir,true)).code,'PDV_DESATUALIZADO');
+  assert.equal((await chamar('claim',{...assumir,versaoMontagem:1},true)).pedido.id,ganho.id);
+  assert.equal(await unidades('b'),0);
+
 });
