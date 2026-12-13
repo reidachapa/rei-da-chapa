@@ -313,6 +313,9 @@ h1, h2, h3 { line-height: 1.08; }
 }
 
 .menu-empty { color: var(--muted); }
+#cartSimulacao h3 { color: var(--gold); font-size: 1rem; }
+#cartSimulacao p, #cartEstado { text-align: left; }
+#cartSimulacao p { margin-bottom: .65rem; }
 .cart-footer #sendFeedback { color: var(--ink); text-align: left; }
 .receipt {
   margin-top: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 12px;

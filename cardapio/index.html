@@ -14,20 +14,20 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=fotos1">
+  <link rel="stylesheet" href="estilo.css?v=simulacao1">
   <script src="privacidade.js" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=fotos1" defer></script>
+  <script src="app.js?v=simulacao1" defer></script>
 </head>
 <body>
-  <dialog id="avisoPublico" aria-labelledby="avisoTitulo">
+  <dialog id="avisoPublico" closedby="closerequest" aria-labelledby="avisoTitulo" aria-describedby="avisoTexto">
     <form method="dialog">
       <button class="dialog-close" aria-label="Fechar aviso">×</button>
       <img src="logo.png" alt="" width="60" height="60">
       <h2 id="avisoTitulo">Aviso da loja</h2>
       <p id="avisoTexto"></p>
       <p id="avisoHorario"></p>
-      <button class="primary-button" autofocus>Ver cardápio</button>
+      <button id="avisoContinuar" class="primary-button" autofocus>Ver cardápio</button>
     </form>
   </dialog>
   <header class="site-header">
@@ -84,7 +84,14 @@
           </div>
           <div id="cartItems" class="cart-items"></div>
           <div class="cart-footer">
-            <div id="cartCheckout">
+            <p id="cartEstado" role="status" hidden></p>
+            <section id="cartSimulacao" aria-labelledby="cartSimulacaoTitulo" hidden>
+              <h3 id="cartSimulacaoTitulo">Simulação</h3>
+              <p>Preços e disponibilidade podem mudar. A simulação não reserva estoque. O envio está indisponível.</p>
+              <div class="cart-total"><span>Subtotal estimado dos itens</span><strong id="cartSubtotalEstimado">R$ 0,00</strong></div>
+              <button type="button" class="outline-button" id="cartVerificarAtendimento">Atualizar atendimento</button>
+            </section>
+            <div id="cartCheckout" hidden>
               <fieldset id="orderMode"><legend>Como deseja receber?</legend>
                 <label><input type="radio" name="orderMode" value="retirada" checked> Retirada</label>
                 <label><input type="radio" name="orderMode" value="entrega" id="deliveryMode" disabled> Entrega</label>
@@ -94,7 +101,7 @@
               <div class="cart-total"><span>Taxa de entrega</span><strong id="deliveryFee"></strong></div>
               <div class="cart-total"><span>Total do pedido</span><strong id="orderTotal"></strong></div>
               <button type="button" class="primary-button whatsapp-button" id="sendOrder" disabled>Enviar pedido <span aria-hidden="true">↗</span></button>
-              <p id="comoEnviarPedido" hidden>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
+              <p>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
               <p><a href="privacidade.html" target="_blank" rel="noopener noreferrer">Como seus dados são usados</a></p>
               <p id="sendFeedback" role="status" hidden></p>
             </div>
@@ -108,7 +115,7 @@
         </aside>
       </div>
       <button type="button" class="mobile-cart" id="mobileCart" hidden aria-label="Ver meu pedido">
-        <span>Ver pedido <span id="mobileCartCount"></span></span><strong id="mobileCartPrice">R$ 0,00</strong>
+        <span><span id="mobileCartRotulo">Ver pedido</span> <span id="mobileCartCount"></span></span><strong id="mobileCartPrice">R$ 0,00</strong>
       </button>
     </section>
     <footer class="site-footer"><a href="privacidade.html">Aviso de privacidade</a> <button type="button" id="reabrirPrivacidade" hidden>Rever aviso</button></footer>
