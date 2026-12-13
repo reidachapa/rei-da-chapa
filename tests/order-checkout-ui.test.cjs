@@ -20,7 +20,7 @@ function element(dataset={}) {
   return { value:'', dataset, textContent:'', style:{}, setAttribute(){},
     classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k),toggle(k,force){if(force)classes.add(k);else classes.delete(k)}} };
 }
-function app(cart={produto:2}) {
+function app(cart={produto:2},catalogoPedidosPDV) {
   const nodes={};
   const $ = selector => nodes[selector] || (nodes[selector]=element());
   const payments=['pix','dinheiro','debito','credito'].map(pgto=>element({pgto}));
@@ -32,9 +32,9 @@ function app(cart={produto:2}) {
     if(selector==='#opcoesTipo .opcao')return types;
     throw new Error('unexpected collection selector '+selector);
   };
-  const deps={$, $$, cart, AjustesPedido};
+  const deps={$, $$, cart, AjustesPedido, catalogoPedidosPDV};
   const functions=new Function('deps', `
-    var $=deps.$,$$=deps.$$,carrinho=deps.cart,window={AjustesPedido:deps.AjustesPedido};
+    var $=deps.$,$$=deps.$$,carrinho=deps.cart,window={AjustesPedido:deps.AjustesPedido,catalogoPedidosPDV:deps.catalogoPedidosPDV,pdvAuth:{operadorId:()=>"operador-teste"}};
     var document={querySelectorAll:deps.$$};
     var tipoSelecionado='entrega',pgtoSelecionado='pix',pagamentosAtuais={},clienteSelecionadoId=null,TAXA_ENTREGA_PADRAO=5;
     function getItemCarrinho(){return {produto:{preco:20},ings:{}}}
@@ -46,7 +46,7 @@ function app(cart={produto:2}) {
     ${opening}
     ${paymentSummary}
     ${fillPayment}
-    return {abrirModalFinalizar,valoresModalPedido,atualizarTotalModal,preencherPagamentoAoSelecionar,tipo(tipo){tipoSelecionado=tipo}};
+    return {registroEntregaCatalogo,abrirModalFinalizar,valoresModalPedido,atualizarTotalModal,preencherPagamentoAoSelecionar,tipo(tipo){tipoSelecionado=tipo}};
   `)(deps);
   return {functions,nodes,$,payments,types};
 }
@@ -108,4 +108,24 @@ test('pagamento automático acompanha juros e conserva divisão digitada em outr
   assert.equal(pix.value,'33,11');assert.equal(debito.value,'10,00');
   assert.equal(h.$('#inpJurosPedido').value,'3,00');
   assert.match(h.$('#pgtoResumo').textContent,/Total pago: R\$ 43,11/);
+});
+
+test('checkout preserva a tarifa do envio e exige aviso a cada aumento',()=>{
+  const original={modalidade:'entrega',taxaOriginalCentavos:499,horarioTarifa:'2026-12-05T23:58:00-03:00'};
+  let rascunho=null;
+  const h=app({produto:1},{temAtendimento:()=>false,entrega:()=>original,taxaRascunho:()=>rascunho});
+  h.functions.abrirModalFinalizar();
+  assert.equal(h.$('#inpTaxaEntrega').value,'4,99');
+  assert.equal(h.$('#modalTotal').textContent,'R$ 24,99');
+  assert(h.types.every(t=>t.disabled));
+  rascunho=600;
+  h.$('#modalFinalizar').classList.remove('aberto');
+  h.functions.abrirModalFinalizar();
+  assert.equal(h.$('#modalTotal').textContent,'R$ 26,00');
+  const registrar=()=>h.functions.registroEntregaCatalogo(h.functions.valoresModalPedido());
+  assert.throws(registrar,/avisou/);
+  h.$('#aviseiTaxaCatalogo').checked=true;
+  assert.deepEqual(registrar(),{...original,taxaFinalCentavos:600,operadorId:'operador-teste',clienteAvisado:true});
+  assert.deepEqual(registrar(),registrar());
+  assert.equal(original.taxaOriginalCentavos,499);
 });

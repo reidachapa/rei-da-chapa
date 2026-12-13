@@ -356,7 +356,7 @@
 
     return { atualizar, entrar, sair, token, pedirLogin, retomarLegado, definirSenha, configurar, confirmarCodigo,
       entrarGerente, sairGerente, excluirCliente, gravarEstadoComVendasComoGerente, tokenGerente, gerenteAtivo: () => !!clienteGerente,
-      perfil: () => permitido?.perfil || null, sessaoAtiva: () => !!permitido?.uid };
+      operadorId: () => permitido?.uid || null, perfil: () => permitido?.perfil || null, sessaoAtiva: () => !!permitido?.uid };
   }
 
   return { criar, lerPermissao };

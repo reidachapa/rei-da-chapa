@@ -73,7 +73,8 @@
       if (pago) distribuidos.set(metodo, pago);
     }
     if (!distribuidos.size) distribuidos.set(pedido.pagamento, recebido);
-    const venda = Math.max(0, total - centavos(pedido.taxaEntrega));
+    const repasseLegado = pedido.catalogoEntrega ? 0 : centavos(pedido.taxaEntrega);
+    const venda = Math.max(0, total - repasseLegado);
     const liquido = incluirTaxa ? recebido : Math.round(recebido * venda / total);
     const dataPedido = pedido.finalizadoEm || pedido.data;
     const ultimo = Array.isArray(pedido.log) && pedido.log.slice().reverse().find(evento =>

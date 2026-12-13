@@ -151,7 +151,13 @@ export function criarManipulador(config: Config) {
     if (typeof total !== 'number' || !Number.isSafeInteger(total) || total <= 0 || total > MAXIMO_TOTAL_CENTAVOS) {
       throw new Falha('Confira o total do pedido.', 400, 'TOTAL_INVALIDO');
     }
-    const assinatura = await hash(JSON.stringify({ itens, total }));
+    const entrega = entrada.modalidade === undefined ? {} : {
+      modalidade: entrada.modalidade, taxaEntregaEsperada: entrada.taxaEntregaEsperada
+    };
+    if (entrada.modalidade !== undefined && !['retirada','entrega'].includes(String(entrada.modalidade))) {
+      throw new Falha('Escolha entrega ou retirada.', 400, 'MODALIDADE_INVALIDA');
+    }
+    const assinatura = await hash(JSON.stringify({ itens, total, ...entrega }));
     const existente = await banco('replay', { id, assinatura });
     if (existente) return existente;
 
@@ -164,7 +170,7 @@ export function criarManipulador(config: Config) {
       const { catalogo, versao, revisao } = await snapshot();
       try {
         const cotado = cotar(catalogo, itens, total);
-        return await banco('create', { id, assinatura, fonte, versao, revisao, ...cotado });
+        return await banco('create', { id, assinatura, fonte, versao, revisao, ...cotado, ...entrega });
       } catch (erro) {
         if (erro instanceof Falha && erro.code === 'ESTOQUE_ALTERADO') {
           const repetido = await banco('replay', { id, assinatura });
@@ -195,6 +201,11 @@ export function criarManipulador(config: Config) {
     try {
       const entrada = await lerCorpo(requisicao);
       const acao = entrada.action;
+      if (acao === 'deliveryQuote') return json(await banco(acao, {}));
+      if (acao === 'deliverySettings' || acao === 'setDeliverySettings') {
+        await exigirSessao(requisicao, true);
+        return json(await banco(acao, acao === 'deliverySettings' ? {} : { faixas: entrada.faixas, revisao: entrada.revisao }));
+      }
       if (acao === 'catalog') {
         const { catalogo, atendimento } = await snapshot();
         const produtos = catalogo.produtos.map(produto => produto.publico);

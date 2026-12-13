@@ -23,9 +23,22 @@
   let pedidoId = null;
   let preparando = false;
   let catalogoDisponivel = false;
+  let taxaEntrega = null;
+  let modalidade = 'retirada';
   let relogioAtendimento;
   let consultaCatalogo = 0;
   let timerToast;
+
+  async function atualizarTarifa() {
+    try {
+      const cotacao = await api('deliveryQuote');
+      taxaEntrega = cotacao.configurada && Number.isSafeInteger(cotacao.taxaEntrega) && cotacao.taxaEntrega >= 0
+        ? cotacao.taxaEntrega : null;
+    } catch {
+      taxaEntrega = null;
+    }
+    renderizarCarrinho();
+  }
 
   function texto(valor) {
     return typeof valor === 'string' ? valor.trim() : '';
@@ -199,12 +212,18 @@
     const confirmou = !porId('receipt').hidden;
     emptyCart.hidden = quantidade > 0 || confirmou;
     porId('cartCheckout').hidden = confirmou;
+    const taxa = modalidade === 'retirada' ? 0 : taxaEntrega;
+    porId('orderMode').disabled = preparando;
+    porId('deliveryMode').disabled = taxaEntrega === null;
+    porId('deliveryStatus').textContent = taxaEntrega === null ? 'Entrega indisponível no momento.' : '';
+    porId('deliveryFee').textContent = taxa === null ? 'Indisponível' : moeda(taxa);
+    porId('orderTotal').textContent = taxa === null ? '—' : moeda(valor + taxa);
     porId('cartSubtotal').textContent = moeda(valor);
     porId('cartCount').textContent = quantidade;
-    porId('mobileCartPrice').textContent = moeda(valor);
+    porId('mobileCartPrice').textContent = taxa === null ? '—' : moeda(valor + taxa);
     porId('mobileCartCount').textContent = quantidade;
     porId('mobileCart').hidden = quantidade === 0;
-    porId('sendOrder').disabled = preparando || !catalogoDisponivel || quantidade === 0 || estoqueInsuficiente();
+    porId('sendOrder').disabled = preparando || taxa === null || !catalogoDisponivel || quantidade === 0 || estoqueInsuficiente();
     porId('sendOrder').firstChild.textContent = preparando ? 'Enviando… ' : 'Enviar pedido ';
 
   }
@@ -396,6 +415,7 @@
     try {
       const cardapio = await api('catalog');
       if (consulta !== consultaCatalogo) return;
+      void atualizarTarifa();
       if (!Array.isArray(cardapio.produtos)) throw new Error('Cardápio inválido');
       atualizarProdutos(cardapio.produtos);
       mostrarAtendimento(cardapio.atendimento);
@@ -461,7 +481,7 @@
   }
 
   async function enviarPedido() {
-    if (preparando || !catalogoDisponivel || !carrinho.size || estoqueInsuficiente()) return;
+    if (preparando || (modalidade === 'entrega' && taxaEntrega === null) || !catalogoDisponivel || !carrinho.size || estoqueInsuficiente()) return;
     pedidoId ||= crypto.randomUUID();
     preparando = true;
     textoFeedback('');
@@ -475,6 +495,7 @@
       const linhas = Array.from(carrinho.values());
       const { pedido } = await api('create', {
         requestId: pedidoId,
+        modalidade, taxaEntregaEsperada: modalidade === 'entrega' ? taxaEntrega : 0,
         totalEsperado: totais(linhas).valor,
         itens: linhas.map(linha => ({
           produtoId: linha.produto.id,
@@ -506,6 +527,11 @@
         await carregarCardapio();
         textoFeedback(erro.code === 'ESTOQUE_ALTERADO' || estoqueInsuficiente() ? 'A quantidade disponível mudou. Confira sua sacola.'
           : 'O cardápio mudou. Confira de novo os itens e os preços da sua sacola.');
+      } else if (erro.code === 'TARIFA_ALTERADA') {
+        pedidoId = null;
+        await atualizarTarifa();
+        textoFeedback(taxaEntrega === null ? 'Entrega indisponível. Escolha retirada para continuar.' :
+          'A taxa de entrega mudou. Confira o novo total e envie novamente para confirmar.');
       } else if (erro.code === 'PEDIDO_DESCARTADO') {
         pedidoId = null;
         await carregarCardapio();
@@ -567,6 +593,11 @@
     renderizarQuantidade();
   });
   porId('addToCart').addEventListener('click', adicionarAoCarrinho);
+  porId('orderMode').addEventListener('change', evento => {
+    modalidade = evento.target.value;
+    pedidoAlterado();
+    renderizarCarrinho();
+  });
   porId('sendOrder').addEventListener('click', enviarPedido);
   porId('retryMenu').addEventListener('click', carregarCardapio);
   porId('mobileCart').addEventListener('click', () =>
