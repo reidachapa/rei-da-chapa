@@ -388,6 +388,7 @@ h1, h2, h3 { line-height: 1.08; }
   display: block; padding: .25rem .35rem; border-radius: 6px; background: var(--dark);
   overflow-wrap: anywhere;
 }
+.product-category, .product-stock { font-size: clamp(.58rem, 1.85vw, .7rem); }
 .product-category { justify-self: start; }
 .product-card-status { display: grid; justify-items: end; gap: .25rem; text-align: end; }
 .product-vegetariano { color: var(--neon); font-weight: 750; }
