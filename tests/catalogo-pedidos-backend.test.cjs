@@ -359,3 +359,18 @@ test('montagens diferentes preservam o preço base, cobram dois extras e disputa
   assert.throws(()=>cotar(catalogo,lerItens([{...normal,adicionais:['ing_alface']}]),1234),{code:'ESTOQUE_ALTERADO'});
   assert.equal(cotar(catalogo,lerItens([{...normal,reducoes:{alface:1}}]),1234).total,1234);
 });
+
+test('fardos de 6, 8 ou 12 usam o preço vigente e consomem unidades do mesmo SKU', async () => {
+  const { lerCatalogo, lerItens, cotar } = await modules();
+  const copia = structuredClone(estado);
+  const produto = copia.porLoja.l1.produtos.find(p => p.id === 'refri');
+  produto.estoque = 72;
+  for (const fardo of [6,8,12]) {
+    produto.unidadesPorFardo = fardo;
+    const catalogo = lerCatalogo(copia,origin);
+    const item = {produtoId:'refri',quantidade:1,adicionais:[]};
+    const cotado = cotar(catalogo,lerItens([item,{...item,fardo}]),550*(fardo+1));
+    assert.deepEqual(cotado.consumo,{'prod:refri':fardo+1});
+    assert.equal(cotado.itens.find(p=>p.fardo).preco,550*fardo);
+  }
+});

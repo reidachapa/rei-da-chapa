@@ -14,10 +14,10 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=montagem1">
+  <link rel="stylesheet" href="estilo.css?v=fardo1">
   <script src="privacidade.js" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=montagem1" defer></script>
+  <script src="app.js?v=fardo1" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" aria-labelledby="avisoTitulo">
@@ -124,6 +124,11 @@
         <h2 id="detailTitle"></h2>
         <p id="detailDescription"></p>
         <p id="detailAvailability" aria-live="polite"></p>
+        <fieldset id="detailFormato" hidden>
+          <legend>Formato de venda</legend>
+          <label><input type="radio" name="detailFormato" value="unidade" id="detailFormatoUnidade" checked> Unidade</label>
+          <label><input type="radio" name="detailFormato" value="fardo"> <span id="detailFormatoFardoRotulo">Fardo</span></label>
+        </fieldset>
         <div id="detailAddons" class="detail-addons"></div>
         <div class="dialog-footer">
           <div class="stepper" aria-label="Quantidade">

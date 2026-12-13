@@ -11,13 +11,14 @@ type ProdutoPublico = {
   imagem?: string;
   adicionais: AdicionalPublico[];
   vendaDireta?: true;
+  unidadesPorFardo?: number;
   vegetariano?: true;
   receita?: { id: string; nome: string; quantidade: number }[];
 };
 type Produto = { publico: ProdutoPublico; insumos: Map<string, number> };
 type Catalogo = { produtos: Produto[]; estoque: Map<string, number> };
-export type ItemSolicitado = { produtoId: string; quantidade: number; adicionais: string[]; reducoes?: Record<string, number> };
-export type ItemCotado = { produtoId: string; nome: string; quantidade: number; preco: number; adicionais: Adicional[]; montagem?: { reducoes: { id: string; nome: string; quantidade: number }[]; receita: Record<string, number>; pao: string } };
+export type ItemSolicitado = { produtoId: string; quantidade: number; adicionais: string[]; reducoes?: Record<string, number>; fardo?: number };
+export type ItemCotado = { produtoId: string; nome: string; quantidade: number; preco: number; adicionais: Adicional[]; fardo?: number; montagem?: { reducoes: { id: string; nome: string; quantidade: number }[]; receita: Record<string, number>; pao: string } };
 
 export const MAXIMO_TOTAL_CENTAVOS = 2_000_000;
 const MAXIMO_PRECO_CENTAVOS = 500_000;
@@ -208,10 +209,17 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
       if (registro.vegetariano === true) publico.vegetariano = true;
     }
     if (!refeicao && !registro.pao && insumos.size === 1 &&
-      ['un', 'unidade', 'unidades'].includes(normalizar(registro.unidade ?? registro.unid))) publico.vendaDireta = true;
+      ['un', 'unidade', 'unidades'].includes(normalizar(registro.unidade ?? registro.unid ?? (tamanhoFardo(registro.unidadesPorFardo) ? 'un' : '')))) publico.vendaDireta = true;
+    if (publico.vendaDireta && tamanhoFardo(registro.unidadesPorFardo)) {
+      publico.unidadesPorFardo = registro.unidadesPorFardo;
+    }
     produtos.push({ publico, insumos });
   }
   return { produtos, estoque };
+}
+
+function tamanhoFardo(valor: unknown): valor is number {
+  return typeof valor === 'number' && Number.isSafeInteger(valor) && valor >= 2 && valor <= 9999;
 }
 
 export function lerItens(entrada: unknown): ItemSolicitado[] {
@@ -219,10 +227,11 @@ export function lerItens(entrada: unknown): ItemSolicitado[] {
   if (!Array.isArray(entrada) || !entrada.length || entrada.length > 30) throw invalido();
   const itens = new Map<string, ItemSolicitado>();
   for (const registro of entrada) {
-    const { produtoId, quantidade, adicionais, reducoes } = objeto(registro);
+    const { produtoId, quantidade, adicionais, reducoes, fardo } = objeto(registro);
     if (!idValido(produtoId) || typeof quantidade !== 'number' || !Number.isSafeInteger(quantidade) ||
       quantidade < 1 || quantidade > MAXIMO_TOTAL_CENTAVOS || !Array.isArray(adicionais) || adicionais.length > 8 ||
       !adicionais.every(idValido) || (reducoes === undefined && new Set(adicionais).size !== adicionais.length)) throw invalido();
+    if (fardo !== undefined && (!tamanhoFardo(fardo) || adicionais.length || reducoes !== undefined)) throw invalido();
     if (reducoes !== undefined && (!reducoes || typeof reducoes !== 'object' || Array.isArray(reducoes))) throw invalido();
     const entradas = Object.entries(objeto(reducoes)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     if (entradas.length > 40 || entradas.some(([id, qtd]) =>
@@ -230,11 +239,12 @@ export function lerItens(entrada: unknown): ItemSolicitado[] {
       adicionais.includes('ing_' + id))) throw invalido();
     const cortes = Object.fromEntries(entradas) as Record<string, number>;
     const selecionados = [...adicionais].sort();
-    const chave = JSON.stringify([produtoId, selecionados, reducoes === undefined ? null : cortes]);
+    const chave = JSON.stringify([produtoId, selecionados, reducoes === undefined ? null : cortes, fardo]);
     const somada = quantidade + (itens.get(chave)?.quantidade ?? 0);
     if (somada > MAXIMO_TOTAL_CENTAVOS) throw invalido();
     const item: ItemSolicitado = { produtoId, quantidade: somada, adicionais: selecionados };
     if (reducoes !== undefined) item.reducoes = cortes;
+    if (tamanhoFardo(fardo)) item.fardo = fardo;
     itens.set(chave, item);
   }
   return [...itens].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, item]) => item);
@@ -251,6 +261,10 @@ export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado
   const precificados = itens.map((item): ItemCotado => {
     const produto = produtos.get(item.produtoId);
     if (!produto) throw estoqueAlterado();
+    if (item.fardo && item.fardo !== produto.publico.unidadesPorFardo) {
+      throw new Falha('O tamanho do fardo mudou. Escolha o fardo novamente.', 409, 'FARDO_ALTERADO');
+    }
+    const unidadesPorItem = item.fardo ?? 1;
     if (produto.publico.quantidadeDisponivel === null) {
       const unidades = (semControle.get(item.produtoId) ?? 0) + item.quantidade;
       if (unidades > 100) throw new Falha('O limite para este produto é de 100 unidades.', 400, 'ITENS_INVALIDOS');
@@ -273,11 +287,13 @@ export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado
       return { id, nome: extra.nome, preco: extra.preco };
     });
     for (const [chave, quantidade] of consumo) {
-      if (quantidade > 0) somar(chave, quantidade * item.quantidade);
+      if (quantidade > 0) somar(chave, quantidade * item.quantidade * unidadesPorItem);
     }
-    const { id: produtoId, nome, preco } = produto.publico;
+    const { id: produtoId, nome } = produto.publico;
+    const preco = produto.publico.preco * unidadesPorItem;
     total += item.quantidade * (preco + adicionais.reduce((soma, item) => soma + item.preco, 0));
     const cotado: ItemCotado = { produtoId, nome, quantidade: item.quantidade, preco, adicionais };
+    if (item.fardo) cotado.fardo = item.fardo;
     if (item.reducoes) {
       const receita = Object.fromEntries([...consumo].filter(([chave, qtd]) => chave.startsWith('ing:') && qtd > 0)
         .map(([chave, qtd]) => [chave.slice(4), qtd]));

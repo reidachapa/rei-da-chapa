@@ -1262,6 +1262,11 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <label class="check-linha"><input type="checkbox" id="inpPromo"><span>🔥 Em PROMOÇÃO</span></label>
         <label class="check-linha" style="border-color:rgba(77,157,229,.4)"><input type="checkbox" id="inpBebida"><span>🥤 Bebida (pula direto pra pronto)</span></label>
         <label class="check-linha"><input type="checkbox" id="inpVegetariano"><span>Vegetariano</span></label>
+        <div class="campo">
+          <label for="inpUnidadesPorFardo">Unidades por fardo</label>
+          <input type="number" id="inpUnidadesPorFardo" min="2" max="9999" step="1" inputmode="numeric" placeholder="Venda unitária">
+          <small>Para produtos unitários. Em branco, vende só por unidade.</small>
+        </div>
         <div class="campo" id="campoPrecoAntigo" style="display:none"><label>Preço antigo</label><input id="inpPrecoAntigo" type="text" inputmode="numeric" placeholder="0,00"></div>
         <div class="campo"><label>Peso/Descrição</label><input id="inpPeso"></div>
         <div class="campo"><label>📷 Foto</label><input id="inpArquivo" type="file" accept="image/*" style="display:none"><button type="button" class="btn-galeria" id="btnGaleria"><span class="icone">📷</span><span class="titulo" id="btnGaleriaTitulo">Escolher da galeria</span><span class="sub">Toque para escolher</span></button><div class="preview-wrap" id="previewWrap" style="display:none"><div class="preview-img"><img id="previewImgEl" src="" alt=""></div><button type="button" class="btn-remover-img" id="btnRemoverImg">✕ Remover</button></div></div>
@@ -2221,7 +2226,7 @@ function dinheiroImpressao(valor) {
   return 'R$ ' + (Number(valor) || 0).toFixed(2).replace('.', ',');
 }
 
-function getItemCarrinho(chave){const p=parseChave(chave);let prod=produtos.find(x=>String(x.id)===String(p.produtoId));if(!prod&&String(p.produtoId).startsWith('ing_')){const ingId=String(p.produtoId).slice(4),ing=ingredientes.find(i=>String(i.id)===ingId);if(ing)prod={id:'ing_'+String(ing.id),nome:ing.nome,preco:Number(ing.precoExtra)||0,custo:custoIng(ing.id),estoque:ing.semEstoque?99999:Number(ing.estoque)||0,pao:null,ingredientes:{},isIng:true,ingredienteId:ing.id,icone:ing.icone||'🍴',imagem:ing.imagem||''}}if(!prod)return null;return{produto:prod,paoId:p.paoId,pao:p.paoId?getPao(p.paoId):null,ings:p.ings,chave}}
+function getItemCarrinho(chave){const p=parseChave(chave);let prod=produtos.find(x=>String(x.id)===String(p.produtoId));if(!prod&&String(p.produtoId).startsWith('ing_')){const ingId=String(p.produtoId).slice(4),ing=ingredientes.find(i=>String(i.id)===ingId);if(ing)prod={id:'ing_'+String(ing.id),nome:ing.nome,preco:Number(ing.precoExtra)||0,custo:custoIng(ing.id),estoque:ing.semEstoque?99999:Number(ing.estoque)||0,pao:null,ingredientes:{},isIng:true,ingredienteId:ing.id,icone:ing.icone||'🍴',imagem:ing.imagem||''}}if(!prod)return null;const fardo=/\|fardo:(\d+):(\d+)$/.exec(chave);return{produto:prod,paoId:p.paoId,pao:p.paoId?getPao(p.paoId):null,ings:p.ings,chave,fardo:fardo?Number(fardo[1]):null,precoUnidadeFardo:fardo?Number(fardo[2])/100:null}}
 function calcularDiferencas(produto,ingsFinais){if(ehRefeicao(produto))return{adicionados:[],removidos:[]};const base=produto.ingredientes||{};const adicionados=[],removidos=[];const todos=new Set([...Object.keys(base),...Object.keys(ingsFinais||{})]);todos.forEach(id=>{const b=base[id]||0;const f=(ingsFinais||{})[id]||0;const ing=getIng(id);if(!ing)return;if(f>b)adicionados.push({id,nome:ing.nome,icone:ing.icone||'🍴',qtd:f-b,precoExtra:ing.precoExtra||0});else if(f<b)removidos.push({id,nome:ing.nome,icone:ing.icone||'🍴',qtd:b-f})});return{adicionados,removidos}}
 function precoExtraItem(produto,ingsFinais){const{adicionados}=calcularDiferencas(produto,ingsFinais);return adicionados.reduce((s,a)=>s+a.qtd*(a.precoExtra||0),0)}
 function custoReceita(produto,ingsFinal,paoId){var custo=custoItem(produto,ingsFinal||produto.ingredientes||{});var idPao=paoId||produto.pao;if(idPao){var pao=getPao(idPao);custo+=pao?Number(pao.custo)||0:0}return custo}
@@ -2936,12 +2941,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 function adicionarAoCarrinho(produtoId,paoId,ings){const p=produtos.find(x=>x.id===produtoId);if(!p)return;const ingsLimpos={};Object.entries(ings||{}).forEach(([id,q])=>{if(q>0)ingsLimpos[id]=q});const chv=chaveItem(produtoId,paoId,ingsLimpos);if(paoId){const disp=disponivelPao(paoId);if(disp<=0)return toast(`⚠️ Sem ${nomePao(paoId)}`)}else if(!p.pao&&(!ehRefeicao(p)||usaLoteRefeicao(p))){if(reservadoProprio(produtoId)>=p.estoque)return toast('⚠️ Estoque insuficiente')}for(const ingId in ingsLimpos){const ing=getIng(ingId);if(!ing||ing.semEstoque)continue;const q=ingsLimpos[ingId];const disp=disponivelIng(ingId);if(disp<q)return toast(`⚠️ Sem ${ing.nome} suficiente`)}carrinho[chv]=(carrinho[chv]||0)+1;salvar();renderVendas();renderCarrinho();toast(`✅ +1 ${p.nome}`)}
-function alterarQtd(chave,delta){const it=getItemCarrinho(chave);if(!it)return;const nova=(carrinho[chave]||0)+delta;if(nova<=0){delete carrinho[chave]}else if(delta>0){if(it.produto.isIng){const ing=ingredientes.find(i=>String(i.id)===String(it.produto.ingredienteId));if(!ing||disponivelIng(ing.id)<1)return toast(`⚠️ Sem ${ing?ing.nome:'ingrediente'} suficiente`)}else if(it.paoId){const d=disponivelPao(it.paoId);if(d<=0)return toast(`⚠️ Sem ${it.pao.nome}`)}else if(!ehRefeicao(it.produto)||usaLoteRefeicao(it.produto)){if(nova>it.produto.estoque)return toast('⚠️ Máximo')}for(const ingId in it.ings){const ing=getIng(ingId);if(!ing||ing.semEstoque)continue;const q=it.ings[ingId];const disp=disponivelIng(ingId);if(disp<q)return toast(`⚠️ Sem ${ing.nome} suficiente`)}carrinho[chave]=nova}else carrinho[chave]=nova;salvar();renderVendas();renderCarrinho()}
+function alterarQtd(chave,delta){const it=getItemCarrinho(chave);if(!it)return;if(it.fardo)delta*=it.fardo;const nova=(carrinho[chave]||0)+delta;if(nova<=0){delete carrinho[chave]}else if(delta>0){if(it.produto.isIng){const ing=ingredientes.find(i=>String(i.id)===String(it.produto.ingredienteId));if(!ing||disponivelIng(ing.id)<1)return toast(`⚠️ Sem ${ing?ing.nome:'ingrediente'} suficiente`)}else if(it.paoId){const d=disponivelPao(it.paoId);if(d<=0)return toast(`⚠️ Sem ${it.pao.nome}`)}else if(!ehRefeicao(it.produto)||usaLoteRefeicao(it.produto)){if((window.catalogoPedidosPDV?.temAtendimento()?reservadoProprio(it.produto.id)+delta:nova)>it.produto.estoque)return toast('⚠️ Máximo')}for(const ingId in it.ings){const ing=getIng(ingId);if(!ing||ing.semEstoque)continue;const q=it.ings[ingId];const disp=disponivelIng(ingId);if(disp<q)return toast(`⚠️ Sem ${ing.nome} suficiente`)}carrinho[chave]=nova}else carrinho[chave]=nova;salvar();renderVendas();renderCarrinho()}
 var carrinhoMobileItens=0,pedidoMobileVisivel=false;
 function atualizarBotaoPedidoMobile(){var botao=document.getElementById('btnPedidoMobile');if(!botao)return;var pdvAtivo=document.getElementById('view-vendas')?.classList.contains('ativo');botao.classList.toggle('visivel',!!pdvAtivo&&carrinhoMobileItens>0&&!pedidoMobileVisivel)}
 function observarVisibilidadePedidoMobile(){var secao=document.querySelector('#view-vendas .carrinho');if(!secao)return;function medir(){var caixa=secao.getBoundingClientRect();pedidoMobileVisivel=caixa.bottom>0&&caixa.top<window.innerHeight;atualizarBotaoPedidoMobile()}medir();if(typeof IntersectionObserver!=='undefined'){var observador=new IntersectionObserver(medir,{threshold:[0,0.01]});observador.observe(secao);return}document.addEventListener('scroll',medir,true);window.addEventListener('resize',medir)}
 observarVisibilidadePedidoMobile();
-function renderCarrinho(){const cont=$('#listaCarrinho');const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0&&getItemCarrinho(k));cont.innerHTML='';let total=0,itens=0;if(!chaves.length)cont.innerHTML='<p class="vazio-carrinho">Toque nos produtos<br>para montar o pedido</p>';chaves.forEach(chave=>{const it=getItemCarrinho(chave);if(!it)return;const q=carrinho[chave];const sub=precoVendaUnitarioCarrinho(it).total*q;total+=sub;itens+=q;const paoTag=it.pao?`<span class="item-pao">🥖 ${esc(it.pao.nome.replace('Pão ',''))}</span>`:'';const{adicionados,removidos}=calcularDiferencas(it.produto,it.ings);let custom='';adicionados.forEach(a=>{custom+=`<span class="add">+${a.qtd} ${esc(a.icone)} ${esc(a.nome)}${a.precoExtra>0?` (${moeda(window.catalogoPedidosPDV?.temAtendimento()?window.CatalogoPedidosPDV.calcularPreco(0,[a]).extra:a.qtd*a.precoExtra)})`:''}</span>`});removidos.forEach(r=>{custom+=`<span class="rem">−${r.qtd} ${esc(r.icone)} ${esc(r.nome)}</span>`});let ingsResumo='';if(!custom){const ingsFinal=Object.entries(it.ings).filter(([_,v])=>v>0);if(ingsFinal.length)ingsResumo=`<span style="color:var(--muted);font-size:10px">${ingsFinal.map(([id,v])=>`${v}×${iconeIng(id)}`).join(' ')}</span>`}const customHtml=custom?`<span class="item-custom">${custom}</span>`:'';const row=document.createElement('div');row.className='item-carrinho';row.innerHTML=`<div class="item-info"><span class="item-nome">${esc(it.produto.nome)}</span>${paoTag}${customHtml}${ingsResumo}<span class="item-sub">${moeda(sub)}</span></div><div class="item-controles"><button data-acao="menos" data-chave="${esc(chave)}">−</button><span>${q}</span><button data-acao="mais" data-chave="${esc(chave)}">+</button></div>`;cont.appendChild(row)});$('#totalItens').textContent=itens;$('#totalValor').textContent=moeda(total);$('#btnFinalizar').disabled=itens===0;$('#btnLimpar').disabled=itens===0;carrinhoMobileItens=itens;const btnPedidoMobile=$('#btnPedidoMobile');if(btnPedidoMobile)btnPedidoMobile.textContent=`🧾 Pedido (${itens}) · ${moeda(total)}`;atualizarBotaoPedidoMobile();window.catalogoPedidosPDV?.atualizarCarrinho(carrinho)}
+function renderCarrinho(){const cont=$('#listaCarrinho');const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0&&getItemCarrinho(k));cont.innerHTML='';let total=0,itens=0;if(!chaves.length)cont.innerHTML='<p class="vazio-carrinho">Toque nos produtos<br>para montar o pedido</p>';chaves.forEach(chave=>{const it=getItemCarrinho(chave);if(!it)return;const q=carrinho[chave];const sub=precoVendaUnitarioCarrinho(it).total*q;total+=sub;itens+=q;const paoTag=it.pao?`<span class="item-pao">🥖 ${esc(it.pao.nome.replace('Pão ',''))}</span>`:'';const{adicionados,removidos}=calcularDiferencas(it.produto,it.ings);let custom='';adicionados.forEach(a=>{custom+=`<span class="add">+${a.qtd} ${esc(a.icone)} ${esc(a.nome)}${a.precoExtra>0?` (${moeda(window.catalogoPedidosPDV?.temAtendimento()?window.CatalogoPedidosPDV.calcularPreco(0,[a]).extra:a.qtd*a.precoExtra)})`:''}</span>`});removidos.forEach(r=>{custom+=`<span class="rem">−${r.qtd} ${esc(r.icone)} ${esc(r.nome)}</span>`});let ingsResumo='';if(!custom){const ingsFinal=Object.entries(it.ings).filter(([_,v])=>v>0);if(ingsFinal.length)ingsResumo=`<span style="color:var(--muted);font-size:10px">${ingsFinal.map(([id,v])=>`${v}×${iconeIng(id)}`).join(' ')}</span>`}const customHtml=custom?`<span class="item-custom">${custom}</span>`:'';const row=document.createElement('div');row.className='item-carrinho';row.innerHTML=`<div class="item-info"><span class="item-nome">${esc(it.produto.nome)}${it.fardo?` · Fardo de ${it.fardo} unidades`:''}</span>${paoTag}${customHtml}${ingsResumo}<span class="item-sub">${moeda(sub)}</span></div><div class="item-controles"><button data-acao="menos" data-chave="${esc(chave)}">−</button><span>${it.fardo?q/it.fardo:q}</span><button data-acao="mais" data-chave="${esc(chave)}">+</button></div>`;cont.appendChild(row)});$('#totalItens').textContent=itens;$('#totalValor').textContent=moeda(total);$('#btnFinalizar').disabled=itens===0;$('#btnLimpar').disabled=itens===0;carrinhoMobileItens=itens;const btnPedidoMobile=$('#btnPedidoMobile');if(btnPedidoMobile)btnPedidoMobile.textContent=`🧾 Pedido (${itens}) · ${moeda(total)}`;atualizarBotaoPedidoMobile();window.catalogoPedidosPDV?.atualizarCarrinho(carrinho)}
 $('#btnPedidoMobile').addEventListener('click',()=>{const finalizar=$('#btnFinalizar');if(finalizar)finalizar.scrollIntoView({behavior:'smooth',block:'center'})});$('#listaCarrinho').addEventListener('click',e=>{const btn=e.target.closest('button[data-acao]');if(!btn)return;alterarQtd(btn.dataset.chave,btn.dataset.acao==='mais'?1:-1)});
 $('#btnLimpar').addEventListener('click',()=>{if(window.catalogoPedidosPDV?.temAtendimento())return window.catalogoPedidosPDV.devolver();if(!Object.keys(carrinho).length)return;carrinho={};salvar();renderVendas();renderCarrinho()});
 
@@ -2977,7 +2982,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.autocomplete-wrap')
 
 function calcularTotalCarrinho(){const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0);let total=0;chaves.forEach(k=>{const it=getItemCarrinho(k);if(it)total+=precoVendaUnitarioCarrinho(it).total*carrinho[k]});return total}
 function precoVendaUnitarioCarrinho(item){
-  const base=item.produto.preco;
+  const base=item.precoUnidadeFardo ?? item.produto.preco;
   if(window.catalogoPedidosPDV?.temAtendimento()){
     const {adicionados}=calcularDiferencas(item.produto,item.ings);
     return window.CatalogoPedidosPDV.calcularPreco(base,adicionados);
@@ -3200,7 +3205,7 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
       if(it.paoId){const pao=getPao(it.paoId);if(pao)custoUnit+=pao.custo||0}
       subtotal+=precoVenda.total*q;custoTotal+=custoUnit*q;
       const{adicionados,removidos}=calcularDiferencas(it.produto,it.ings);
-      const itemPedido={produtoId:it.produto.id,nome:it.produto.nome,qtd:q,precoBase:precoVenda.base,precoExtra:precoVenda.extra,preco:precoVenda.total,custoUnit,pao:it.paoId||null,paoNome:it.pao?it.pao.nome:null,ings:it.ings,adicionados,removidos,ingsBase:{...(it.produto.ingredientes||{})}};if(it.produto.isIng){itemPedido.isIngrediente=true;itemPedido.ingredienteId=String(it.produto.ingredienteId);itemPedido.baixaIngrediente=baixaIngrediente}itensPedido.push(itemPedido)
+      const itemPedido={produtoId:it.produto.id,nome:it.produto.nome,qtd:q,precoBase:precoVenda.base,precoExtra:precoVenda.extra,preco:precoVenda.total,custoUnit,pao:it.paoId||null,paoNome:it.pao?it.pao.nome:null,ings:it.ings,adicionados,removidos,ingsBase:{...(it.produto.ingredientes||{})}};if(it.fardo){itemPedido.unidadesPorFardo=it.fardo;itemPedido.nome+=' · unidades em fardos de '+it.fardo;}if(it.produto.isIng){itemPedido.isIngrediente=true;itemPedido.ingredienteId=String(it.produto.ingredienteId);itemPedido.baixaIngrediente=baixaIngrediente}itensPedido.push(itemPedido)
     });
     
     const subtotalBruto=fechamento.subtotalBruto;
@@ -3886,6 +3891,7 @@ function iniciarEdicao(p){
   $('#inpPromo').checked = !!p.promocao;
   $('#inpBebida').checked = !!p.isBebida;
   $('#inpVegetariano').checked = p.vegetariano === true;
+  $('#inpUnidadesPorFardo').value = p.unidadesPorFardo ?? '';
   $('#inpPrecoAntigo').value = p.precoAntigo ? p.precoAntigo.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) : '';
   $('#campoPrecoAntigo').style.display = p.promocao ? 'flex' : 'none';
   
@@ -3941,6 +3947,12 @@ document.getElementById('buscaEstoqueProdutos').addEventListener('input',functio
   const promocao=$('#inpPromo').checked;
   const isBebida=$('#inpBebida').checked;
   const vegetariano=$('#inpVegetariano').checked;
+  const campoFardo=$('#inpUnidadesPorFardo').value;
+  const unidadesPorFardo=campoFardo===''?null:Number(campoFardo);
+  const produtoEditado=produtos.find(p=>p.id===editandoId);
+  const unidadeFardo=normalizarNomeCadastro(produtoEditado?.unidade || produtoEditado?.unid || 'un');
+  if(unidadesPorFardo!==null && (tipoProdutoForm!=='proprio' || !['un','unidade','unidades'].includes(unidadeFardo) || !Number.isInteger(unidadesPorFardo) ||
+    unidadesPorFardo<2 || unidadesPorFardo>9999))return toast('Informe de 2 a 9.999 unidades para um produto unitário.');
   const precoAntigo=promocao?lerMoeda($('#inpPrecoAntigo').value):0;
   const peso=$('#inpPeso').value.trim();
   
@@ -3987,10 +3999,11 @@ document.getElementById('buscaEstoqueProdutos').addEventListener('input',functio
        if(tipoProdutoForm!=='refeicao'&&p.unidade==='porção')p.unidade='un';
        p.isBebida=isBebida;
        p.vegetariano=vegetariano;
+       p.unidadesPorFardo=unidadesPorFardo;
     }
     toast('✏️ Atualizado');
   }else{
-     produtos.push({id:uid(),nome,categoria,preco,custo,estoque:qtd,imagem:imagemTemp,promocao,precoAntigo,peso,pao:paoId,ingredientes:ings,tipoCadastro:tipoProdutoForm,tipoRefeicao,rendimentoLote,unidade:tipoProdutoForm==='refeicao'?'porção':'un',isBebida:isBebida,vegetariano});
+     produtos.push({id:uid(),nome,categoria,preco,custo,estoque:qtd,imagem:imagemTemp,promocao,precoAntigo,peso,pao:paoId,ingredientes:ings,tipoCadastro:tipoProdutoForm,tipoRefeicao,rendimentoLote,unidade:tipoProdutoForm==='refeicao'?'porção':'un',isBebida:isBebida,vegetariano,unidadesPorFardo});
     toast('✅ Cadastrado');
   }
   

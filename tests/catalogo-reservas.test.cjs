@@ -137,4 +137,28 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
   assert.equal((await chamar('claim',{...assumir,versaoMontagem:1},true)).pedido.id,ganho.id);
   assert.equal(await unidades('b'),0);
 
+  await db.exec('reset role');
+  await migrar('20261213060000_rei_catalogo_fardos.sql');
+  loja.produtos[0].unidade='un';
+  loja.produtos[0].unidadesPorFardo=8;
+  await db.query("update public.estado set dados=$1, atualizado_em=now() where id='atual'",[JSON.stringify({porLoja:{l1:loja}})]);
+  await db.exec('set role service_role');
+  const misto={requestId:randomUUID(), totalEsperado:8500, itens:[
+    {produtoId:'garrafa',quantidade:2,fardo:8,adicionais:[]},
+    {produtoId:'garrafa',quantidade:1,adicionais:[]}
+  ]};
+  const cotado=(await chamar('create',misto)).pedido;
+  assert.equal(cotado.itens.find(item=>item.fardo).preco,4000);
+  assert.equal(await unidades('garrafa'),55);
+  const posseFardo={id:cotado.id,claimToken:randomUUID()};
+  assert.equal((await chamar('claim',posseFardo,true)).code,'PDV_DESATUALIZADO');
+  assert.equal((await chamar('claim',{...posseFardo,versaoFardo:1},true)).pedido.id,cotado.id);
+  loja.produtos[0].unidadesPorFardo=12;
+  await db.query("update public.estado set dados=$1, atualizado_em=now() where id='atual'",[JSON.stringify({porLoja:{l1:loja}})]);
+  assert.equal((await chamar('create',{...misto,requestId:randomUUID()})).code,'FARDO_ALTERADO');
+  assert.equal((await chamar('create',misto)).pedido.itens.find(item=>item.fardo).fardo,8);
+  assert.equal((await chamar('create',{requestId:randomUUID(),totalEsperado:30000,
+    itens:[{produtoId:'garrafa',quantidade:5,fardo:12,adicionais:[]}]})).code,'ESTOQUE_ALTERADO');
+  assert.equal(await unidades('garrafa'),55);
+
 });
