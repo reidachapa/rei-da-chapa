@@ -381,6 +381,10 @@ h1, h2, h3 { line-height: 1.08; }
   color: var(--gold); background: #241f15; font-size: .9rem; font-weight: 750; line-height: 1.35;
 }
 
+#avisoAtendimento:is([data-estado="pausado"], [data-estado="fechado"]) {
+  color: var(--on-gold); background: var(--gold);
+}
+
 .product-media { position: relative; }
 .product-vegetariano {
   position: absolute; top: .4rem; right: .4rem; pointer-events: none;
