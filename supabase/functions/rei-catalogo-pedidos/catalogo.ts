@@ -10,6 +10,7 @@ type ProdutoPublico = {
   quantidadeDisponivel: number | null;
   imagem?: string;
   adicionais: AdicionalPublico[];
+  vendaDireta?: true;
 };
 type Produto = { publico: ProdutoPublico; insumos: Map<string, number> };
 type Catalogo = { produtos: Produto[]; estoque: Map<string, number> };
@@ -19,7 +20,7 @@ export type ItemCotado = { produtoId: string; nome: string; quantidade: number; 
 export const MAXIMO_TOTAL_CENTAVOS = 2_000_000;
 const MAXIMO_PRECO_CENTAVOS = 500_000;
 const SECOES = new Set([
-  'agua', 'aperitivo', 'aperitivo bebida', 'bebida', 'cerveja', 'chiclete', 'chocolate', 'cigarro isqueiro',
+  'agua', 'batata pipoca salgadinho', 'aperitivo', 'aperitivo bebida', 'bebida', 'cerveja', 'chiclete', 'chocolate',
   'combo', 'conhaque', 'coquetel alcoolico', 'destilado', 'doce', 'drink', 'drink pronto', 'eletronico',
   'energetico', 'gelo', 'gin', 'hamburguer', 'hamburgueres', 'hamburguer artesanal', 'hamburgueres artesanais', 'higiene pessoal',
   'isotonico', 'lanche', 'licor', 'mercearia', 'petisco', 'pipoca', 'porcao', 'porcoes', 'produto de limpeza',
@@ -60,8 +61,12 @@ function normalizar(valor: unknown): string {
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-export function secaoPublica(nome: string): boolean {
-  const secao = normalizar(nome);
+export function secaoPublica(categoria: string, nome: string): boolean {
+  const secao = normalizar(categoria);
+  const produto = normalizar(nome);
+  if (/\b(tabacaria|tabaco|cigarros?|charutos?|isqueiros?|vapes?|pod|embalage(?:m|ns)|patrimonio|interno)\b/.test(produto)) return false;
+  // A categoria genérica também tem itens internos. Autorizar apenas o cadastro identificado.
+  if (secao === 'produtos') return /^(473 ?ml antarctica|antarctica 473 ?ml)$/.test(produto);
   return SECOES.has(secao) || (secao.endsWith('s') && SECOES.has(secao.slice(0, -1)));
 }
 
@@ -157,7 +162,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
     const preco = centavos(registro.preco);
     if (!idValido(id) || ids.has(id) || id.startsWith('ing_') || registro.isIng ||
       registro.ativo === false || registro.catalogoAtivo === false || !nome || !preco ||
-      !secaoPublica(categoria) || ocultas.has(normalizar(categoria))) continue;
+      !secaoPublica(categoria, nome) || ocultas.has(normalizar(categoria))) continue;
     ids.add(id);
     const refeicao = registro.tipoCadastro === 'refeicao';
     const comPao = !refeicao && idValido(registro.pao);
@@ -189,6 +194,8 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
       id, nome, categoria, descricao: texto(registro.peso || registro.descricao, 180), preco, quantidadeDisponivel, adicionais,
     };
     if (imagem) publico.imagem = imagem;
+    if (!refeicao && !registro.pao && insumos.size === 1 &&
+      ['un', 'unidade', 'unidades'].includes(normalizar(registro.unidade ?? registro.unid))) publico.vendaDireta = true;
     produtos.push({ publico, insumos });
   }
   return { produtos, estoque };

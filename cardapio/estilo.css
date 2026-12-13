@@ -374,3 +374,12 @@ h1, h2, h3 { line-height: 1.08; }
 #orderMode label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding-right: 1rem; }
 #deliveryStatus { display: block; margin-bottom: .65rem; }
 .aviso-atendimento { margin: 1rem 0; padding: 1rem 1.25rem; border: 2px solid var(--gold); border-radius: 14px; color: var(--gold); background: #241f15; font-size: clamp(1.15rem, 3.5vw, 1.65rem); font-weight: 750; line-height: 1.35; }
+
+.product-meta {
+  display: flex; justify-content: space-between; gap: .25rem .5rem; flex-wrap: wrap;
+  padding: .4rem .6rem; font-size: .75rem; line-height: 1.2; color: var(--muted);
+}
+.product-stock { margin-inline-start: auto; text-align: right; }
+button.product-photo { display: block; padding: 0; border-width: 0 0 1px; }
+.product-stepper { justify-content: space-between; margin-top: .45rem; min-width: 0; gap: .25rem; }
+.product-stepper button { min-height: 44px; min-width: 38px; padding-inline: .25rem; }
