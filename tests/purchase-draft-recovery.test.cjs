@@ -581,7 +581,7 @@ test('salvar atualização preparada mantém o saldo contado e o rótulo histór
     notas: [structuredClone(anterior)], campos, preparado,
     PrecosCompra: require('../purchase-pricing.js'), EstoqueIngredientes: require('../ingredient-stock.js'), ComprasDuplicadas: require('../purchase-duplicates.js'),
   };
-  const inicioSalvar = html.indexOf('async function salvarCompraDaNota(');
+  const inicioSalvar = html.indexOf('function produtoVinculadoNaCompra(');
   const fimSalvar = html.indexOf('// Um único ponto de gravação', inicioSalvar);
   const app = new Function('deps', `
     var ingredientes=deps.ingredientes,produtos=[],paes=[],despesas=deps.notas,despItensTemp=deps.preparado.itens,editandoDespesaId=deps.preparado.editId;

@@ -1114,6 +1114,16 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 #diasAviso .turno-catalogo input[type=time] {width:100%;min-width:0}
 #diasAviso .turno-catalogo input:disabled {opacity:.5}
 </style>
+<style>
+.compra-vinculo-produto {display:grid;gap:4px;min-width:0;margin:0 0 7px;color:var(--muted);font-size:11px}
+.compra-vinculo-produto input,.compra-vinculo-produto select {width:100%;min-width:0;box-sizing:border-box;padding:7px;background:#181819;color:var(--txt);border:1px solid var(--iron-5);border-radius:8px;font:inherit}
+.compra-vinculo-produto .ic-saldo-produto {white-space:nowrap;font-size:10px;color:var(--gold-2);overflow:auto}
+.compra-vinculo-produto .ic-saldo-compacto {display:none}
+@media(max-width:440px){
+  .compra-vinculo-produto output:not(.ic-saldo-compacto) {display:none}
+  .compra-vinculo-produto .ic-saldo-compacto {display:block}
+}
+</style>
 </head><body class="pdv-bloqueado">
 <div id="conexaoGate" role="dialog" aria-modal="true" aria-labelledby="conexaoTitulo">
   <div class="conexao-caixa">
@@ -4423,6 +4433,25 @@ function unidadeExibicaoDaCompra(item, ingrediente, rendimento){
   if(rendimento>0)return unidadeContadaDaCompra(item,ingrediente);
   return unidadeCanonicaMedida(item.unidadeEstoque||(ingrediente&&ingrediente.unidadeEstoque)||item.unid)||'kg';
 }
+function produtoVinculadoNaCompra(item){
+  if(!item||!['prod',undefined].includes(item.tipoItem))return null;
+  if(item.vinc){
+    if(!String(item.vinc).startsWith('prod:'))return null;
+    return produtos.find(produto=>'prod:'+produto.id===item.vinc)||null;
+  }
+  const nome=window.PrecosCompra.normalizarNome(item.nome);
+  if(!nome)return null;
+  const iguais=produtos.filter(produto=>window.PrecosCompra.normalizarNome(produto.nome)===nome);
+  return iguais.length===1?iguais[0]:null;
+}
+function quantidadeProdutoNaCompra(item,produto){
+  const qtd=Number(item.qtd)||0;
+  const estoque=produto?.unidade||produto?.unid;
+  if(estoque&&item.unid&&ehUnidadeMedida(estoque)&&ehUnidadeMedida(item.unid)){
+    return window.EstoqueIngredientes.converter(qtd,item.unid,estoque);
+  }
+  return qtd;
+}
 async function salvarCompraDaNota(e){
   function aplicarUnidadeExibicaoDaCompra(item, ingrediente, original){
     if(item.unidadeExibicaoEstoque===undefined||item.unidadeExibicaoEstoque===original?.unidadeExibicaoEstoque)return;
@@ -4500,6 +4529,20 @@ async function salvarCompraDaNota(e){
   }))return toast('Preencha o nome e a quantidade do bem de patrimônio.');
   if(!preservarItens&&!itens.length)return toast('Adicione ao menos um item da compra');
   if(!preservarItens){
+    const novosProdutos=new Set();
+    for(const item of itens){
+      if((item.tipoItem||'prod')!=='prod')continue;
+      const produto=produtoVinculadoNaCompra(item);
+      if(!produto&&item.vinc!=='__novo__')return toast('Escolha o produto no estoque para “'+item.nome+'” ou selecione Criar novo produto.');
+      if(produto&&!Number.isFinite(quantidadeProdutoNaCompra(item,produto)))return toast('A unidade de “'+item.nome+'” não corresponde à unidade do produto no estoque.');
+      if(item.vinc==='__novo__'){
+        const nome=window.PrecosCompra.normalizarNome(item.nome);
+        if(novosProdutos.has(nome)||produtos.some(p=>window.PrecosCompra.normalizarNome(p.nome)===nome)){
+          return toast('Já existe um produto com o nome “'+item.nome+'”. Escolha o cadastro pelo vínculo.');
+        }
+        novosProdutos.add(nome);
+      }
+    }
     var paoSemDestino=itens.find(function(it){
       var vinc=String(it.vinc||'');
       return (it.tipoItem==='pao'||vinc.startsWith('pao:'))&&!paesParaCompra().some(function(pao){return vinc==='pao:'+pao.id});
@@ -4528,7 +4571,10 @@ async function salvarCompraDaNota(e){
   var backupCompraCriado=false;
   var subtotal,descEntrada,descNota,jurosNota=0;
   function aplicarItensEditados(){
-    var precosCompra=window.PrecosCompra.calcular({itens:itens,produtos:produtos,ingredientes:ingredientes,paes:paes,quantidadesEstoquePorIndice:itens.map(function(it){var calcularQuantidade=window.__quantidadeEstoqueProjetadaCompra;return typeof calcularQuantidade==='function'?calcularQuantidade(it):Number(it&&it.qtd)||0}),notaAnterior:anterior,descontoNota:descontoDigitado,descontoNotaTipo:tipoDesconto});
+    var precosCompra=window.PrecosCompra.calcular({itens:itens.map(it=>{
+      const produto=produtoVinculadoNaCompra(it);
+      return (it.tipoItem||'prod')==='prod'?{...it,vinc:produto?'prod:'+produto.id:it.vinc,semSugestaoProduto:!produto}:it;
+    }),produtos:produtos,ingredientes:ingredientes,paes:paes,quantidadesEstoquePorIndice:itens.map(function(it){var calcularQuantidade=window.__quantidadeEstoqueProjetadaCompra;return typeof calcularQuantidade==='function'?calcularQuantidade(it):Number(it&&it.qtd)||0}),notaAnterior:anterior,descontoNota:descontoDigitado,descontoNotaTipo:tipoDesconto});
     var notaOriginalAntesDeReverter=anterior&&estadoAntes.despesas.find(function(d){return String(d.id)===String(anterior.id)})||null;
     if(anterior) reverterCompraEstoque(anterior.itens,anterior);
     function normalizarNome(v){return String(v||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');}
@@ -4536,8 +4582,7 @@ async function salvarCompraDaNota(e){
      function localizar(it,tipo){
       if(tipo==='ing'){var ing=buscarIngredienteCompra(it);return ing?{tipo:'ing',obj:ing}:null}
       if(tipo==='pao')return null;
-      var chave=normalizarNome(it.nome);
-      var obj=produtos.find(function(x){return normalizarNome(x.nome)===chave;});
+      var obj=produtoVinculadoNaCompra(it);
       return obj?{tipo:'prod',obj:obj}:null;
     }
     itens.forEach(function(it){
@@ -4574,7 +4619,7 @@ async function salvarCompraDaNota(e){
           var marcaProdutoCompra=String(it.marca||'').trim(),marcaProdutoAnterior=String(itemAnterior&&itemAnterior.marca||'').trim();
           if(!marcaProdutoCompra&&!itemAnterior&&String(alvo.obj.marca||'').trim()){marcaProdutoCompra=String(alvo.obj.marca).trim();it.marca=marcaProdutoCompra}
           if(marcaProdutoCompra&&(!String(alvo.obj.marca||'').trim()||!itemAnterior||marcaProdutoCompra!==marcaProdutoAnterior))alvo.obj.marca=marcaProdutoCompra;
-          if(it.unid)alvo.obj.unidade=it.unid;
+          if(it.unid&&!alvo.obj.unidade&&!alvo.obj.unid)alvo.obj.unidade=it.unid;
           
         }
         if(tipo==='ing'){
@@ -4628,6 +4673,9 @@ async function salvarCompraDaNota(e){
     });
     var descItem=[];
     var descontoOriginal=itens.map(function(it){return Number(it.desconto)||0;});
+    itens.forEach(function(it){
+      if(it.tipoItem==='prod')it.produtoEstoqueNome=alvoEstoque(it.vinc)?.obj.nome||'';
+    });
     var tipoDescontoOriginal=itens.map(function(it){return it.descontoTipo||'valor';});
     subtotal=itens.reduce(function(s,it){
       var bruto=Math.max(0,(Number(it.qtd)||0)*(Number(it.valor)||0));
@@ -5237,7 +5285,7 @@ document.addEventListener('DOMContentLoaded', function() {
     novoBotao.addEventListener('click', function(e) {
       e.preventDefault();
       if(typeof despItensTemp === 'undefined') window.despItensTemp = [];
-      window.despItensTemp.push({ nome: '', qtd: 1, valor: 0, desconto: 0, vinc: '', unid: '', categoria: '', custoModo: 'unitario', totalCusto: 0 });
+      window.despItensTemp.push({ nome: '', qtd: 0, valor: 0, desconto: 0, vinc: '', unid: '', categoria: '', custoModo: 'unitario', totalCusto: 0 });
       window.renderDespItens();
     });
   }
@@ -6241,7 +6289,7 @@ function excelPlanilhaCompleta(){
     var allDesp=gastos.map(despRow);
     var buys=gastos.filter(despesaEhCompraExcel).map(despRow),outros=gastos.filter(function(d){return!despesaEhCompraExcel(d)}).map(despRow),itemCompra=[];
     gastos.filter(despesaEhCompraExcel).forEach(function(d){var itens=Array.isArray(d.itens)?d.itens:[];if(!itens.length)itens=[{nome:d.descricao||d.nome||'Gasto sem item',qtd:1,valor:d.valor||d.total}];itens.forEach(function(x){var qtd=excelNumero(x.qtd||x.quantidade),tot=excelNumero(x.total||x.valorTotal||x.valor||x.subtotal);if(!tot)tot=excelNumero(x.valorUnitario||x.custoUnitario||x.preco||x.custo)*qtd;
-      itemCompra.push({Data:excelData(d.data||d.criadoEm),Fornecedor:d.fornecedor||'',Nota:d.nf||d.numeroNota||'',Categoria:(x.categoriaNome||x.categoria||excelCategoria(d.categoria)),Item:x.nome||x.produto||x.descricao||'Item',Quantidade:qtd,Unidade:x.unidade||x.unid||'','Valor unitário (R$)':excelNumero(x.valorUnitario||x.custoUnitario||x.preco||x.custo),'Total item (R$)':tot,'Dados do item (JSON)':excelTexto(x)})})});
+      itemCompra.push({Data:excelData(d.data||d.criadoEm),Fornecedor:d.fornecedor||'',Nota:d.nf||d.numeroNota||'',Categoria:(x.categoriaNome||x.categoria||excelCategoria(d.categoria)),'Descrição na nota':x.nome??x.produto??x.descricao??'Item','Produto no estoque':x.produtoEstoqueNome||(String(x.vinc||x.aplicado?.vinc||'').startsWith('prod:')?alvoEstoque(x.vinc||x.aplicado?.vinc)?.obj.nome||'':''),Quantidade:qtd,Unidade:x.unidade||x.unid||'','Valor unitário (R$)':excelNumero(x.valorUnitario||x.custoUnitario||x.preco||x.custo),'Total item (R$)':tot,'Dados do item (JSON)':excelTexto(x)})})});
     var perdaRows=perdas.map(function(p){var m=p.motivo||'outro',txt=typeof MOTIVOS_PERDA!=='undefined'&&MOTIVOS_PERDA[m]?MOTIVOS_PERDA[m].txt:m;return{Data:excelData(p.data),Item:p.itemNome||p.nome||'',Motivo:txt,Quantidade:excelNumero(p.qtd),'Valor (R$)':excelNumero(p.valorTotal||p.valor),Observação:p.obs||'',Tipo:p.tipo||'','Dados completos (JSON)':excelTexto(p)}});
     function gen(lista){return lista.map(function(o){return{Nome:o.nome||o.produto||'',Categoria:o.categoria||'',Quantidade:excelNumero(o.estoque||o.qtd||o.quantidade),Unidade:o.unidade||o.unid||'','Preço (R$)':excelNumero(o.preco||o.precoVenda||o.precoExtra),'Custo (R$)':excelNumero(o.custo||o.custoUnitario),'Estoque mínimo':excelNumero(o.minEstoque||o.estoqueMinimo),Status:o.status||'','Dados completos (JSON)':excelTexto(o)}})}
     var clientRows=cli.map(function(o){return{Nome:o.nome||o.cliente||'',Telefone:o.telefone||o.celular||'',Email:o.email||'',Endereço:o.endereco||'',Bairro:o.bairro||'',CPF:o.cpf||'',Código:o.codigo||o.numero||'',Pedidos:excelNumero(o.pedidos||o.totalPedidos),'Total comprado (R$)':excelNumero(o.totalGasto||o.totalCompras||o.valorTotal),'Dados completos (JSON)':excelTexto(o)}});
@@ -6259,7 +6307,7 @@ function excelPlanilhaCompleta(){
       {name:'Compras_Gastos',tableName:'tbComprasGastos',headers:['Data','Tipo','Fornecedor','Nota','Categoria','Subcategoria','Descricao','Status','Desconto (R$)','Total (R$)','Itens','Dados completos (JSON)'],rows:allDesp},
       {name:'Compras',tableName:'tbCompras',headers:['Data','Tipo','Fornecedor','Nota','Categoria','Subcategoria','Descricao','Status','Desconto (R$)','Total (R$)','Itens','Dados completos (JSON)'],rows:buys},
       {name:'Gastos',tableName:'tbGastos',headers:['Data','Tipo','Fornecedor','Nota','Categoria','Subcategoria','Descricao','Status','Desconto (R$)','Total (R$)','Itens','Dados completos (JSON)'],rows:outros},
-      {name:'Itens_Compra',tableName:'tbItensCompra',headers:['Data','Fornecedor','Nota','Categoria','Item','Quantidade','Unidade','Valor unitário (R$)','Total item (R$)','Dados do item (JSON)'],rows:itemCompra},
+      {name:'Itens_Compra',tableName:'tbItensCompra',headers:['Data','Fornecedor','Nota','Categoria','Descrição na nota','Produto no estoque','Quantidade','Unidade','Valor unitário (R$)','Total item (R$)','Dados do item (JSON)'],rows:itemCompra},
       {name:'Perdas',tableName:'tbPerdas',headers:['Data','Item','Motivo','Quantidade','Valor (R$)','Observação','Tipo','Dados completos (JSON)'],rows:perdaRows},
       {name:'Clientes',tableName:'tbClientes',headers:['Nome','Telefone','Email','Endereço','Bairro','CPF','Código','Pedidos','Total comprado (R$)','Dados completos (JSON)'],rows:clientRows},
       {name:'Pedidos_Abertos',tableName:'tbPedidosAbertos',headers:['Data','Número','Cliente','Tipo','Status','Total','Itens','Observação','Dados completos (JSON)'],rows:orderRows},
@@ -6708,7 +6756,8 @@ function aplicarCompraEstoque(itens){
     if(a.tipo==='ing'&&o.semEstoque&&it.preservarSaldoContado){delete it.preservarSaldoContado;it.aplicado={vinc:it.vinc,qtdEst:0,semEstoque:true,preservadoPorContagem:true,contagemEstoqueId:o.contagemEstoqueId||null};return}
     delete it.preservarSaldoContado;
     var rend = (a.tipo==='ing' && o.modoCompra==='flexivel' && it.rend>0) ? it.rend : 1;
-    var qtdEst = it.qtd * rend;
+    var qtdEst = a.tipo==='prod'?quantidadeProdutoNaCompra(it,o):it.qtd*rend;
+    if(!(qtdEst>0)||!Number.isFinite(qtdEst))throw new Error('Confira a unidade e a quantidade de “'+it.nome+'”.');
     if(a.tipo==='ing'&&o.modoCompra==='flexivel'&&!(Number(it.rend)>0)){var unidadeCompra=it.unid||o.unidade||'kg',unidadeEstoque=unidadeCanonicaMedida(o.unidadeEstoque||it.unidadeEstoque||unidadeCompra);if(!/^(mg|g|kg|ml|l)$/.test(unidadeEstoque))unidadeEstoque=unidadeCanonicaMedida(unidadeCompra);var quantidadeConvertida=window.EstoqueIngredientes.converter(it.qtd,unidadeCompra,unidadeEstoque);if(!Number.isFinite(quantidadeConvertida))throw new Error('A unidade de compra de '+o.nome+' não corresponde à medida do estoque. Revise a unidade ou o rendimento antes de salvar.');o.unidadeEstoque=unidadeEstoque;qtdEst=quantidadeConvertida}
     
     var custoTotalItem = ((it.qtd||0) * (it.valor||0)) - (it.desconto||0) + (Number(it.jurosRateado)||0);
@@ -11849,6 +11898,7 @@ window.salvarVendaManual = async function() {
     if(!it||window.PrecosCompra.itemSemEstoque(it))return null;
     var tipo=it.tipoItem||'prod',vinc=String(it.vinc||''),prefixo=tipo+':';
     if(tipo==='ing')return buscarIngredienteCompra(it);
+    if(tipo==='prod')return produtoVinculadoNaCompra(it);
     var nome=window.PrecosCompra.normalizarNome(it.nome),lista=tipo==='pao'?paes:produtos;
     if(vinc.indexOf(prefixo)===0){var porId=lista.find(function(x){return String(x.id)===vinc.slice(prefixo.length)});if(porId)return porId;}
     if(tipo==='pao')return null;
@@ -11865,7 +11915,9 @@ window.salvarVendaManual = async function() {
       ?window.PrecosCompra.gramasPorUnidadeCompra(it.unid)/it.rend:0;
   }
   function quantidadeEstoqueProjetada(it) {
-    var qtd=Number(it&&it.qtd)||0;if(!it||it.tipoItem!=='ing')return qtd;
+    var qtd=Number(it&&it.qtd)||0;
+    if(it&&(!it.tipoItem||it.tipoItem==='prod'))return quantidadeProdutoNaCompra(it,produtoVinculadoNaCompra(it));
+    if(!it||it.tipoItem!=='ing')return qtd;
     var ing=buscarCatalogoCompra(it),modo=it.modoCompra||(ing&&ing.modoCompra)||(ehUnidadeMedida(it.unid)?'flexivel':'pacote');
     if(modo!=='flexivel')return qtd;
     var rendimentoPeso=rendimentoPorPesoDaLinha(it);
@@ -11922,7 +11974,7 @@ window.salvarVendaManual = async function() {
         return '<option value="'+esc(op.value)+'"'+(selecionada?' selected':'')+'>'+esc((selecionada&&it.categoriaFinanceiraNome)||op.textContent)+'</option>';
       }).join('');
     }
-    function camposPatrimonioDaCompra(it,indice){
+    function camposPatrimonioDaCompra(it,indice,soSubcategoria){
       var categoria=it.categoriaPatrimonio||'Outros',estado=it.estadoPatrimonio||'Ativo';
       var cadastradas=typeof categoriasBens==='undefined'?[]:categoriasBens;
       var categorias=Array.from(new Set([...(cadastradas||[]),categoria,'Outros'])).sort(compararCategoriasCadastro);
@@ -11930,9 +11982,9 @@ window.salvarVendaManual = async function() {
         return '<label style="font-size:11px;color:var(--muted);display:block">'+rotulo+conteudo.replace('{campo}','class="campo-bem-na-compra" data-idx="'+indice+'" data-campo="'+nome+'" style="width:100%;min-width:0;box-sizing:border-box;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font:inherit"')+'</label>';
       }
       function opcoes(valores,atual){return valores.map(function(valor){return '<option value="'+esc(valor)+'"'+(valor===atual?' selected':'')+'>'+esc(valor)+'</option>';}).join('')}
+      if(soSubcategoria)return campo('Subcategoria (opcional)','subcategoriaPatrimonio','<input type="text" {campo} value="'+esc(it.subcategoriaPatrimonio||'')+'" placeholder="Ex.: Freezer horizontal">');
       return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:7px;margin-top:7px">'+
         campo('Categoria do bem','categoriaPatrimonio','<select {campo}>'+opcoes(categorias,categoria)+'</select>')+
-        campo('Subcategoria (opcional)','subcategoriaPatrimonio','<input type="text" {campo} value="'+esc(it.subcategoriaPatrimonio||'')+'" placeholder="Ex.: Freezer horizontal">')+
         campo('Situação do bem','estadoPatrimonio','<select {campo}>'+opcoes(['Ativo','Manutenção','Baixado'],estado)+'</select>')+
         campo('Identificação (opcional)','identificacaoPatrimonio','<input type="text" {campo} value="'+esc(it.identificacaoPatrimonio||'')+'">')+
         campo('Local (opcional)','localPatrimonio','<input type="text" {campo} value="'+esc(it.localPatrimonio||'')+'">')+'</div>';
@@ -11960,7 +12012,10 @@ window.salvarVendaManual = async function() {
       var id=window.editandoDespesaId||editandoDespesaId||(typeof window.__obterIdRascunhoCompra==='function'?window.__obterIdRascunhoCompra():null);
         const jurosNotaTipo=document.getElementById('despJurosTipo')?.value||'valor';
         const jurosNota=lerDescontoNota(document.getElementById('despJuros')?.value,jurosNotaTipo);
-        return window.PrecosCompra.calcular({itens:arr,produtos:produtos,ingredientes:ingredientes,paes:paes,quantidadesEstoquePorIndice:arr.map(quantidadeEstoqueProjetada),notaAnterior:id?despesas.find(function(d){return String(d.id)===String(id)}):null,descontoNota:lerDescontoNota(textoDescontoNotaCompra(document.getElementById('despDesconto')),window._descontoNotaTipo),descontoNotaTipo:window._descontoNotaTipo||'valor',jurosNota,jurosNotaTipo,incluirRascunhosSemNome:true});
+        return window.PrecosCompra.calcular({itens:arr.map(it=>{
+          const produto=produtoVinculadoNaCompra(it);
+          return (!it.tipoItem||it.tipoItem==='prod') ? {...it,vinc:produto?'prod:'+produto.id:it.vinc,semSugestaoProduto:!produto} : it;
+        }),produtos:produtos,ingredientes:ingredientes,paes:paes,quantidadesEstoquePorIndice:arr.map(quantidadeEstoqueProjetada),notaAnterior:id?despesas.find(function(d){return String(d.id)===String(id)}):null,descontoNota:lerDescontoNota(textoDescontoNotaCompra(document.getElementById('despDesconto')),window._descontoNotaTipo),descontoNotaTipo:window._descontoNotaTipo||'valor',jurosNota,jurosNotaTipo,incluirRascunhosSemNome:true});
     }
     function atualizarPrecosProjetados(){
       if(arr!==window.despItensTemp)return;
@@ -11976,6 +12031,9 @@ window.salvarVendaManual = async function() {
         if(margem&&document.activeElement!==margem)margem.value=lucroExibido===null||!Number.isFinite(lucroExibido)?'':formatarDecimalCompra(lucroExibido);
         if(media)media.textContent=Number(it.valor)>0?'Custo médio com esta compra: '+moeda(info.custoMedio)+' por unidade':'';
       });
+      arr.forEach(function(it,i){
+        if(it.tipoItem==='prod')atualizarSaldoProduto(i,calculo.porIndice[i]);
+      });
       return calculo;
     }
     window.__atualizarPrecosCompra=atualizarPrecosProjetados;
@@ -11988,6 +12046,41 @@ window.salvarVendaManual = async function() {
         arr[i].lucroPct=null;
       });
     };
+    function camposVinculoProduto(i){
+      return '<div class="compra-vinculo-produto"><span>Produto no estoque</span>'+
+        '<input type="search" class="ic-busca-produto" data-idx="'+i+'" placeholder="Buscar no estoque" aria-label="Buscar produto no estoque">'+
+        '<select class="ic-vinc-produto" data-idx="'+i+'" aria-label="Produto no estoque"></select>'+
+        '<output class="ic-saldo-produto" data-idx="'+i+'"></output>'+
+        '<output class="ic-saldo-produto ic-saldo-compacto" data-idx="'+i+'"></output></div>';
+    }
+    function atualizarVinculoProduto(i){
+      const item=arr[i],select=cont.querySelector('.ic-vinc-produto[data-idx="'+i+'"]');
+      if(!select)return;
+      const vinculado=produtoVinculadoNaCompra(item);
+      const consulta=window.PrecosCompra.normalizarNome(cont.querySelector('.ic-busca-produto[data-idx="'+i+'"]').value);
+      const lista=produtos.filter(p=>p===vinculado||!consulta||window.PrecosCompra.normalizarNome(p.nome).includes(consulta))
+        .sort((a,b)=>compararCategoriasCadastro(a.nome,b.nome));
+      select.replaceChildren(new Option(!item.vinc&&vinculado?'Sugerido: '+vinculado.nome:'Escolher produto',''),
+        ...lista.map(p=>new Option(p.nome+(p.marca?' · '+p.marca:''),'prod:'+p.id)),new Option('Criar novo produto','__novo__'));
+      if(item.vinc&&!Array.from(select.options).some(op=>op.value===item.vinc))select.add(new Option('Vínculo indisponível',item.vinc));
+      select.value=item.vinc||'';
+    }
+    function atualizarSaldoProduto(i,projecao){
+      const campos=cont.querySelectorAll('.ic-saldo-produto[data-idx="'+i+'"]');
+      if(!campos.length)return;
+      const item=arr[i],produto=produtoVinculadoNaCompra(item);
+      if(!produto){campos.forEach(c=>{c.textContent=''});return;}
+      const atual=Number(produto.estoque)||0;
+      if(!(item.qtd>0)||!projecao){
+        const texto=atual.toLocaleString('pt-BR')+' em estoque';
+        campos.forEach(c=>{c.textContent=texto});return;
+      }
+      const final=projecao.estoque,delta=final-atual,sinal=delta<0?'−':'+';
+      const fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:3});
+      const edicao=!!(window.editandoDespesaId||editandoDespesaId||window.__obterIdRascunhoCompra?.());
+      campos[0].textContent=fmt(atual)+' em estoque '+sinal+' '+fmt(Math.abs(delta))+(edicao?' de ajuste':' da nota')+' = '+fmt(final);
+      campos[1].textContent=fmt(atual)+' '+sinal+' '+fmt(Math.abs(delta))+' = '+fmt(final)+' após salvar';
+    }
     var precosProjetados=atualizarPrecosProjetados();
     cont.innerHTML = arr.map(function(it, i){
       if(!it.tipoItem) it.tipoItem = 'prod';
@@ -12035,15 +12128,16 @@ window.salvarVendaManual = async function() {
       var bgPao = it.tipoItem === 'pao' ? 'linear-gradient(180deg,#c98a4c,#8a5520)' : 'transparent';
       var corPao = it.tipoItem === 'pao' ? '#fff' : 'var(--muted)';
 
-      var extraHtml = '';
+      var extraHtml = '', abaixoDoNome = '';
       var classeCategoria = it.tipoItem==='ing'?'ic-cat-ing':it.tipoItem==='pao'?'ic-cat-pao':'ic-cat';
       var rotuloVenda = it.tipoItem==='ing'?'Adicional PDV R$':it.tipoItem==='pao'?'Preço do pão R$':'Venda R$';
       if(ehDespesa){
         extraHtml='<label style="display:block;margin-top:7px;font-size:11px;color:var(--muted)">Categoria financeira da despesa'+
-          '<select class="ic-cat-despesa" data-idx="'+i+'" style="width:100%;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--gold-2);font-family:inherit;font-size:13px">'+opcoesCategoriaDespesa(it)+'</select></label>'+
-          '<label style="display:block;margin-top:7px;font-size:11px;color:var(--muted)">Subcategoria (opcional)'+
+          '<select class="ic-cat-despesa" data-idx="'+i+'" style="width:100%;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--gold-2);font-family:inherit;font-size:13px">'+opcoesCategoriaDespesa(it)+'</select></label>';
+        abaixoDoNome='<label style="display:block;margin-top:7px;font-size:11px;color:var(--muted)">Subcategoria (opcional)'+
           '<input type="text" class="ic-subcategoria-despesa" data-idx="'+i+'" value="'+esc(it.subcategoriaFinanceira||'')+'" placeholder="Ex.: Lacre, material de limpeza" style="width:100%;box-sizing:border-box;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font:inherit"></label>';
       }else if(ehPatrimonio){
+        abaixoDoNome=camposPatrimonioDaCompra(it,i,true);
         extraHtml=camposPatrimonioDaCompra(it,i);
       }else extraHtml = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">'+
         '<select class="'+classeCategoria+'" data-idx="'+i+'" aria-label="Categoria do item" style="min-width:0;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--gold-2);font-family:inherit;font-size:13px;font-weight:700;outline:none">'+catOptsLinha+'</select>'+
@@ -12070,8 +12164,8 @@ window.salvarVendaManual = async function() {
       }
       return '<div style="background:linear-gradient(180deg,#1e1e21,#171719);border:1px solid var(--iron-5);border-radius:12px;padding:12px;margin-bottom:10px">'+
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:11px;color:var(--gold-2)">ITEM '+(i+1)+'</strong><button type="button" class="ic-del" data-idx="'+i+'" style="background:rgba(229,72,77,.15);color:var(--red);border:1px solid rgba(229,72,77,.3);border-radius:6px;padding:4px 10px;cursor:pointer;font-family:inherit;font-weight:800;font-size:11px">✕</button></div>'+
-        '<input type="text" class="ic-nome" autocomplete="off" '+(semEstoque||it.tipoItem==='pao'?'':'list="'+(it.tipoItem==='ing'?'listaNomesBaseIng':'listaSugestoesCompra')+'"')+' data-idx="'+i+'" placeholder="'+(ehDespesa?'Descrição da despesa...':ehPatrimonio?'Nome do bem...':it.tipoItem==='ing'?'Nome do ingrediente...':it.tipoItem==='pao'?'Nome do pão na nota...':'Nome do produto...')+'" value="'+esc(it.tipoItem==='ing'?(it.nomeBase??it.nome??''):(it.nome||''))+'" style="width:100%;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px;margin-bottom:6px;outline:none">'+
-        '<div class="status-box" id="status-box-'+i+'"></div>' + ((it.tipoItem==='ing'||it.tipoItem==='prod')?'<label style="display:block;margin:0 0 7px;font-size:11px;color:var(--muted)">Marca / subcategoria (opcional)<input type="text" class="ic-subnome" autocomplete="off" list="listaMarcasIngredientes" data-idx="'+i+'" placeholder="Ex.: Hellmann’s" value="'+esc(it.marca||'')+'" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px"></label>':'') +
+        '<input type="text" class="ic-nome" autocomplete="off" '+(semEstoque||(it.tipoItem==='pao'||it.tipoItem==='prod')?'':'list="'+(it.tipoItem==='ing'?'listaNomesBaseIng':'listaSugestoesCompra')+'"')+' data-idx="'+i+'" placeholder="'+(ehDespesa?'Descrição da despesa...':ehPatrimonio?'Nome do bem...':it.tipoItem==='ing'?'Nome do ingrediente...':it.tipoItem==='pao'?'Nome do pão na nota...':'Nome do produto...')+'" value="'+esc(it.tipoItem==='ing'?(it.nomeBase??it.nome??''):(it.nome||''))+'" style="width:100%;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px;margin-bottom:6px;outline:none">'+
+        abaixoDoNome+(it.tipoItem==='prod'?camposVinculoProduto(i):'<div class="status-box" id="status-box-'+i+'"></div>') + (!semEstoque?'<label style="display:block;margin:0 0 7px;font-size:11px;color:var(--muted)">Marca / subcategoria (opcional)<input type="text" class="ic-subnome" autocomplete="off" list="listaMarcasIngredientes" data-idx="'+i+'" placeholder="Ex.: Hellmann’s" value="'+esc(it.marca||'')+'" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px"></label>':'') +
         '<div class="compra-tipos-item" role="group" aria-label="Tipo do item">'+
           [['prod','📦 Produto',bgProd,corProd],['ing','🥬 Ingrediente',bgIng,corIng],['pao','🍞 Pão',bgPao,corPao],
             ['despesa','💸 Despesa',ehDespesa?'#603887':'#181819',ehDespesa?'#fff':'var(--muted)'],
@@ -12085,7 +12179,7 @@ window.salvarVendaManual = async function() {
           '<button type="button" class="ic-custo-modo" data-idx="'+i+'" data-modo="total" aria-pressed="'+(it.custoModo==='total')+'" style="flex:1;min-height:42px;border:1px solid var(--iron-5);border-radius:7px;padding:7px;background:'+(it.custoModo==='total'?'linear-gradient(180deg,#4d9de5,#2a6da8)':'#181819')+';color:'+(it.custoModo==='total'?'#fff':'var(--muted)')+';font-weight:800;font-size:11px">Total do item</button>'+
         '</div>'+
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">'+
-          '<input type="text" class="ic-qtd" data-idx="'+i+'" placeholder="Qtd (ex.: 1,920 kg)" value="'+String(it.qtd==null?1:it.qtd).replace('.',',')+'" inputmode="decimal" style="background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px;outline:none">'+
+          '<input type="text" class="ic-qtd" data-idx="'+i+'" placeholder="Qtd (ex.: 1,920 kg)" value="'+(it.tipoItem==='prod'&&!(it.qtd>0)?'':String(it.qtd==null?1:it.qtd).replace('.',','))+'" inputmode="decimal" style="background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px;outline:none">'+
           '<input type="text" class="ic-valor" data-idx="'+i+'" placeholder="'+(it.custoModo==='total'?'Total do item R$':'Custo unitário R$')+'" aria-label="'+(it.custoModo==='total'?'Total do item em reais':'Custo por unidade em reais')+'" title="'+(it.custoModo==='total'?'Informe o total pago pelo item':'Informe o custo de uma unidade')+'" value="'+vStr+'" inputmode="numeric" style="background:#181819;border:1px solid var(--iron-5);border-radius:8px;padding:10px;color:var(--txt);font-family:inherit;font-size:13px;text-align:right;outline:none">'+
         '</div>'+
         '<div class="ic-custo-info" data-idx="'+i+'" style="font-size:10px;color:var(--muted);text-align:right;margin:-2px 2px 6px">'+custoInfo+'</div>'+
@@ -12109,6 +12203,7 @@ window.salvarVendaManual = async function() {
 
     function atualizarStatus(idx) {
       var it = arr[idx];
+      if(it.tipoItem==='prod'){atualizarVinculoProduto(idx);return;}
       var box = document.getElementById('status-box-' + idx);
       if(!box) return;
       
@@ -12154,6 +12249,17 @@ window.salvarVendaManual = async function() {
     }
 
     // EVENTOS
+    cont.querySelectorAll('.ic-busca-produto').forEach(inp=>{
+      inp.addEventListener('input',()=>atualizarVinculoProduto(inp.dataset.idx));
+    });
+    cont.querySelectorAll('.ic-vinc-produto').forEach(select=>{
+      select.addEventListener('change',()=>{
+        const item=arr[select.dataset.idx];
+        item.vinc=select.value;
+        item.pv=null;item.lucroPct=null;item.modoPreco=null;item.categoria='';item.categoriaNome='';
+        window.renderDespItens();
+      });
+    });
     cont.querySelectorAll('.tipo-btn').forEach(function(b){b.addEventListener('click',function(){alterarTipoItemCompra(arr[b.dataset.idx],b.dataset.tipo);window.renderDespItens();});});
     
     cont.querySelectorAll('.ic-nome').forEach(function(inp){
@@ -12162,7 +12268,7 @@ window.salvarVendaManual = async function() {
         if(window.PrecosCompra.itemSemEstoque(it)||it.tipoItem==='pao'){it.nome=nomeNovo;return;}
         var ingrediente=it.tipoItem==='ing',nomeAntes=ingrediente?(it.nomeBase??it.nome):it.nome;
         var normalizar=ingrediente?normalizarNomeCadastro:window.PrecosCompra.normalizarNome;
-        if(normalizar(nomeAntes)!==normalizar(nomeNovo)){
+        if(normalizar(nomeAntes)!==normalizar(nomeNovo)&&(ingrediente||!it.vinc)){
           it.vinc='';it.pv=null;it.lucroPct=null;it.modoPreco=null;it.categoria='';it.categoriaNome='';
         }
         if(ingrediente){
@@ -12170,6 +12276,7 @@ window.salvarVendaManual = async function() {
           it.nome=nomeNovo.trim()?[nomeNovo.trim(),String(it.marca||'').trim()].filter(Boolean).join(' '):'';
         }else it.nome=nomeNovo;
         atualizarStatus(i);
+        if(it.tipoItem==='prod')atualizarPrecosProjetados();
       }
       inp.addEventListener('input', atualizarNome);
       inp.addEventListener('change', atualizarNome);

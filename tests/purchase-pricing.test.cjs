@@ -331,7 +331,7 @@ test('projeção de edição coincide com reversão e aplicação reais do estoq
   const novos = [pago, gratis];
   const prevista = calcular({ itens: novos, produtos, notaAnterior: anterior }).grupos[0];
   const real = structuredClone(produtos[0]);
-  const run = new Function('alvoEstoque', 'ehNotaCompraSalva', source('reverterCompraEstoque') + '\n' + source('aplicarCompraEstoque') + '\nreturn {reverterCompraEstoque,aplicarCompraEstoque};')(
+  const run = new Function('alvoEstoque', 'ehNotaCompraSalva', source('quantidadeProdutoNaCompra') + '\n' + source('reverterCompraEstoque') + '\n' + source('aplicarCompraEstoque') + '\nreturn {reverterCompraEstoque,aplicarCompraEstoque};')(
     v => String(v) === 'prod:suco' ? { tipo: 'prod', obj: real } : null,
     n => !!(n && n.tipoRegistro !== 'despesa' && Array.isArray(n.itens) && n.itens.length)
   );

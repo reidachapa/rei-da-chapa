@@ -26,10 +26,10 @@ test('digitar margem decimal preserva a vírgula e recalcula a venda', () => {
     return seletor.startsWith('.ic-margem') ? campos.margem : seletor.startsWith('.ic-pv') ? campos.venda : campos.media;
   } };
   const projetarPrecos = () => PrecosCompra.calcular({ itens: arr, produtos: [] });
-  const construir = new Function('arr', 'window', 'document', 'cont', 'produtos', 'moeda', 'projetarPrecos', 'formatarDecimalCompra',
+  const construir = new Function('arr', 'window', 'document', 'cont', 'produtos', 'moeda', 'projetarPrecos', 'formatarDecimalCompra', 'atualizarSaldoProduto',
     preco + '\nwindow.__atualizarPrecosCompra=atualizarPrecosProjetados;\n' + margem + '\nreturn aplicarMargemDigitada;');
   const formatarDecimalCompra = new Function(formatacao + '\nreturn formatarDecimalCompra;')();
-  const aplicar = construir(arr, window, document, cont, [], n => 'R$ ' + formatarDecimalCompra(n), projetarPrecos, formatarDecimalCompra);
+  const aplicar = construir(arr, window, document, cont, [], n => 'R$ ' + formatarDecimalCompra(n), projetarPrecos, formatarDecimalCompra, () => {});
   for (const texto of ['1', '1,', '1,5']) {
     campos.margem.value = texto;
     aplicar(campos.margem);
