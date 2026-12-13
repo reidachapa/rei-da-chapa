@@ -15,6 +15,7 @@
   const cartItems = porId('cartItems');
   const emptyCart = porId('emptyCart');
   const dialog = porId('productDialog');
+  const janelaAviso = porId('avisoPublico');
   const carrinho = new Map();
   let produtos = [];
   let categoria = '';
@@ -25,6 +26,11 @@
   let pedidoId = null;
   let preparando = false;
   let catalogoDisponivel = false;
+  let estadoAtendimento;
+  let avisoDaLoja;
+  let estadoComAviso;
+  let avisoLojaMostrado = false;
+  let validadeAtendimento;
   let taxaEntrega = null;
   let modalidade = 'retirada';
   let relogioAtendimento;
@@ -86,7 +92,7 @@
     const botoes = ['', ...categorias].map(categoria => {
       const opcao = botao('', categoria || 'Tudo');
       opcao.dataset.category = categoria;
-      opcao.setAttribute('aria-pressed', String(!categoria));
+      opcao.setAttribute('aria-pressed', String(categoria === opcao.dataset.category));
       return opcao;
     });
     porId('categories').replaceChildren(...botoes);
@@ -150,7 +156,7 @@
       const estoque = elemento('div', 'product-card-status');
       estoque.append(saldo);
       if (produto.vegetariano) estoque.append(elemento('span', 'product-vegetariano', 'Vegetariano'));
-      meta.append(elemento('span', '', produto.categoria), estoque);
+      meta.append(elemento('span', 'product-category', produto.categoria), estoque);
       const foto = botao('product-photo', '', 'Ver detalhes de ' + produto.nome);
       foto.dataset.product = produto.id;
       preencherFoto(foto, produto);
@@ -164,7 +170,9 @@
       info.append(titulo);
       if (produto.descricao) info.append(descricao);
       info.append(compra);
-      card.append(meta, foto, info);
+      const fotoComSelos = elemento('div', 'product-media');
+      fotoComSelos.append(foto, meta);
+      card.append(fotoComSelos, info);
       const controles = produto.vendaDireta ? elemento('div', 'stepper product-stepper') : null;
       let menos, mais, quantidade;
       if (controles) {
@@ -176,7 +184,7 @@
         mais.addEventListener('click', () => alterarUnidades(produto, 1));
         controles.append(menos, quantidade, mais);
         abrir.remove();
-        info.append(controles);
+        compra.append(controles);
       }
       card.atualizarSaldo = () => {
         const livre = Math.max(0, saldoForaDaSacola(produto));
@@ -231,7 +239,7 @@
     menos.dataset.cartAction = 'menos';
     const mais = botao('cart-step', '+', 'Aumentar quantidade de ' + linha.produto.nome);
     mais.dataset.cartAction = 'mais';
-    mais.disabled = preparando || limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0;
+    mais.disabled = preparando || !catalogoDisponivel || limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0;
     const excluir = botao('cart-remove', 'Remover', 'Remover ' + linha.produto.nome + ' da sacola');
     excluir.disabled = preparando;
     excluir.dataset.cartAction = 'remover';
@@ -277,7 +285,11 @@
     porId('mobileCart').hidden = quantidade === 0;
     porId('sendOrder').disabled = preparando || taxa === null || !catalogoDisponivel || quantidade === 0 || estoqueInsuficiente();
     porId('sendOrder').firstChild.textContent = preparando ? 'Enviando… ' : 'Enviar pedido ';
-
+    porId('heroPedido').hidden = !catalogoDisponivel;
+    const comoEnviar = porId('comoEnviarPedido');
+    const aviso = porId('avisoAtendimento').textContent;
+    comoEnviar.textContent = catalogoDisponivel ? 'O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.' : aviso;
+    comoEnviar.hidden = !comoEnviar.textContent;
   }
 
   function adicionaisEscolhidos() {
@@ -529,6 +541,7 @@
 
   async function carregarCardapio() {
     const consulta = ++consultaCatalogo;
+    const inicioConsulta = Date.now();
     clearTimeout(relogioAtendimento);
     const feedback = porId('menuFeedback');
     const retry = porId('retryMenu');
@@ -541,32 +554,64 @@
       void atualizarTarifa();
       if (!Array.isArray(cardapio.produtos)) throw new Error('Cardápio inválido');
       atualizarProdutos(cardapio.produtos);
-      mostrarAtendimento(cardapio.atendimento);
+      mostrarAtendimento(cardapio.atendimento, inicioConsulta);
       renderizarCategorias();
       renderizarMenu();
       feedback.hidden = true;
     } catch (erro) {
       if (consulta !== consultaCatalogo) return;
-      catalogoDisponivel = false;
       if (erro.code === 'CATALOGO_PAUSADO') { mostrarAtendimento({ estado: 'pausado' }); feedback.hidden = true; }
       else {
+        mostrarAtendimento();
         feedback.textContent = 'O cardápio está indisponível agora.';
         retry.hidden = false;
       }
     } finally {
-      renderizarCarrinho();
+      if (consulta === consultaCatalogo) renderizarCarrinho();
     }
   }
 
-  function mostrarAtendimento(atendimento) {
+  function mostrarJanelaAviso() {
+    if (dialog.open) return;
+    const fechado = estadoAtendimento === 'fechado';
+    const pausado = estadoAtendimento === 'pausado';
+    const aviso = pausado || fechado ? estadoAtendimento : catalogoDisponivel && avisoDaLoja?.ativo ? 'loja' : null;
+    if (!aviso) {
+      if (janelaAviso.open) janelaAviso.close();
+      return;
+    }
+    const jaMostrado = aviso === 'loja' ? avisoLojaMostrado : aviso === estadoComAviso;
+    if (!janelaAviso.open && jaMostrado) return;
+    if (janelaAviso.open && aviso === 'loja' && avisoLojaMostrado && janelaAviso.dataset.aviso !== 'loja') {
+      janelaAviso.close();
+      return;
+    }
+    porId('avisoTitulo').textContent = fechado ? 'Fora do horário de atendimento' :
+      pausado ? 'Pedidos pausados' : 'Aviso da loja';
+    porId('avisoTexto').textContent = aviso === 'loja' ? avisoDaLoja.texto : porId('avisoAtendimento').textContent;
+    const horario = porId('avisoHorario');
+    horario.hidden = aviso !== 'loja';
+    horario.textContent = aviso === 'loja' ? avisoDaLoja.horario : '';
+    if (aviso === 'loja') avisoLojaMostrado = true;
+    else estadoComAviso = aviso;
+    janelaAviso.dataset.aviso = aviso;
+    if (!janelaAviso.open) janelaAviso.showModal();
+  }
+
+  function mostrarAtendimento(atendimento, inicioConsulta = Date.now()) {
     const aviso = porId('avisoAtendimento');
-    const estado = atendimento?.estado;
-    catalogoDisponivel = estado === 'aberto';
-    aviso.hidden = catalogoDisponivel;
-    let mensagem = 'Não foi possível conferir o horário de atendimento.';
     const mudanca = Date.parse(atendimento?.mudancaEm);
-    if (estado === 'pausado') mensagem = 'Pedidos temporariamente pausados. Volte mais tarde.';
-    if (estado === 'fechado') {
+    const agora = Date.now();
+    // Uma resposta iniciada antes da virada não pode reativar a compra depois dela.
+    const expirado = mudanca >= inicioConsulta && mudanca <= agora;
+    const anterior = estadoAtendimento;
+    estadoAtendimento = expirado ? undefined : atendimento?.estado;
+    if (estadoAtendimento && estadoAtendimento !== anterior) estadoComAviso = undefined;
+    catalogoDisponivel = estadoAtendimento === 'aberto';
+    aviso.hidden = catalogoDisponivel;
+    let mensagem = expirado ? 'Conferindo o horário de atendimento…' : 'Não foi possível conferir o horário de atendimento.';
+    if (estadoAtendimento === 'pausado') mensagem = 'Pedidos temporariamente pausados. Volte mais tarde.';
+    if (estadoAtendimento === 'fechado') {
       mensagem = 'Pedidos encerrados neste horário.';
       if (Number.isFinite(mudanca)) {
         const proxima = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit',
@@ -576,14 +621,22 @@
     }
     aviso.textContent = catalogoDisponivel ? '' : mensagem;
     if (dialog.open && produtoAberto) renderizarQuantidade();
+    if (!expirado) mostrarJanelaAviso();
     clearTimeout(relogioAtendimento);
-    if (Number.isFinite(mudanca)) {
-      relogioAtendimento = setTimeout(() => {
-        catalogoDisponivel = false;
-        renderizarCarrinho();
-        carregarCardapio();
-      }, Math.max(1000, mudanca - Date.now() + 200));
+    validadeAtendimento = mudanca > agora || expirado ? mudanca : undefined;
+    if (validadeAtendimento !== undefined) {
+      relogioAtendimento = setTimeout(revalidarAtendimento, Math.max(300, mudanca - agora + 200));
     }
+  }
+
+  function revalidarAtendimento() {
+    validadeAtendimento = undefined;
+    catalogoDisponivel = false;
+    porId('avisoAtendimento').textContent = 'Conferindo o horário de atendimento…';
+    porId('avisoAtendimento').hidden = false;
+    if (dialog.open && produtoAberto) renderizarQuantidade();
+    renderizarCarrinho();
+    carregarCardapio();
   }
 
   function linkWhatsApp(pedido) {
@@ -697,7 +750,7 @@
     if (acao.dataset.cartAction === 'remover' || (acao.dataset.cartAction === 'menos' && linha.quantidade === 1)) {
       carrinho.delete(linha.chave);
     } else if (acao.dataset.cartAction === 'mais') {
-      if (limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0) return;
+      if (!catalogoDisponivel || limiteParaLinha(linha.produto, linha.adicionais, linha.fardo) === 0) return;
       linha.quantidade++;
     } else if (acao.dataset.cartAction === 'menos') linha.quantidade--;
     pedidoAlterado();
@@ -743,16 +796,23 @@
       const aviso = await window.AvisoCatalogo.consultar();
       const horario = window.AvisoCatalogo.horario(aviso);
       document.querySelector('.hero-hours').textContent = horario;
-      const modal = porId('avisoPublico');
-      if (!aviso.ativo) { if (modal.open) modal.close(); return; }
-      porId('avisoTexto').textContent = aviso.texto;
-      porId('avisoHorario').textContent = horario;
-      if (!modal.open) modal.showModal();
+      avisoDaLoja = { ativo: aviso.ativo, texto: aviso.texto, horario };
+      mostrarJanelaAviso();
     } catch (_) {
       // O aviso é informativo e a consulta ao cardápio é independente.
     }
   }
-  window.addEventListener('pageshow', evento => { if (evento.persisted) mostrarAviso(); });
+  dialog.addEventListener('close', mostrarJanelaAviso);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && validadeAtendimento !== undefined && Date.now() >= validadeAtendimento) revalidarAtendimento();
+  });
+  window.addEventListener('pageshow', evento => {
+    if (!evento.persisted) return;
+    estadoComAviso = undefined;
+    avisoLojaMostrado = false;
+    revalidarAtendimento();
+    mostrarAviso();
+  });
   mostrarAviso();
   renderizarCarrinho();
   carregarCardapio();

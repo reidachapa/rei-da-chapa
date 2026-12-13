@@ -373,19 +373,29 @@ h1, h2, h3 { line-height: 1.08; }
 #orderMode legend { font-weight: 700; }
 #orderMode label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding-right: 1rem; }
 #deliveryStatus { display: block; margin-bottom: .65rem; }
-.aviso-atendimento { margin: 1rem 0; padding: 1rem 1.25rem; border: 2px solid var(--gold); border-radius: 14px; color: var(--gold); background: #241f15; font-size: clamp(1.15rem, 3.5vw, 1.65rem); font-weight: 750; line-height: 1.35; }
-
-.product-meta {
-  display: flex; justify-content: space-between; gap: .25rem .5rem; flex-wrap: wrap;
-  padding: .4rem .6rem; font-size: .75rem; line-height: 1.2; color: var(--muted);
+.aviso-atendimento {
+  margin: 1rem 0; padding: .7rem 1rem; border: 1px solid var(--gold); border-radius: 12px;
+  color: var(--gold); background: #241f15; font-size: .9rem; font-weight: 750; line-height: 1.35;
 }
-.product-stock { margin-inline-start: auto; text-align: right; }
+
+.product-media { position: relative; }
+.product-meta {
+  position: absolute; inset: .4rem .4rem auto; pointer-events: none;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .3rem;
+  font-size: clamp(.625rem, 2vw, .75rem); line-height: 1.2; color: var(--ink);
+}
+.product-category, .product-stock, .product-vegetariano {
+  display: block; padding: .25rem .35rem; border-radius: 6px; background: var(--dark);
+  overflow-wrap: anywhere;
+}
+.product-category { justify-self: start; }
+.product-card-status { display: grid; justify-items: end; gap: .25rem; text-align: end; }
+.product-vegetariano { color: var(--neon); font-weight: 750; }
 button.product-photo { display: block; padding: 0; border-width: 0 0 1px; }
-.product-stepper { justify-content: space-between; margin-top: .45rem; min-width: 0; gap: .25rem; }
+.product-card .product-actions { flex-wrap: wrap; }
+.product-stepper { justify-content: space-between; min-width: 0; gap: .25rem; margin-inline-start: auto; }
 .product-stepper button { min-height: 44px; min-width: 38px; padding-inline: .25rem; }
 
-.product-card-status { margin-inline-start: auto; display: grid; justify-items: end; gap: .25rem; }
-.product-vegetariano { color: var(--neon); font-weight: 750; }
 .montagem-ingrediente { display: flex; justify-content: space-between; flex-wrap: wrap; }
 .montagem-ingrediente .stepper button { min-width: 44px; min-height: 44px; }
 
