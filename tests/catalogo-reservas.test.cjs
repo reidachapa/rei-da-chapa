@@ -64,11 +64,13 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
   // A pausa manual prevalece mesmo com todos os dias fechados; o replay preserva o recibo.
   await db.exec("reset role; update public.rei_catalogo_aviso set horarios_semanais=array_fill('fechado'::text,array[7]), ativo=false; set role service_role");
   assert.equal((await chamar('catalog')).atendimento.estado,'fechado');
-  assert.equal((await chamar('create',pedido(1))).code,'FORA_DO_HORARIO');
+  assert.equal((await chamar('create',pedido(10))).code,'FORA_DO_HORARIO');
+  assert.equal(await unidades('garrafa'),62);
   await rpc('setActive',{ativo:false});
   assert.equal((await chamar('catalog')).atendimento.estado,'pausado');
   assert.equal(await unidades('garrafa'),62);
-  assert.equal((await chamar('create',pedido(1))).code,'CATALOGO_PAUSADO');
+  assert.equal((await chamar('create',pedido(10))).code,'CATALOGO_PAUSADO');
+  assert.equal(await unidades('garrafa'),62);
   assert.equal((await chamar('create',dez)).pedido.id,dez.requestId);
   await rpc('setActive',{ativo:true});
   await db.exec("reset role; update public.rei_catalogo_aviso set horarios_semanais=null; set role service_role");
