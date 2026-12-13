@@ -31,6 +31,7 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
       append(...filhos) { this.filhos.push(...filhos); },
       replaceChildren(...filhos) { this.filhos = filhos; },
       setAttribute() {},
+      removeAttribute(nome) { delete this[nome]; },
       focus() { this.focado = true; }, select() { this.selecionado = true; },
     };
   }
@@ -58,7 +59,7 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
   vm.runInNewContext(codigo, { window, document: { getElementById: elemento, createElement: criarElemento }, AbortController, URL });
   const api = window.CatalogoConfigPDV.iniciar({ endpoint: '/teste', disponivel: () => gerente, token: async () => sessao,
     copiarTexto: async link => { copias.push(link); return !falharCopia; } });
-  const [, , campoBusca, lista, contador, mensagem, acoes] = elemento('listaSelecaoCatalogo').filhos;
+  const [, campoBusca, lista, contador, mensagem, acoes] = elemento('listaSelecaoCatalogo').filhos;
   const busca = campoBusca.filhos[0].filhos[0];
   const [salvar, recarregar] = acoes.filhos;
   return {
@@ -103,6 +104,8 @@ test('ativar, pausar e copiar confirma situação no servidor com a sessão atua
   const ui = interfaceGerente();
   await ui.entrar();
   assert.equal(ui.elemento('statusLinkCatalogo').textContent, 'Catálogo pausado');
+  assert.equal(ui.elemento('abrirVitrineCatalogo').href, url);
+  assert.equal(ui.elemento('inpLinkCatalogo').value, url);
   assert.equal(ui.local.has(chaveAntiga), false);
   assert.equal(ui.local.get('rei_chapa_catalogo_acesso_v1'), 'codigo-atendente-legado');
   assert.equal(ui.chamadas.find(c => c.corpo.action === 'settings').acesso, `Bearer ${sessaoPDV}`);
@@ -121,6 +124,7 @@ test('ativar, pausar e copiar confirma situação no servidor com a sessão atua
   ui.mudarPapel(false);
   assert.equal(ui.elemento('modalLinkCatalogo').classList.contains('aberto'), false);
   assert.equal(ui.elemento('inpLinkCatalogo').value, '');
+  assert.equal(ui.elemento('abrirVitrineCatalogo').href, undefined);
 });
 
 test('sem endereço aprovado a tela não mostra link, não copia e não tenta ativar', async () => {

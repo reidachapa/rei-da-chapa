@@ -15,6 +15,7 @@
     const mensagem = obter('mensagemLinkCatalogo');
     const campo = obter('campoLinkCatalogo');
     const link = obter('inpLinkCatalogo');
+    const vitrine = obter('abrirVitrineCatalogo');
     const copiar = obter('btnCopiarLinkCatalogo');
     const alternar = obter('btnAlternarLinkCatalogo');
     const atualizar = obter('btnAtualizarLinkCatalogo');
@@ -49,7 +50,12 @@
         }
       }
       campo.hidden = !dados?.url;
-      link.value = dados?.url || '';
+      const url = dados?.url || '';
+      if (link.value !== url) link.value = url;
+      if (vitrine) {
+        if (url) vitrine.href = url;
+        else vitrine.removeAttribute('href');
+      }
       alternar.hidden = !dados || (!dados.url && !dados.ativo);
       alternar.textContent = dados?.ativo ? 'Pausar catálogo' : 'Ativar catálogo';
       atualizar.hidden = !autorizado;
@@ -127,7 +133,6 @@
     }
 
     function criarControlesSelecao() {
-      const titulo = elemento('h4', '', 'Produtos no catálogo');
       const orientacao = elemento('p', '', 'Marque os produtos que os clientes poderão pedir e salve a seleção.');
       const campoBusca = elemento('div', 'campo');
       const rotulo = elemento('label', '', 'Buscar produto');
@@ -156,7 +161,7 @@
       salvar.addEventListener('click', () => consultarSelecao(true));
       recarregar.addEventListener('click', () => consultarSelecao());
       acoes.append(salvar, recarregar);
-      painelSelecao.replaceChildren(titulo, orientacao, campoBusca, lista, contador, mensagem, acoes);
+      painelSelecao.replaceChildren(orientacao, campoBusca, lista, contador, mensagem, acoes);
       return { busca, categoria, filtro: '', botoesCategoria: [], lista, contador, mensagem, salvar, recarregar };
     }
 
@@ -360,7 +365,7 @@
       dados = null;
       mensagem.textContent = '';
       modal.classList.add('aberto');
-      obter('btnFecharLinkCatalogo').focus();
+      obter('tituloLinkCatalogo').focus();
       return Promise.all([requisitar('settings'), consultarSelecao(), editarAviso()]);
     });
     atualizar.addEventListener('click', () => requisitar('settings'));

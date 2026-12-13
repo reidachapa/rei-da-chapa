@@ -133,3 +133,18 @@ test('o aviso separado de despesas fica vencido só após a data e some quando a
   noDia.renderizar();
   assert.equal(noDia.avisoDespesas.style.display, 'none');
 });
+
+test('o aviso de Compras fica vencido só após o vencimento e some depois do pagamento', () => {
+  const notas = [{ id: 'nota', nf: '123', status: 'pendente', vencimento: '2026-12-02', valor: 80 }];
+  const antes = carregarAvisoContas(notas, '2026-12-01');
+  assert.equal(antes.aviso.dataset.situacao, 'proximo');
+  assert.match(antes.texto.textContent, /A pagar: NF 123/);
+  const noDia = carregarAvisoContas(notas, '2026-12-02');
+  assert.equal(noDia.aviso.dataset.situacao, 'hoje');
+  const depois = carregarAvisoContas(notas, '2026-12-03');
+  assert.equal(depois.aviso.dataset.situacao, 'vencido');
+  assert.match(depois.texto.textContent, /^Vencida em 02\/12: NF 123/);
+  notas[0].status = 'pago';
+  depois.renderizar();
+  assert.equal(depois.aviso.style.display, 'none');
+});

@@ -482,6 +482,7 @@
   #painelAvisosContas{position:fixed;top:74px;right:14px;z-index:190;display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(330px,calc(100% - 28px));pointer-events:none}
   .aviso-flutuante-conta{display:none;align-items:center;gap:4px;max-width:100%;padding:4px 6px;border:1px solid rgba(255,255,255,.35);border-radius:10px;color:#fff;font-size:12px;font-weight:800;pointer-events:auto}
   .aviso-flutuante-compras{background:linear-gradient(180deg,#ff8a3a,#c94e10);box-shadow:0 6px 20px rgba(255,106,26,.5)}
+  .aviso-flutuante-compras[data-situacao="vencido"]{background:linear-gradient(180deg,#a62e44,#7a1c30);border-color:#ff939c;box-shadow:0 6px 20px rgba(166,46,68,.5)}
   .aviso-flutuante-despesas{background:linear-gradient(180deg,#6650b5,#41327d);box-shadow:0 6px 20px rgba(98,72,177,.45)}
   .aviso-flutuante-despesas[data-situacao="vencido"]{background:linear-gradient(180deg,#a62e44,#7a1c30);border-color:#ff939c;animation:pulsar-despesa-vencida 1.8s ease-in-out infinite}
   @keyframes pulsar-despesa-vencida{0%,100%{box-shadow:0 4px 12px rgba(232,72,77,.4)}50%{box-shadow:0 5px 24px rgba(232,72,77,.85)}}
@@ -1430,7 +1431,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 #modalMaisMenu .tab:hover,#modalMaisMenu .tab:focus-visible{border-color:rgba(240,199,94,.82)!important;box-shadow:0 5px 14px rgba(0,0,0,.32),0 0 0 1px rgba(240,199,94,.08)}
 #modalMaisMenu .tab:focus-visible{outline:2px solid var(--gold-2);outline-offset:2px}
 #modalMaisMenu .tab:active{transform:scale(.97)}
-#modalMaisMenu .menu-mais-icone{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:42px;height:42px;flex:0 0 42px;border-radius:12px;border:1px solid rgba(212,162,60,.38);background:linear-gradient(145deg,#403f48,#28282e);box-shadow:inset 0 1px rgba(255,255,255,.07),0 2px 5px rgba(0,0,0,.2);font-size:22px;line-height:1}
+#modalMaisMenu .menu-mais-icone,.painel-interno .menu-mais-icone{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:42px;height:42px;flex:0 0 42px;border-radius:12px;border:1px solid rgba(212,162,60,.38);background:linear-gradient(145deg,#403f48,#28282e);box-shadow:inset 0 1px rgba(255,255,255,.07),0 2px 5px rgba(0,0,0,.2);font-size:22px;line-height:1}
 #modalMaisMenu .tab>span:not(.menu-mais-icone){font-size:10.5px;line-height:1.2;text-align:center;font-weight:700}
 </style>
 <div id="modalMaisMenu" class="modal">
@@ -1459,30 +1460,42 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 </div>
 <div id="modalLinkCatalogo" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloLinkCatalogo">
   <div class="modal-box">
-    <h3 id="tituloLinkCatalogo">🔗 Link do catálogo</h3>
-    <p id="statusLinkCatalogo" role="status"></p>
-    <div id="campoLinkCatalogo" class="campo" hidden>
-      <label for="inpLinkCatalogo">Link para enviar aos clientes</label>
-      <input type="url" id="inpLinkCatalogo" spellcheck="false" readonly>
-      <button type="button" class="btn-fantasma" id="btnCopiarLinkCatalogo">Copiar link</button>
-    </div>
-    <p id="mensagemLinkCatalogo" role="status"></p>
-    <form id="formAvisoCatalogo">
-      <fieldset disabled>
-        <legend>Aviso e horário de atendimento</legend>
-        <label class="check-linha"><input type="checkbox" name="ativo"> Mostrar aviso ao abrir o cardápio</label>
-        <label class="campo">Mensagem<textarea name="texto" required maxlength="500" rows="3"></textarea></label>
-        <fieldset id="diasAviso"><legend>Horários por dia</legend>
-          <p>Os pedidos seguem estes horários (horário de Brasília). Se o encerramento for antes da abertura, o turno termina no dia seguinte.</p>
+    <h3 id="tituloLinkCatalogo" tabindex="-1">🔗 Link do catálogo</h3>
+    <section class="painel-interno" aria-labelledby="tituloSituacaoCatalogo">
+      <h4 class="titulo-painel-interno" id="tituloSituacaoCatalogo"><span class="menu-mais-icone" aria-hidden="true">📡</span>Situação do catálogo</h4>
+      <p id="statusLinkCatalogo" role="status"></p>
+      <div id="campoLinkCatalogo" class="campo" hidden>
+        <a id="abrirVitrineCatalogo" target="_blank" rel="noopener noreferrer" aria-label="Catálogo público (abre em nova aba)">Catálogo público ↗</a>
+        <label for="inpLinkCatalogo">Endereço para enviar aos clientes</label>
+        <input type="url" id="inpLinkCatalogo" spellcheck="false" readonly>
+        <button type="button" class="btn-fantasma" id="btnCopiarLinkCatalogo">Copiar link</button>
+      </div>
+      <div class="modal-acoes">
+        <button type="button" class="btn-primario" id="btnAlternarLinkCatalogo" hidden></button>
+        <button type="button" class="btn-fantasma" id="btnAtualizarLinkCatalogo" hidden>Atualizar situação</button>
+      </div>
+      <p id="mensagemLinkCatalogo" role="status"></p>
+    </section>
+    <section class="painel-interno" aria-labelledby="tituloGerenciarCatalogo">
+      <h4 class="titulo-painel-interno" id="tituloGerenciarCatalogo"><span class="menu-mais-icone" aria-hidden="true">🕒</span>Gerenciamento</h4>
+      <form id="formAvisoCatalogo">
+        <fieldset disabled>
+          <legend>Aviso e horário de atendimento</legend>
+          <label class="check-linha"><input type="checkbox" name="ativo"> Mostrar aviso ao abrir o cardápio</label>
+          <label class="campo">Mensagem<textarea name="texto" required maxlength="500" rows="3"></textarea></label>
+          <fieldset id="diasAviso"><legend>Horários por dia</legend>
+            <p>Os pedidos seguem estes horários (horário de Brasília). Se o encerramento for antes da abertura, o turno termina no dia seguinte.</p>
+          </fieldset>
+          <button class="btn-primario" type="submit">Salvar aviso e horário</button>
         </fieldset>
-        <button class="btn-primario" type="submit">Salvar aviso e horário</button>
-      </fieldset>
-      <p role="status"></p>
-    </form>
-    <section id="listaSelecaoCatalogo" aria-label="Produtos no cardápio"></section>
+        <p role="status"></p>
+      </form>
+    </section>
+    <section class="painel-interno" aria-labelledby="tituloSelecaoCatalogo">
+      <h4 class="titulo-painel-interno" id="tituloSelecaoCatalogo"><span class="menu-mais-icone" aria-hidden="true">🛒</span>Seleção de produtos</h4>
+      <div id="listaSelecaoCatalogo"></div>
+    </section>
     <div class="modal-acoes">
-      <button type="button" class="btn-primario" id="btnAlternarLinkCatalogo" hidden></button>
-      <button type="button" class="btn-fantasma" id="btnAtualizarLinkCatalogo" hidden>Atualizar situação</button>
       <button type="button" class="btn-fantasma" id="btnFecharLinkCatalogo">Fechar</button>
     </div>
   </div>
@@ -1503,8 +1516,21 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   #statusLinkCatalogo:not(:empty),#mensagemLinkCatalogo:not(:empty){margin:8px 0;font-size:.9rem}
   #statusLinkCatalogo{font-weight:700;color:var(--gold-2)}
   #statusLinkCatalogo[data-ativo="true"]{color:var(--green)}
-  #listaSelecaoCatalogo{border-top:1px solid var(--iron-5);margin:12px 0;padding-top:12px}
-  #listaSelecaoCatalogo h4{margin:0 0 8px;color:var(--gold-2)}
+  .painel-interno{min-width:0;padding:12px;border:1px solid var(--iron-5);border-radius:14px;background:linear-gradient(180deg,#2c2c31,#202024)}
+  .titulo-painel-interno{display:flex;align-items:center;gap:10px;margin:0 0 10px;color:var(--gold-2);font-size:14px}
+  .painel-interno .menu-mais-icone{width:34px;height:34px;flex-basis:34px;font-size:17px}
+  .painel-interno .modal-acoes{flex-wrap:wrap}
+  #abrirVitrineCatalogo{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;color:var(--gold-2);font-weight:800}
+  #inpLinkCatalogo{min-width:0;width:100%;user-select:text;-webkit-user-select:text}
+  #btnCopiarLinkCatalogo{align-self:flex-start;min-height:42px}
+  #formAvisoCatalogo fieldset{min-width:0}
+  #formAvisoCatalogo>fieldset{border:0;margin:0;padding:0}
+  #formAvisoCatalogo>fieldset>legend{padding:0;margin:0 0 8px;font-weight:700}
+  #formAvisoCatalogo button[type=submit]{margin-top:10px}
+  @media(max-width:450px){
+    #diasAviso .turno-catalogo{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #diasAviso .turno-catalogo>.check-linha{grid-column:1/-1}
+  }
   #listaSelecaoCatalogo p{margin:6px 0;color:var(--muted);font-size:.87rem}
   .categorias-selecao-catalogo{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:thin}
   .categorias-selecao-catalogo button{flex:0 0 auto;min-height:38px;padding:6px 13px;border:1px solid var(--iron-5);border-radius:999px;background:#18181a;color:var(--txt);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
@@ -1941,8 +1967,12 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   </div>
 </div>
 <style>
-.backup-perigo{border-top:1px solid var(--red);padding-top:1rem;margin-top:2rem}
-.backup-perigo h4{margin:0 0 .5rem}
+.backup-perigo{border:1px solid var(--red);border-radius:14px;padding:12px;margin-top:8px}
+.backup-perigo .titulo-painel-interno{color:var(--red)}
+.backup-operacoes{display:grid;gap:8px}
+.backup-operacoes button{display:flex;align-items:center;gap:10px;min-height:44px;text-align:left}
+#exclusaoBackup .linha{flex-wrap:wrap}
+#exclusaoCancelar{flex:1 0 auto}
 .backup-dialog{color:inherit;background:#252323;border:1px solid #57514a;border-radius:16px;padding:20px;width:min(92vw,420px);max-height:90dvh;overflow:auto}
 .backup-dialog::backdrop{background:#000b}
 .backup-dialog h3{margin:0 0 1rem}.backup-dialog p{margin:.8rem 0}
@@ -1971,9 +2001,33 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 <h3 id="exclusaoTitulo">Apagar tudo da loja?</h3><p>Esta ação é permanente.</p>
 <label for="exclusaoFrase">Digite <strong>APAGAR TUDO</strong> para habilitar a exclusão.</label>
 <input type="text" id="exclusaoFrase" autocomplete="off" autocapitalize="characters" spellcheck="false">
-<div class="linha"><button type="button" class="btn-fantasma" id="exclusaoCancelar">Cancelar</button><button type="button" class="btn-fantasma" style="color:var(--red)" id="exclusaoFinal" disabled>Apagar definitivamente</button></div>
+<div class="linha"><button type="button" class="btn-primario" id="exclusaoCancelar">Cancelar</button><button type="button" class="btn-fantasma" style="color:var(--red)" id="exclusaoFinal" disabled>Apagar definitivamente</button></div>
 </dialog>
-<div id="modalBackup" class="modal"><div class="modal-box"><h3>💾 Backup</h3><div class="aviso-copia">⚠️ Faça backup regularmente!</div><div class="modal-acoes" style="flex-direction:column"><button type="button" class="btn-primario" id="btnExportar">📤 Exportar backup (JSON)</button><button type="button" class="btn-primario" id="btnExportarExcel">📊 Exportar Excel completo (.xlsx)</button><button type="button" class="btn-primario" id="btnExcelPeriodo">Exportar Excel por período</button><button type="button" class="btn-primario" id="btnImportar">📥 Importar</button><button type="button" class="btn-fantasma" id="btnFecharBackup">Fechar</button></div><input type="file" id="inputImport" accept=".json" style="display:none"><textarea class="textarea-copia" id="textareaBackup" style="display:none;min-height:150px"></textarea><div class="modal-acoes" id="acoesBackupExport" style="display:none"><button type="button" class="btn-primario" id="btnCopiarBackup">📋 Copiar backup</button><button type="button" class="btn-fantasma" id="btnFecharBackupExp">Fechar</button></div><section class="backup-perigo"><h4>Zona de exclusão</h4><button type="button" class="btn-fantasma" id="btnLimparTudo" style="border-color:var(--red);color:var(--red)">🗑️ Apagar TUDO</button></section></div></div>
+<div id="modalBackup" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloBackup">
+  <div class="modal-box">
+    <h3 id="tituloBackup">💾 Backup</h3>
+    <section class="painel-interno" aria-labelledby="tituloArquivosBackup">
+      <h4 class="titulo-painel-interno" id="tituloArquivosBackup"><span class="menu-mais-icone" aria-hidden="true">📁</span>Arquivos de backup</h4>
+      <div class="backup-operacoes">
+        <button type="button" class="btn-fantasma" id="btnExportar"><span aria-hidden="true">📤</span>Exportar backup (JSON)</button>
+        <button type="button" class="btn-fantasma" id="btnExportarExcel"><span aria-hidden="true">📊</span>Exportar Excel completo (.xlsx)</button>
+        <button type="button" class="btn-fantasma" id="btnExcelPeriodo"><span aria-hidden="true">📅</span>Exportar Excel por período</button>
+        <button type="button" class="btn-fantasma" id="btnImportar"><span aria-hidden="true">📥</span>Importar</button>
+      </div>
+      <input type="file" id="inputImport" accept=".json" style="display:none">
+      <textarea class="textarea-copia" id="textareaBackup" style="display:none;min-height:150px"></textarea>
+      <div class="modal-acoes" id="acoesBackupExport" style="display:none">
+        <button type="button" class="btn-primario" id="btnCopiarBackup">📋 Copiar backup</button>
+        <button type="button" class="btn-fantasma" id="btnFecharBackupExp">Fechar</button>
+      </div>
+    </section>
+    <section class="painel-interno backup-perigo" aria-labelledby="tituloPerigoBackup">
+      <h4 class="titulo-painel-interno" id="tituloPerigoBackup"><span class="menu-mais-icone" aria-hidden="true">⚠️</span>Zona de exclusão</h4>
+      <button type="button" class="btn-fantasma" id="btnLimparTudo" style="border-color:var(--red);color:var(--red)">🗑️ Apagar TUDO</button>
+    </section>
+    <div class="modal-acoes"><button type="button" class="btn-fantasma" id="btnFecharBackup">Fechar</button></div>
+  </div>
+</div>
 
 <div id="modalPrinter" class="modal"><div class="modal-box"><h3>🖨️ Impressora</h3><div class="aviso-copia" style="background:rgba(160,110,229,.12);border-color:rgba(160,110,229,.4);color:#c9a8f0"><b>Impressora térmica 58/80mm</b><br>Bluetooth BLE: conectar pelo botão abaixo. Bluetooth clássico pareado no Windows: escolha a porta COM. USB ligado ao PC: use a impressão do Windows/Chrome.</div><div class="printer-status" id="printerStatus">🖨️ Desconectada</div><div class="campo"><label>Largura</label><select id="selLarguraPapel"><option value="32">58mm</option><option value="48">80mm</option></select></div><label class="check-linha"><input type="checkbox" id="chkAutoPrint"><span>⚡ Imprimir AUTO</span></label><div class="modal-acoes"><button type="button" class="btn-primario" id="btnConectarPrinter">🔗 Bluetooth BLE</button><button type="button" class="btn-primario" id="btnConectarSerial">🔗 Bluetooth clássico / COM</button></div><div class="modal-acoes"><button type="button" class="btn-fantasma" id="btnDesconectarPrinter">Desconectar</button><button type="button" class="btn-fantasma" id="btnFecharPrinter">Fechar</button></div></div></div>
 
@@ -6507,7 +6561,7 @@ async function renderListaBackupsArquivados(){
   })});
   atualizarSelecaoBackups();
 }
-function injetarListaNoModalBackup(){const modal=document.getElementById('modalBackup');if(!modal)return;if(modal.querySelector('#listaBackupsArquivados'))return;const box=modal.querySelector('.modal-box');if(!box)return;const secao=document.createElement('div');secao.innerHTML=`<div style="border-top:1px solid #3a3a3f;margin:4px 0 12px;padding-top:12px"><div style="font-size:12px;font-weight:800;color:#f0c862;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;display:flex;align-items:center;gap:6px">📦 Backups compartilhados</div><div style="background:rgba(63,185,114,.08);border-left:3px solid #3fb972;padding:8px 10px;border-radius:6px;font-size:11px;color:#3fb972;margin-bottom:10px;line-height:1.4">✅ Cópias de segurança. <b>Não apagam nada do app.</b></div><div style="font-size:11px;color:#96908a;margin:0 0 10px">Cada compra confirmada e o backup semanal ficam no Supabase e aparecem nos aparelhos conectados. Se a conexão cair, o backup não é criado e o app avisa que o Supabase não confirmou.</div><button type="button" id="btnFazerBackupAgora" style="width:100%;background:linear-gradient(180deg,#4d9de5,#2871b8);color:#fff;border:0;border-radius:10px;padding:11px;font-weight:800;font-family:inherit;font-size:12px;cursor:pointer;text-transform:uppercase;margin-bottom:10px">📸 Fazer backup agora</button><div class="backup-selecao-acoes"><button type="button" id="btnSelecionarBackups" class="btn-fantasma" aria-pressed="false" disabled>Selecionar</button><button type="button" id="btnExcluirBackupsSelecionados" class="btn-fantasma" hidden disabled>Excluir selecionados</button><span id="totalBackupsSelecionados" role="status" hidden></span></div><div id="listaBackupsArquivados" style="max-height:280px;overflow-y:auto"></div></div>`;const acoes=box.querySelector('.modal-acoes');if(acoes)box.insertBefore(secao,acoes);else box.appendChild(secao);instalarSelecaoBackups();document.getElementById('btnFazerBackupAgora').addEventListener('click',async()=>{if(!souGerente())return toast('🔒 Só o gerente');toast('⏳ Criando backup...');const reg=await BackupSys.salvar('manual');if(reg&&reg.compartilhado){toast('✅ Backup salvo no Supabase: '+reg.dataFmt);renderListaBackupsArquivados()}else{toast('❌ O Supabase não confirmou o backup. Nenhuma cópia local foi criada.')}})}
+function injetarListaNoModalBackup(){const modal=document.getElementById('modalBackup');if(!modal)return;if(modal.querySelector('#listaBackupsArquivados'))return;const box=modal.querySelector('.modal-box');if(!box)return;const secao=document.createElement('section');secao.className='painel-interno';secao.setAttribute('aria-labelledby','tituloBackupsCompartilhados');secao.innerHTML=`<h4 id="tituloBackupsCompartilhados" class="titulo-painel-interno"><span class="menu-mais-icone" aria-hidden="true">📦</span>Backups compartilhados</h4><div style="background:rgba(63,185,114,.08);border-left:3px solid #3fb972;padding:8px 10px;border-radius:6px;font-size:11px;color:#3fb972;margin-bottom:10px;line-height:1.4">✅ Cópias de segurança. <b>Não apagam nada do app.</b></div><div style="font-size:11px;color:#96908a;margin:0 0 10px">Cada compra confirmada e o backup semanal ficam no Supabase e aparecem nos aparelhos conectados. Se a conexão cair, o backup não é criado e o app avisa que o Supabase não confirmou.</div><button type="button" id="btnFazerBackupAgora" style="width:100%;background:linear-gradient(180deg,#4d9de5,#2871b8);color:#fff;border:0;border-radius:10px;padding:11px;font-weight:800;font-family:inherit;font-size:12px;cursor:pointer;text-transform:uppercase;margin-bottom:10px">📸 Fazer backup agora</button><div class="backup-selecao-acoes"><button type="button" id="btnSelecionarBackups" class="btn-fantasma" aria-pressed="false" disabled>Selecionar</button><button type="button" id="btnExcluirBackupsSelecionados" class="btn-fantasma" hidden disabled>Excluir selecionados</button><span id="totalBackupsSelecionados" role="status" hidden></span></div><div id="listaBackupsArquivados" style="max-height:280px;overflow-y:auto"></div>`;box.insertBefore(secao,box.querySelector('.backup-perigo'));instalarSelecaoBackups();document.getElementById('btnFazerBackupAgora').addEventListener('click',async()=>{if(!souGerente())return toast('🔒 Só o gerente');toast('⏳ Criando backup...');const reg=await BackupSys.salvar('manual');if(reg&&reg.compartilhado){toast('✅ Backup salvo no Supabase: '+reg.dataFmt);renderListaBackupsArquivados()}else{toast('❌ O Supabase não confirmou o backup. Nenhuma cópia local foi criada.')}})}
 function instalarSelecaoBackups(){
   document.getElementById('btnSelecionarBackups').addEventListener('click',function(){
     if(!souGerente()||buscandoBackups||excluindoBackups)return;
@@ -8883,9 +8937,11 @@ window.salvarVendaManual = async function() {
       const avulsa = grupo.aba === 'despesas';
       const titulo = avulsa ? nota.descricao || nota.fornecedor || 'Despesa' :
         nota.nf ? 'NF ' + nota.nf : nota.fornecedor || nota.descricao || 'Compra';
-      const situacao = avulsa ? api?.situacaoVencimento?.(nota.vencimento, hoje).situacao : '';
+      const situacao = api?.situacaoVencimento?.(nota.vencimento, hoje).situacao;
       el.dataset.situacao = situacao || '';
-      const prefixo = avulsa ? textoAvisoDespesa(nota, situacao, api) : 'A pagar: ';
+      let prefixo = 'A pagar: ';
+      if (avulsa) prefixo = textoAvisoDespesa(nota, situacao, api);
+      else if (situacao === 'vencido') prefixo = 'Vencida em ' + api.formatarData(nota.vencimento).slice(0, 5) + ': ';
       const vencimento = avulsa && (situacao === 'proximo' || situacao === 'futuro') ?
         ' · Vence em ' + api.formatarData(nota.vencimento) : '';
       const outras = contas.length - 1;
