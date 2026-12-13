@@ -1,4 +1,4 @@
-const CACHE = 'rei-da-chapa-v0.1.15';
+const CACHE = 'rei-da-chapa-v0.1.16';
 const CACHE_PREFIX = 'rei-da-chapa';
 
 self.addEventListener('install', e => {
