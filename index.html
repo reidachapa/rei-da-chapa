@@ -1111,11 +1111,6 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   @media(max-width:380px){#modalConfirmarExcluirBackup .backup-confirm-box{padding:22px 16px 18px}}
 </style>
 <style>
-#diasAviso .turno-catalogo {display:grid;grid-template-columns:1fr minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;margin-top:8px}
-#diasAviso .turno-catalogo input[type=time] {width:100%;min-width:0}
-#diasAviso .turno-catalogo input:disabled {opacity:.5}
-</style>
-<style>
 .compra-vinculo-produto {display:grid;gap:4px;min-width:0;margin:0 0 7px;color:var(--muted);font-size:11px}
 .compra-vinculo-produto input,.compra-vinculo-produto select {width:100%;min-width:0;box-sizing:border-box;padding:7px;background:#181819;color:var(--txt);border:1px solid var(--iron-5);border-radius:8px;font:inherit}
 .compra-vinculo-produto .ic-saldo-produto {white-space:nowrap;font-size:10px;color:var(--gold-2);overflow:auto}
@@ -1461,38 +1456,45 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 <div id="modalLinkCatalogo" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloLinkCatalogo">
   <div class="modal-box">
     <h3 id="tituloLinkCatalogo" tabindex="-1">🔗 Link do catálogo</h3>
-    <section class="painel-interno" aria-labelledby="tituloSituacaoCatalogo">
-      <h4 class="titulo-painel-interno" id="tituloSituacaoCatalogo"><span class="menu-mais-icone" aria-hidden="true">📡</span>Situação do catálogo</h4>
+    <div class="catalogo-abas" role="tablist" aria-label="Configurações do catálogo">
+      <button type="button" role="tab" id="abaLinkCatalogo" aria-controls="painelLinkCatalogo" aria-selected="true">Link</button>
+      <button type="button" role="tab" id="abaHorariosCatalogo" aria-controls="painelHorariosCatalogo" aria-selected="false" tabindex="-1">Horários</button>
+      <button type="button" role="tab" id="abaProdutosCatalogo" aria-controls="painelProdutosCatalogo" aria-selected="false" tabindex="-1">Produtos</button>
+    </div>
+    <section id="painelLinkCatalogo" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaLinkCatalogo" tabindex="0">
+      <h4 class="titulo-painel-interno"><span class="menu-mais-icone" aria-hidden="true">📡</span>Situação do catálogo</h4>
       <p id="statusLinkCatalogo" role="status"></p>
       <div id="campoLinkCatalogo" class="campo" hidden>
-        <a id="abrirVitrineCatalogo" target="_blank" rel="noopener noreferrer" aria-label="Catálogo público (abre em nova aba)">Catálogo público ↗</a>
         <label for="inpLinkCatalogo">Endereço para enviar aos clientes</label>
         <input type="url" id="inpLinkCatalogo" spellcheck="false" readonly>
-        <button type="button" class="btn-fantasma" id="btnCopiarLinkCatalogo">Copiar link</button>
+        <div class="catalogo-acoes catalogo-atalhos">
+          <a id="abrirVitrineCatalogo" class="btn-fantasma" target="_blank" rel="noopener noreferrer" aria-label="Abrir cardápio (nova aba)">Abrir cardápio <span aria-hidden="true">↗</span></a>
+          <button type="button" class="btn-fantasma" id="btnCopiarLinkCatalogo">Copiar link</button>
+        </div>
       </div>
-      <div class="modal-acoes">
+      <div class="catalogo-acoes">
         <button type="button" class="btn-primario" id="btnAlternarLinkCatalogo" hidden></button>
         <button type="button" class="btn-fantasma" id="btnAtualizarLinkCatalogo" hidden>Atualizar situação</button>
       </div>
       <p id="mensagemLinkCatalogo" role="status"></p>
     </section>
-    <section class="painel-interno" aria-labelledby="tituloGerenciarCatalogo">
-      <h4 class="titulo-painel-interno" id="tituloGerenciarCatalogo"><span class="menu-mais-icone" aria-hidden="true">🕒</span>Gerenciamento</h4>
+    <section id="painelHorariosCatalogo" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaHorariosCatalogo" tabindex="0" hidden>
       <form id="formAvisoCatalogo">
         <fieldset disabled>
           <legend>Aviso e horário de atendimento</legend>
           <label class="check-linha"><input type="checkbox" name="ativo"> Mostrar aviso ao abrir o cardápio</label>
-          <label class="campo">Mensagem<textarea name="texto" required maxlength="500" rows="3"></textarea></label>
-          <fieldset id="diasAviso"><legend>Horários por dia</legend>
-            <p>Os pedidos seguem estes horários (horário de Brasília). Se o encerramento for antes da abertura, o turno termina no dia seguinte.</p>
-          </fieldset>
+          <label class="campo">Mensagem<textarea name="texto" required maxlength="500" rows="2"></textarea></label>
+          <p id="orientacaoHorarioCatalogo">Horário de Brasília. Se a hora de fechar for anterior à de abrir, o turno termina no dia seguinte.</p>
+          <table class="catalogo-horarios" aria-label="Horários por dia" aria-describedby="orientacaoHorarioCatalogo">
+            <thead><tr><th scope="col">Dia</th><th scope="col">Abre</th><th scope="col">Fecha</th></tr></thead>
+            <tbody id="diasAviso"></tbody>
+          </table>
           <button class="btn-primario" type="submit">Salvar aviso e horário</button>
         </fieldset>
         <p role="status"></p>
       </form>
     </section>
-    <section class="painel-interno" aria-labelledby="tituloSelecaoCatalogo">
-      <h4 class="titulo-painel-interno" id="tituloSelecaoCatalogo"><span class="menu-mais-icone" aria-hidden="true">🛒</span>Seleção de produtos</h4>
+    <section id="painelProdutosCatalogo" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaProdutosCatalogo" tabindex="0" hidden>
       <div id="listaSelecaoCatalogo"></div>
     </section>
     <div class="modal-acoes">
@@ -1514,30 +1516,52 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
 <style>
   #menuLinkCatalogo[hidden],#modalLinkCatalogo [hidden],#histPaginacao[hidden]{display:none!important}
   #statusLinkCatalogo:not(:empty),#mensagemLinkCatalogo:not(:empty){margin:8px 0;font-size:.9rem}
-  #statusLinkCatalogo{font-weight:700;color:var(--gold-2)}
+  #statusLinkCatalogo{font-weight:800;color:var(--gold-2)}
+  #statusLinkCatalogo:not(:empty){padding:8px 10px;background:#1c1c20;border:1px solid var(--iron-5);border-radius:8px}
+  #modalLinkCatalogo>.modal-box{max-height:min(92dvh,calc(100dvh - 24px))}
+  #modalLinkCatalogo .catalogo-aba-painel{min-height:0;overflow:auto}
+  .catalogo-abas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .catalogo-abas button{min-height:44px;border:1px solid var(--iron-5);border-radius:9px;background:#18181a;color:var(--txt);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+  .catalogo-abas [aria-selected="true"]{background:var(--gold-2);border-color:var(--gold-2);color:#1a1206}
+  .catalogo-abas button:focus-visible,#modalLinkCatalogo [role=tabpanel]:focus-visible{outline:2px solid var(--gold-2);outline-offset:-3px}
   #statusLinkCatalogo[data-ativo="true"]{color:var(--green)}
   .painel-interno{min-width:0;padding:12px;border:1px solid var(--iron-5);border-radius:14px;background:linear-gradient(180deg,#2c2c31,#202024)}
   .titulo-painel-interno{display:flex;align-items:center;gap:10px;margin:0 0 10px;color:var(--gold-2);font-size:14px}
   .painel-interno .menu-mais-icone{width:34px;height:34px;flex-basis:34px;font-size:17px}
   .painel-interno .modal-acoes{flex-wrap:wrap}
-  #abrirVitrineCatalogo{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;color:var(--gold-2);font-weight:800}
+  .catalogo-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .catalogo-acoes>*{flex:1 1 113px;min-width:0;min-height:44px}
+  .catalogo-atalhos{margin-top:0}
+  #abrirVitrineCatalogo{display:flex;align-items:center;justify-content:center;gap:4px;text-align:center;text-decoration:none;color:var(--gold-2)}
   #inpLinkCatalogo{min-width:0;width:100%;user-select:text;-webkit-user-select:text}
-  #btnCopiarLinkCatalogo{align-self:flex-start;min-height:42px}
-  #formAvisoCatalogo fieldset{min-width:0}
-  #formAvisoCatalogo>fieldset{border:0;margin:0;padding:0}
+  #formAvisoCatalogo>fieldset{min-width:0;border:0;margin:0;padding:0}
   #formAvisoCatalogo>fieldset>legend{padding:0;margin:0 0 8px;font-weight:700}
   #formAvisoCatalogo button[type=submit]{margin-top:10px}
-  @media(max-width:450px){
-    #diasAviso .turno-catalogo{grid-template-columns:repeat(2,minmax(0,1fr))}
-    #diasAviso .turno-catalogo>.check-linha{grid-column:1/-1}
-  }
-  #listaSelecaoCatalogo p{margin:6px 0;color:var(--muted);font-size:.87rem}
+  #orientacaoHorarioCatalogo{margin:8px 0;color:var(--muted);font-size:12px;line-height:1.4}
+  .catalogo-horarios{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}
+  .catalogo-horarios th,.catalogo-horarios td{padding:4px 2px;border-bottom:1px solid var(--iron-5)}
+  .catalogo-horarios thead th{color:var(--gold-2);font-size:12px}
+  .catalogo-horarios thead th:first-child{width:24%}
+  .catalogo-horarios .check-linha{gap:4px;padding:0;min-height:36px;background:none;border:0;text-transform:none}
+  .catalogo-horarios .check-linha input{flex-shrink:0}
+  .catalogo-horarios input[type=time]{width:100%;min-width:0;padding:4px;min-height:36px;color-scheme:dark;font-variant-numeric:tabular-nums}
+  .catalogo-horarios input:disabled{opacity:.5}
+  #painelProdutosCatalogo{display:flex;flex-direction:column}
+  #listaSelecaoCatalogo{display:flex;flex-direction:column;min-height:0;gap:6px}
+  #listaSelecaoCatalogo p{margin:0;color:var(--muted);font-size:.87rem}
+  #listaSelecaoCatalogo p:empty{display:none}
+  .catalogo-rolagem-produtos{min-height:80px;max-height:36dvh;overflow:auto;scrollbar-width:thin}
+  .catalogo-rolagem-produtos:focus-visible{outline:2px solid var(--gold-2);outline-offset:-2px}
+  .catalogo-lista-produtos{min-width:0;border:0;margin:0;padding:0}
+  #listaSelecaoCatalogo .catalogo-produto-selecao{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,35%);align-items:center;gap:8px;padding:7px 6px;min-height:44px;text-transform:none}
+  .catalogo-produto-nome,.catalogo-produto-estoque{min-width:0;overflow-wrap:anywhere}
+  .catalogo-produto-nome small{display:block;margin-top:2px;color:var(--muted)}
+  .catalogo-produto-estoque{text-align:right;color:var(--gold-2);font-size:11px}
+  .catalogo-rodape-produtos{flex-shrink:0;padding-top:6px;border-top:1px solid var(--iron-5)}
   .categorias-selecao-catalogo{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:thin}
   .categorias-selecao-catalogo button{flex:0 0 auto;min-height:38px;padding:6px 13px;border:1px solid var(--iron-5);border-radius:999px;background:#18181a;color:var(--txt);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
   .categorias-selecao-catalogo button[aria-pressed="true"]{border-color:var(--gold-2);background:var(--gold-2);color:#1a1206}
   .categorias-selecao-catalogo button:focus-visible{outline:2px solid var(--gold-2);outline-offset:2px}
-  #listaSelecaoCatalogo fieldset{border:0;padding:0;margin:0}
-  #listaSelecaoCatalogo .check-linha{display:flex;align-items:center;gap:8px;padding:7px 0}
   #mensagemLinkCatalogo{color:var(--muted)}
   .controle-juros-compra,.modo-juros-compra{display:flex;align-items:center;gap:6px}
   #linhaJurosCompra .modo-juros-compra button{min-height:32px;border:1px solid var(--iron-5);border-radius:6px;background:#18181a;color:var(--txt);font:inherit;font-weight:800;padding:3px 8px;cursor:pointer}
@@ -2539,7 +2563,12 @@ $('#caixaAtualizar').addEventListener('click', abrirCaixaMensal);
     var modal=modalAbertoNoTopo();
     if(modal&&modal.id==='modalConfirmarSaida'){protegerVolta();return true}
     if(modal&&modal.id==='modalConfirmarAtualizacao'&&modal.classList.contains('atualizando')){protegerVolta();return true}
-    if(modal){modal.classList.remove('aberto');protegerVolta();return true}
+    if(modal){
+      if(modal.id==='modalLinkCatalogo')document.getElementById('btnFecharLinkCatalogo').click();
+      else modal.classList.remove('aberto');
+      protegerVolta();
+      return true;
+    }
     var ativa=document.querySelector('.view.ativo');
     var atual=ativa?ativa.id.replace(/^view-/,''):'vendas';
     if(atual!=='vendas'){
@@ -14349,7 +14378,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 <script src="catalogo-pedidos-pdv.js"></script>
 <script src="cardapio/aviso.js"></script>
 <script src="tarifas-entrega-pdv.js"></script>
-<script src="catalogo-config-pdv.js"></script>
+<script src="catalogo-config-pdv.js?v=abas1"></script>
 <script>
   window.catalogoPedidosPDV=window.CatalogoPedidosPDV?.iniciarPDV({
     endpoint:SUPABASE_URL+'/functions/v1/rei-catalogo-pedidos',

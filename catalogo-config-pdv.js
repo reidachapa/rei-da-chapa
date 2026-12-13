@@ -11,6 +11,32 @@
     };
     const entrada = obter('menuLinkCatalogo');
     const modal = obter('modalLinkCatalogo');
+    const abas = [...(modal.querySelectorAll?.('[role=tab]') ?? [])];
+    const paineis = abas.map(aba => obter(aba.getAttribute('aria-controls')));
+    function selecionarAba(indice) {
+      abas.forEach((aba, i) => {
+        const ativa = i === indice;
+        aba.setAttribute('aria-selected', String(ativa));
+        aba.tabIndex = ativa ? 0 : -1;
+        paineis[i].hidden = !ativa;
+      });
+    }
+    abas.forEach((aba, i) => {
+      aba.addEventListener('click', () => selecionarAba(i));
+      aba.addEventListener('keydown', evento => {
+        let indice;
+        switch (evento.key) {
+          case 'ArrowLeft': indice = (i + abas.length - 1) % abas.length; break;
+          case 'ArrowRight': indice = (i + 1) % abas.length; break;
+          case 'Home': indice = 0; break;
+          case 'End': indice = abas.length - 1; break;
+          default: return;
+        }
+        evento.preventDefault();
+        selecionarAba(indice);
+        abas[indice].focus();
+      });
+    });
     const status = obter('statusLinkCatalogo');
     const mensagem = obter('mensagemLinkCatalogo');
     const campo = obter('campoLinkCatalogo');
@@ -133,7 +159,6 @@
     }
 
     function criarControlesSelecao() {
-      const orientacao = elemento('p', '', 'Marque os produtos que os clientes poderão pedir e salve a seleção.');
       const campoBusca = elemento('div', 'campo');
       const rotulo = elemento('label', '', 'Buscar produto');
       const busca = elemento('input');
@@ -144,16 +169,18 @@
       categoria.setAttribute('role', 'group');
       categoria.setAttribute('aria-label', 'Filtrar por categoria');
       campoBusca.append(rotulo, categoria);
-      const lista = elemento('fieldset');
+      const rolagem = elemento('div', 'catalogo-rolagem-produtos');
+      rolagem.tabIndex = 0;
+      rolagem.setAttribute('role', 'region');
+      rolagem.setAttribute('aria-label', 'Lista de produtos');
+      const lista = elemento('fieldset', 'catalogo-lista-produtos');
+      rolagem.append(lista);
       lista.setAttribute('aria-label', 'Produtos disponíveis para incluir');
-      lista.style.maxHeight = '36vh';
-      lista.style.overflowY = 'auto';
-      lista.style.minWidth = '0';
       const contador = elemento('p');
       contador.setAttribute('aria-live', 'polite');
       const mensagem = elemento('p');
       mensagem.setAttribute('role', 'status');
-      const acoes = elemento('div', 'modal-acoes');
+      const acoes = elemento('div', 'catalogo-acoes');
       const salvar = elemento('button', 'btn-primario', 'Salvar seleção');
       const recarregar = elemento('button', 'btn-fantasma', 'Recarregar seleção');
       salvar.type = recarregar.type = 'button';
@@ -161,7 +188,9 @@
       salvar.addEventListener('click', () => consultarSelecao(true));
       recarregar.addEventListener('click', () => consultarSelecao());
       acoes.append(salvar, recarregar);
-      painelSelecao.replaceChildren(orientacao, campoBusca, lista, contador, mensagem, acoes);
+      const rodape = elemento('div', 'catalogo-rodape-produtos');
+      rodape.append(contador, mensagem, acoes);
+      painelSelecao.replaceChildren(campoBusca, rolagem, rodape);
       return { busca, categoria, filtro: '', botoesCategoria: [], lista, contador, mensagem, salvar, recarregar };
     }
 
@@ -178,7 +207,7 @@
         textoBusca(`${produto.nome} ${produto.categoria}`).includes(termo));
       if (!produtos.length) controles.lista.append(elemento('p', '', termo || filtro ? 'Nenhum produto encontrado.' : 'Nenhum produto para selecionar.'));
       for (const produto of produtos) {
-        const rotulo = elemento('label', 'check-linha');
+        const rotulo = elemento('label', 'check-linha catalogo-produto-selecao');
         const campo = elemento('input');
         campo.type = 'checkbox';
         campo.value = produto.id;
@@ -194,11 +223,13 @@
           }
           desenharContagem();
         });
-        const descricao = produto.categoria ? `${produto.nome} · ${produto.categoria}` : produto.nome;
+        const identidade = elemento('span', 'catalogo-produto-nome');
+        identidade.append(elemento('strong', '', produto.nome));
+        if (produto.categoria) identidade.append(elemento('small', '', produto.categoria));
         const qtd = produto.quantidadeDisponivel;
         const estoque = qtd === null ? 'Sem controle de estoque' : qtd === undefined ? 'Saldo indisponível'
           : qtd === 0 ? 'Esgotado (0)' : qtd === 1 ? '1 unidade disponível' : `${qtd} unidades disponíveis`;
-        rotulo.append(campo, elemento('span', '', descricao + ' · ' + estoque));
+        rotulo.append(campo, identidade, elemento('span', 'catalogo-produto-estoque', estoque));
         controles.lista.append(rotulo);
       }
     }
@@ -283,20 +314,23 @@
     const turnos = [];
     if (formAviso) {
       for (const dia of root.AvisoCatalogo.dias) {
-        const linha = elemento('div', 'turno-catalogo');
+        const linha = elemento('tr');
+        const diaDaSemana = elemento('th');
+        diaDaSemana.setAttribute('scope', 'row');
         const label = elemento('label', 'check-linha');
         const aberto = elemento('input');
         aberto.type = 'checkbox';
         label.append(aberto, elemento('span', '', dia));
-        linha.append(label);
+        diaDaSemana.append(label);
+        linha.append(diaDaSemana);
         function campoHora(titulo) {
-          const rotulo = elemento('label', 'campo', titulo);
-          const input = elemento('input');
+          const celula = elemento('td');
+          const input = elemento('input', 'reg-input');
           input.type = 'time';
           input.required = true;
           input.setAttribute('aria-label', titulo + ' · ' + dia);
-          rotulo.append(input);
-          linha.append(rotulo);
+          celula.append(input);
+          linha.append(celula);
           return input;
         }
         const inicio = campoHora('Abertura');
@@ -364,6 +398,7 @@
       obter('modalMaisMenu').classList.remove('aberto');
       dados = null;
       mensagem.textContent = '';
+      selecionarAba(0);
       modal.classList.add('aberto');
       obter('tituloLinkCatalogo').focus();
       return Promise.all([requisitar('settings'), consultarSelecao(), editarAviso()]);
@@ -383,7 +418,11 @@
     });
     obter('btnFecharLinkCatalogo').addEventListener('click', fechar);
     modal.addEventListener('click', evento => { if (evento.target === modal) fechar(); });
-    modal.addEventListener('keydown', evento => { if (evento.key === 'Escape') fechar(); });
+    modal.addEventListener('keydown', evento => {
+      if (evento.key !== 'Escape') return;
+      evento.preventDefault();
+      fechar();
+    });
     desenhar();
     return { desenhar };
   }
