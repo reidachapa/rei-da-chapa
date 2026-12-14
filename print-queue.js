@@ -79,7 +79,7 @@
       'id', 'numero', 'numeroDia', 'data', 'finalizadoEm', 'horarioInformado', 'tipo', 'cliente', 'clienteNumero',
       'telefone', 'endereco', 'enderecoNumero', 'enderecoBairro', 'motoboyNome', 'obs',
       'subtotal', 'subtotalBruto', 'descontoPedido', 'desconto', 'jurosPedido', 'taxaEntrega', 'total',
-      'pagamento', 'pagamentos', 'pago', 'troco'
+      'pagamento', 'pagamentos', 'pago', 'troco', 'catalogoReferenciaPublica'
     ];
     const ticket = {};
     campos.forEach(campo => {
