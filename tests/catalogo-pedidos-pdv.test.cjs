@@ -293,7 +293,8 @@ test('fila destaca a referência legada, total, status e ação principal sem tr
   const h = interfacePDV();
   await h.elemento('btnAtualizarPedidosCatalogo').clicar();
   const [cartao] = h.elemento('listaPedidosCatalogo').filhos;
-  const [topo, status, itens, acoes] = cartao.filhos;
+  const [topo, itens, acoes] = cartao.filhos;
+  const status = topo.filhos[2];
   assert.equal(topo.filhos[0].textContent, 'Pedido RC-7ZQF');
   assert.equal(topo.filhos[1].filhos[1].textContent, 'R$ 14');
   assert.equal(status.textContent, 'Aguardando confirmação');

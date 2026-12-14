@@ -163,4 +163,46 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
     itens:[{produtoId:'garrafa',quantidade:5,fardo:12,adicionais:[]}]})).code,'ESTOQUE_ALTERADO');
   assert.equal(await unidades('garrafa'),55);
 
+  await db.exec('reset role');
+  await migrar('20261213042000_rei_tarifas_entrega.sql');
+  await migrar('20261214010000_rei_catalogo_referencia_diaria.sql');
+  await db.exec(`
+    create function app_internal.horario_ficticio() returns trigger language plpgsql as $$
+    begin new.criado_em := current_setting('teste.horario')::timestamptz; return new; end $$;
+    create trigger aa_horario_ficticio before insert on app_internal.rei_catalogo_pedidos
+    for each row execute function app_internal.horario_ficticio();
+    truncate app_internal.rei_catalogo_limites;
+    set teste.horario = '2026-12-14 09:29:59+00';
+    set role service_role;
+  `);
+  const legado=(await chamar('create',misto)).pedido;
+  assert.equal(legado.referencia,cotado.referencia);
+  assert.equal(legado.referenciaPublica,undefined);
+  const a=pedido(1), b=pedido(1);
+  const [ra,rb,reenvio]=await Promise.all([chamar('create',a),chamar('create',b),chamar('create',a)]);
+  assert.deepEqual(ra.pedido,reenvio.pedido);
+  assert.deepEqual([ra.pedido.referenciaPublica.numero,rb.pedido.referenciaPublica.numero].sort(),[1,2]);
+  assert.equal(ra.pedido.referenciaPublica.dataOperacional,'2026-12-13');
+  await db.exec("set teste.horario = '2026-12-14 09:30:00+00'");
+  const c=pedido(1);
+  const primeiro=(await chamar('create',c)).pedido;
+  assert.deepEqual(primeiro.referenciaPublica,{numero:1,dataOperacional:'2026-12-14'});
+  assert.deepEqual((await chamar('create',a)).pedido.referenciaPublica,ra.pedido.referenciaPublica);
+  const posseCurta={id:primeiro.id,claimToken:randomUUID()};
+  const recebido=(await chamar('claim',posseCurta,true)).pedido;
+  assert.deepEqual(recebido.referenciaPublica,primeiro.referenciaPublica);
+  loja.pedidos.push({id:recebido.id,numero:900,numeroDia:23,catalogoReferencia:recebido.referencia,catalogoPosse:recebido.provaPosse});
+  await db.query("update public.estado set dados=$1 where id='atual'",[JSON.stringify({porLoja:{l1:loja}})]);
+  const confirmado=(await db.query("select dados #> '{porLoja,l1,pedidos}' pedidos from public.estado where id='atual'")).rows[0].pedidos.at(-1);
+  assert.equal(confirmado.numero,900);
+  assert.equal(confirmado.numeroDia,23);
+  assert.deepEqual(confirmado.catalogoReferenciaPublica,primeiro.referenciaPublica);
+  assert.deepEqual(await chamar('complete',posseCurta,true),{ok:true});
+
+  await db.exec('reset role');
+  const gravado = (await db.query("insert into app_internal.rei_vendas_historico(loja_id,pedido_id,dados) values('l1',$1,$2) returning dados",
+    [recebido.id, JSON.stringify(loja.pedidos.at(-1))])).rows[0].dados;
+  assert.deepEqual(gravado.catalogoReferenciaPublica,primeiro.referenciaPublica);
+  assert.equal(gravado.numeroDia,23);
+
 });

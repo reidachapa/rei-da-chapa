@@ -763,6 +763,12 @@
     carregarCardapio();
   }
 
+  function referenciaDoPedido(pedido) {
+    const ref = pedido.referenciaPublica;
+    if (!Number.isSafeInteger(ref?.numero) || ref.numero < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(ref.dataOperacional)) return pedido.referencia;
+    return '#' + ref.numero + ' · ' + ref.dataOperacional.split('-').reverse().join('/');
+  }
+
   function linkWhatsApp(pedido) {
     if (!pedido || !/^[a-z0-9-]{3,32}$/i.test(pedido.referencia) ||
         !Number.isSafeInteger(pedido.total) || !Array.isArray(pedido.itens)) {
@@ -775,7 +781,7 @@
       return linha.quantidade + ' × ' + linha.nome + formato + (nomes ? ' (+ ' + nomes + ')' : '') +
         ' — ' + moeda(unitario * linha.quantidade);
     });
-    const mensagem = ['Olá! Fiz o pedido ' + pedido.referencia + ' pelo cardápio da Rei da Chapa.',
+    const mensagem = ['Olá! Fiz o pedido ' + referenciaDoPedido(pedido) + ' pelo cardápio da Rei da Chapa.',
       '', ...linhas, '', 'Total dos itens: ' + moeda(pedido.total), '',
       'Podemos continuar o atendimento por aqui?'].join('\n');
     return 'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent(mensagem);
@@ -812,7 +818,7 @@
         })),
       });
       const link = linkWhatsApp(pedido);
-      porId('receiptRef').textContent = pedido.referencia;
+      porId('receiptRef').textContent = pedido.referenciaPublica ? 'Pedido ' + referenciaDoPedido(pedido) : pedido.referencia;
       porId('receiptWhatsapp').href = link;
       porId('receipt').hidden = false;
       carrinho.clear();

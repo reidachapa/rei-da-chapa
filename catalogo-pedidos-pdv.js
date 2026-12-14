@@ -99,12 +99,18 @@
     }
   }
 
+  function rotuloReferenciaPublica(ref, incluirData = true) {
+    if (!Number.isSafeInteger(ref?.numero) || ref.numero < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(ref.dataOperacional)) return '';
+    return 'Pedido #' + ref.numero + (incluirData ? ' · ' + ref.dataOperacional.split('-').reverse().join('/') : '');
+  }
+
   function iniciarPDV(pdv) {
     const doc = document;
     const botao = doc.getElementById('btnPedidosCatalogo');
     const modal = doc.getElementById('modalPedidosCatalogo');
     const lista = doc.getElementById('listaPedidosCatalogo');
     const mensagem = doc.getElementById('statusPedidosCatalogo');
+    const detalhesAbertos = new Set();
     const referencia = doc.getElementById('referenciaPedidoCatalogo');
     const limpar = doc.getElementById('btnLimpar');
     const bloqueios = window.navigator.locks;
@@ -230,7 +236,7 @@
         const atual = doc.createElement('div');
         atual.className = 'catalogo-pedido-card';
         const titulo = doc.createElement('strong');
-        titulo.textContent = `Pedido ${atendimento.referencia || 'do cardápio'} neste aparelho`;
+        titulo.textContent = `${rotuloReferenciaPublica(atendimento.referenciaPublica) || `Pedido ${atendimento.referencia || 'do cardápio'}`} neste aparelho`;
         atual.append(titulo);
         if (atendimento.etapa === 'concluir') {
           atual.append(criarBotao('Sincronizar pedido concluído', sincronizarConclusao));
@@ -242,12 +248,17 @@
       }
       for (const pedido of fila) {
         if (atendimento?.id === pedido.id) continue;
-        const cartao = doc.createElement('article');
+        const cartao = doc.createElement('details');
         cartao.className = 'catalogo-pedido-card';
-        const topo = doc.createElement('header');
+        cartao.open = detalhesAbertos.has(pedido.id);
+        cartao.addEventListener('toggle', () => {
+          if (cartao.open) detalhesAbertos.add(pedido.id);
+          else detalhesAbertos.delete(pedido.id);
+        });
+        const topo = doc.createElement('summary');
         topo.className = 'catalogo-pedido-topo';
-        const titulo = doc.createElement('h4');
-        titulo.textContent = `Pedido ${pedido.referencia}`;
+        const titulo = doc.createElement('strong');
+        titulo.textContent = rotuloReferenciaPublica(pedido.referenciaPublica) || `Pedido ${pedido.referencia}`;
         const total = doc.createElement('p');
         total.className = 'catalogo-pedido-total';
         const valor = doc.createElement('strong');
@@ -258,7 +269,13 @@
         const status = doc.createElement('p');
         status.className = pendente ? 'catalogo-pedido-status catalogo-pedido-aguardando' : 'catalogo-pedido-status';
         status.textContent = pendente ? 'Aguardando confirmação' : 'Em atendimento';
-        cartao.append(topo, status);
+        topo.append(status);
+        cartao.append(topo);
+        if (pedido.referenciaPublica) {
+          const codigo = doc.createElement('small');
+          codigo.textContent = 'Ref. original: ' + pedido.referencia;
+          cartao.append(codigo);
+        }
 
         const itens = doc.createElement('ul');
         itens.className = 'catalogo-pedido-itens';
@@ -376,7 +393,7 @@
         if (atendimento?.etapa === 'concluir') throw new Error('Sincronize a conclusão do pedido já gravado no PDV.');
         if (!atendimento) {
           montarCarrinho(pedido, pdv);
-          guardar({ id: pedido.id, referencia: pedido.referencia, claimToken: crypto.randomUUID(), etapa: 'receber' });
+          guardar({ id: pedido.id, referencia: pedido.referencia, referenciaPublica: pedido.referenciaPublica, claimToken: crypto.randomUUID(), etapa: 'receber' });
         }
         desenhar();
         const resposta = await requisitar(atendimento.etapa === 'receber' ? 'claim' : 'renew', dadosAtivos());
@@ -391,7 +408,7 @@
         const entrega = ['entrega', 'retirada'].includes(recebido.modalidade) && Number.isSafeInteger(recebido.taxaEntrega)
           ? { modalidade: recebido.modalidade, taxaOriginalCentavos: recebido.taxaEntrega, horarioTarifa: recebido.horarioTarifa }
           : null;
-        guardar({ ...atendimento, entrega, referencia: recebido.referencia, etapa: 'conferir', carrinho: itens });
+        guardar({ ...atendimento, entrega, referencia: recebido.referencia, referenciaPublica: recebido.referenciaPublica, etapa: 'conferir', carrinho: itens });
         if (!anexado) carrinhoCompartilhado = pdv.carrinho();
         anexado = true;
         pdv.usarCarrinho({ ...itens });
@@ -400,7 +417,7 @@
         if (Math.round(pdv.totalCarrinho() * 100) !== recebido.total) {
           pdv.aviso('O total do PDV difere do cardápio. Confira os valores antes de finalizar.');
         } else {
-          pdv.aviso(`Pedido ${recebido.referencia} carregado para conferência.`);
+          pdv.aviso(`${rotuloReferenciaPublica(recebido.referenciaPublica) || `Pedido ${recebido.referencia}`} carregado para conferência.`);
         }
       } catch (erro) {
         if (erro.code === 'JA_REGISTRADO' || erro.code === 'PEDIDO_EM_ATENDIMENTO' || erro.status === 404) encerrar();
@@ -447,7 +464,7 @@
       try {
         const { pedido } = await requisitar('renew', dadosAtivos());
         if (!pedido?.provaPosse) throw new Error('A fila não confirmou a posse deste pedido.');
-        return { id: atendimento.id, referencia: atendimento.referencia, provaPosse: pedido.provaPosse };
+        return { id: atendimento.id, referencia: atendimento.referencia, referenciaPublica: pedido.referenciaPublica, provaPosse: pedido.provaPosse };
       } catch (erro) {
         if (erro.code === 'JA_REGISTRADO' || erro.code === 'PEDIDO_EM_ATENDIMENTO' || erro.status === 404) {
           encerrar();
@@ -500,7 +517,7 @@
 
     function desenharCarrinho() {
       referencia.hidden = !anexado || !pdv.disponivel();
-      if (!referencia.hidden) referencia.textContent = `Cardápio · ${atendimento.referencia}`;
+      if (!referencia.hidden) referencia.textContent = `Cardápio · ${rotuloReferenciaPublica(atendimento.referenciaPublica) || atendimento.referencia}`;
       limpar.textContent = anexado ? 'Voltar para a fila do cardápio' : 'Limpar';
       if (anexado) limpar.disabled = trabalhando || atendimento.etapa === 'concluir';
     }
@@ -560,6 +577,6 @@
     };
   }
 
-  return { montarCarrinho, validarSaldo, calcularPreco, iniciarPDV };
+  return { rotuloReferenciaPublica, montarCarrinho, validarSaldo, calcularPreco, iniciarPDV };
 });
 
