@@ -158,7 +158,7 @@ h1, h2, h3 { line-height: 1.08; }
 }
 .product-photo[data-texture="porcoes"]:not(.has-image) { --photo-symbol: "🍟"; }
 .product-info { position: relative; display: flex; flex-direction: column; flex: 1; padding: 12px 12px 13px; }
-.product-name { color: var(--ink); font: bold 19px/1.1 var(--display); letter-spacing: -.022em; }
+.product-name { color: var(--ink); font: bold 19px/1.1 var(--body); font-variant-numeric: lining-nums; letter-spacing: -.022em; }
 .product-description { color: var(--muted); font-size: 12px; line-height: 1.36; padding: 5px 0 12px; flex: 1; }
 .product-card .product-price { color: var(--accent-dark); font-size: 15px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
 .product-card .product-actions {
@@ -233,6 +233,7 @@ h1, h2, h3 { line-height: 1.08; }
 }
 .dialog-body { min-width: 0; padding: 15px 19px 18px; }
 .dialog-body h2 { font: bold 29px/1.1 var(--display); }
+.dialog-body #detailTitle { font-family: var(--body); font-variant-numeric: lining-nums; }
 .dialog-body > p { margin: 4px 0 12px; color: var(--muted); font-size: 13px; }
 .dialog-body #detailAvailability { color: var(--neon); font-weight: 700; }
 .dialog-body #detailAvailability[data-esgotado] { color: var(--accent); }
