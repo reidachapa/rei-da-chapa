@@ -5984,7 +5984,7 @@ async function baixarDoServidor(opcoes){
     renderizar('resumo de vendas',renderStats);
     renderizar('clientes',renderClientes);
     if($('#view-hist')?.classList.contains('ativo'))renderizar('histórico',renderHistorico);
-    renderizar('pães',renderPaes);
+    if(!opcoes?.aposUsoEmpresa || paes.length) renderizar('pães',renderPaes);
     renderizar('ingredientes',renderIngredientes);
     renderizar('lista de pães',popularSelectPaes);
     renderizar('ingredientes dos produtos',renderGridIngredientesProduto);

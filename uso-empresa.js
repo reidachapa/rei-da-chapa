@@ -10,7 +10,7 @@
   const livre = p => Number(p.estoque) - reservadoProprio(p.id);
   function previa() {
     const p = atual(), qtd = quantidade.valueAsNumber;
-    confirmar.disabled = enviando || !p || !Number.isSafeInteger(qtd) || qtd < 1 ||
+    confirmar.disabled = enviando || (!pendente && !p) || !Number.isSafeInteger(qtd) || qtd < 1 ||
       (!pendente && (qtd > livre(p) || !(p.custo > 0)));
     resumo.textContent = pendente ? 'Envio sem confirmação. Confira o registro antes de iniciar outro uso.' :
       !p ? 'Selecione um produto com estoque próprio.' :
@@ -52,6 +52,7 @@
       return toast('Aguarde a sincronização do PDV');
     previa();
     if (confirmar.disabled) return;
+    if (window.__compraTemRascunhoAtivo?.()) return toast("Finalize a compra em andamento antes de registrar uso");
     const pedido = pendente || {p_id:crypto.randomUUID(),p_loja:loja,
       p_produto:produto.value,p_qtd:quantidade.valueAsNumber,p_custo:Number(atual().custo)};
     enviando = fechar.disabled = confirmar.disabled = true;
@@ -68,7 +69,10 @@
         }
         throw Error('Sem confirmação. Reabra Uso da empresa para conferir ou reenviar.');
       }
-      const sync = await baixarDoServidor({preservarLocal:true});
+      const revisao = revisaoLocal;
+      const sync = await baixarDoServidor({aposUsoEmpresa:true,verificarSessao: () =>
+        window.__authPermitido && souGerente() && loja === lojaAtivaId &&
+        !estadoLocalSujo && !salvandoRemoto && revisaoLocal === revisao});
       if (!sync.ok || !window.usosEmpresa().some(u => u.id === pedido.p_id))
         throw Error('Uso registrado. Atualize o PDV antes de continuar.');
       localStorage.removeItem(chave());
