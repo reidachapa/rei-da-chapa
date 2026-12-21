@@ -1396,6 +1396,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   <section id="view-despesas" class="view">
     <div class="hist-wrap">
       <div class="dre-topo"><h2>💸 Despesas da empresa</h2><button type="button" class="reg-btn alt" id="btnNovaDespesaPagina">➕ Lançar despesa</button></div>
+      <button class="reg-btn alt" type="button" id="btnUsoEmpresa" style="margin-bottom:16px">Uso da empresa</button>
       <div style="font-size:12px;color:var(--muted);margin:-4px 0 14px">Registre gastos como aluguel, luz, gás, manutenção e outros. Despesas não alteram o estoque e continuam contabilizadas no DRE.</div>
       <div class="reg-filtros"><input id="buscaDespesasAvulsas" class="reg-input" placeholder="Buscar descrição..."><select id="filtroMesDespesas" class="reg-input"><option value="">Todos os meses</option></select><select id="filtroStatusDespesas" class="reg-input"><option value="">Todos os status</option><option value="pago">✅ Pago</option><option value="pendente">⏳ A pagar</option></select></div>
       <div id="despesasAvulsasStats" class="dre-cards" style="margin-bottom:12px"></div><div id="listaDespesasAvulsas" class="lista-clientes"></div>
@@ -5205,7 +5206,17 @@ function renderDRE() {
   const investimentosPatrimonio = window.Patrimonio.investimentosNoPeriodo(bensEmpresa.concat(bensComprados), ini, fim);
   const totalDespesasOperacionais = totalizarDespesasOperacionais(despesasOperacionais);
   const totalAbastecimento = totalizarAbastecimentosNoPeriodo(despesasOperacionais);
-  const totalDespesas = totalDespesasOperacionais + totalPerdas;
+  const usosPeriodo = (window.usosEmpresa?.() || []).filter(u => {
+    const data = dataRegistroDRE(u.data);
+    return data && data >= ini && data < fim;
+  });
+  const totalUso = usosPeriodo.reduce((s,u) => s + Math.round(u.valorTotal * 100),0) / 100;
+  const totalDespesas = totalDespesasOperacionais + totalPerdas + totalUso;
+  usosPeriodo.forEach(u => {
+    const dia = window.DatasPedido.diaBrasil(u.data);
+    if (!porDia[dia]) porDia[dia] = {total:0,custo:0,qtd:0,desp:0,taxa:0};
+    porDia[dia].desp += u.valorTotal;
+  });
   const despPorCategoria = {};
   despesasOperacionais.forEach(d => {
     const categoria = d.categoria || 'outro';
@@ -5287,6 +5298,7 @@ function renderDRE() {
       <div class="dre-linha destaque-taxa-paga"><span class="label">🛵 (−) Taxas pagas ao motoboy</span><span class="valor-dre" style="color:var(--red)">−${moeda(repassesLegados)}</span></div>
       <div class="dre-linha total"><span class="label"><b>= LUCRO BRUTO</b></span><span class="valor-dre" style="color:${lucroBruto >= 0 ? 'var(--green)' : 'var(--red)'}">${moeda(lucroBruto)}</span></div>
       <div class="dre-linha"><span class="label">(−) Despesas operacionais</span><span class="valor-dre" style="color:var(--red)">−${moeda(totalDespesasOperacionais)}</span></div>
+      <div class="dre-linha"><span class="label">(−) Uso da empresa</span><span class="valor-dre">−${moeda(totalUso)}</span></div>
       ${totalComprasEstoque > 0 ? `<div class="dre-linha"><span class="label">📦 Compras adicionadas ao estoque (o custo entra no CMV quando vendidas)</span><span class="valor-dre" style="color:var(--blue)">${moeda(totalComprasEstoque)}</span></div>` : ''}
       <div class="dre-linha" style="background:rgba(229,72,77,.06);border-radius:6px;padding:7px 8px;border:1px dashed rgba(229,72,77,.3)"><span class="label">📉 (−) Perdas do período</span><span class="valor-dre" style="color:var(--red)">−${moeda(totalPerdas)}</span></div>
       <div class="dre-linha total"><span class="label"><b>= LUCRO LÍQUIDO</b></span><span class="valor-dre" style="color:${lucroLiquido >= 0 ? 'var(--green)' : 'var(--red)'}">${moeda(lucroLiquido)}</span></div>
@@ -5398,7 +5410,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 });
 $('#dreFiltros').addEventListener('click',e=>{const btn=e.target.closest('.dre-filtro');if(!btn)return;dreFiltro=btn.dataset.filtro;$$('#dreFiltros .dre-filtro').forEach(b=>b.classList.toggle('ativo',b===btn));renderDRE()});
-function popularMesesDRE(){var sel=document.getElementById('selMesDre');if(!sel)return;var arr=window.PeriodosDRE.mesesDisponiveis({historico:historico,despesas:despesas,perdas:window.perdas,bensEmpresa:bensEmpresa}),selecionado=String(dreFiltro||'');if(/^custom-\d{4}-(0[1-9]|1[0-2])$/.test(selecionado)&&!arr.includes(selecionado.slice(7)))arr.push(selecionado.slice(7));arr.sort().reverse();sel.innerHTML='<option value="">📅 Escolher mês</option>'+arr.map(function(k){var partes=k.split('-'),nome=new Date(Number(partes[0]),Number(partes[1])-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});nome=nome.charAt(0).toUpperCase()+nome.slice(1);return '<option value="custom-'+k+'">'+esc(nome)+'</option>'}).join('');sel.value=selecionado.startsWith('custom-')?selecionado:''}
+function popularMesesDRE(){var sel=document.getElementById('selMesDre');if(!sel)return;var arr=window.PeriodosDRE.mesesDisponiveis({historico:historico,despesas:despesas,perdas:window.perdas,usosEmpresa:window.usosEmpresa?.(),bensEmpresa:bensEmpresa}),selecionado=String(dreFiltro||'');if(/^custom-\d{4}-(0[1-9]|1[0-2])$/.test(selecionado)&&!arr.includes(selecionado.slice(7)))arr.push(selecionado.slice(7));arr.sort().reverse();sel.innerHTML='<option value="">📅 Escolher mês</option>'+arr.map(function(k){var partes=k.split('-'),nome=new Date(Number(partes[0]),Number(partes[1])-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});nome=nome.charAt(0).toUpperCase()+nome.slice(1);return '<option value="custom-'+k+'">'+esc(nome)+'</option>'}).join('');sel.value=selecionado.startsWith('custom-')?selecionado:''}
 document.addEventListener('change',function(e){if(e.target&&e.target.id==='selMesDre'){if(!e.target.value)return;dreFiltro=e.target.value;$$('#dreFiltros .dre-filtro').forEach(function(b){b.classList.remove('ativo')});renderDRE()}});
 $('#fabBackup').addEventListener('click',()=>{
   if(!souGerente())return toast('🔒 Só gerente');
@@ -5706,11 +5718,16 @@ let supa=null,ultimaAtualizacao=null,salvandoRemoto=false,salvarPendente=false,a
 let cacheHistoricoVendas=null, geracaoSessaoRealtime=0;
 
 async function lerEstadoComVendas(cache=cacheHistoricoVendas){
-  if(window.HistoricoVendasSync)return window.HistoricoVendasSync.lerEstado(supa,cache);
+  if(window.HistoricoVendasSync){
+    const leitura = await window.HistoricoVendasSync.lerEstado(supa,cache);
+    if(leitura.data) window.registrosUsoEmpresa = leitura.data.rei_usos_empresa || [];
+    return leitura;
+  }
   const resultado=await supa.from('estado').select('*').eq('id','atual').maybeSingle();
   if(resultado.data?.rei_historico_revisao!=null){
     return {data:null,error:new Error('Atualize o app para carregar o histórico de vendas.')};
   }
+  if(resultado.data) window.registrosUsoEmpresa = resultado.data.rei_usos_empresa || [];
   return {...resultado,cache:null};
 }
 function carregarLojas(){lojas=[]}
@@ -5754,6 +5771,17 @@ function pedidosAlteradosNoEstado(base,dados){var ids=new Set(),lojasBase=base&&
 function comprasAplicadasEmDuplicidade(base,local,remoto){var saida=new Map(),lojasBase=base&&base.porLoja||{},lojasLocal=local&&local.porLoja||{},lojasRemoto=remoto&&remoto.porLoja||{},lojas=new Set(Object.keys(lojasBase).concat(Object.keys(lojasLocal),Object.keys(lojasRemoto)));function aplicacoes(nota){var mapa=new Map();(nota&&nota.itens||[]).forEach(function(it){var ap=it&&it.aplicado;if(!ap||!ap.vinc)return;var campo=String(ap.vinc).indexOf('ing:')===0&&ap.semEstoque?'estoqueEstimado':'estoque',chave=String(ap.vinc)+'|'+campo,qtd=Number(ap.qtdEst)||0,custo=Number(ap.custoUnitario)||0,atual=mapa.get(chave)||{vinc:String(ap.vinc),campo:campo,qtd:0,valor:0};atual.qtd+=qtd;atual.valor+=qtd*custo;mapa.set(chave,atual)});return mapa}lojas.forEach(function(loja){var antigas=mapaNotas((lojasBase[loja]||{}).despesas),notasLocais=mapaNotas((lojasLocal[loja]||{}).despesas),notasRemotas=mapaNotas((lojasRemoto[loja]||{}).despesas);notasLocais.forEach(function(nota,id){var anterior=antigas.get(id),notaRemota=notasRemotas.get(id);if(!ehNotaCompraSalva(nota)||!ehNotaCompraSalva(notaRemota)||dadosIguais(nota,anterior)||dadosIguais(notaRemota,anterior)||!notaCompraIgual(nota,notaRemota))return;var ant=aplicacoes(anterior),nova=aplicacoes(nota),chaves=new Set(Array.from(ant.keys()).concat(Array.from(nova.keys())));chaves.forEach(function(k){var a=ant.get(k)||{},n=nova.get(k)||{},v=n.vinc||a.vinc,campo=n.campo||a.campo;if(!v||!campo)return;var chave=loja+'|'+v+'|'+campo,delta=saida.get(chave)||{qtd:0,valor:0};delta.qtd+=(Number(n.qtd)||0)-(Number(a.qtd)||0);delta.valor+=(Number(n.valor)||0)-(Number(a.valor)||0);saida.set(chave,delta)})})});return saida}
 function mapaNotas(lista){var m=new Map();(lista||[]).forEach(function(n){if(n&&n.id!=null)m.set(String(n.id),n)});return m}
 function mesclarEstadosConcorrentes(base,local,remoto){
+  // Mesmo delta em dois aparelhos pode representar operações diferentes.
+  for(const [id,loja] of Object.entries(remoto.porLoja || {})){
+    for(const produto of loja.produtos || []){
+      if(!produto.ultimoUsoEmpresa) continue;
+      const anterior=base.porLoja?.[id]?.produtos?.find(p=>p.id===produto.id);
+      const editado=local.porLoja?.[id]?.produtos?.find(p=>p.id===produto.id);
+      if(anterior && anterior.ultimoUsoEmpresa!==produto.ultimoUsoEmpresa &&
+         editado?.estoque!==anterior.estoque && editado?.ultimoUsoEmpresa!==produto.ultimoUsoEmpresa)
+        throw new Error('Estoque alterado por uso da empresa. Confira o saldo antes de repetir.');
+    }
+  }
   function preservarCategoriasIngredientes(dados){
     var categoriasPreservadas={};
     ['categoriasIngredientes','categoriasIngredientesOcultas','categoriasIngredientesEditadas'].forEach(function(chave){
@@ -6287,7 +6315,7 @@ function criarDadosBackup(tipo){
     proximoNumeroCliente:proximoNumeroCliente,contadores:contadores||{},configLoja:configLoja||{},
     paes:Array.isArray(paes)?paes:[],ingredientes:Array.isArray(ingredientes)?ingredientes:[],
     despesas:Array.isArray(despesas)?despesas:[],bensEmpresa:Array.isArray(bensEmpresa)?bensEmpresa:[],categoriasBens:Array.isArray(categoriasBens)?categoriasBens:[],motoboys:Array.isArray(motoboys)?motoboys:[],
-    motoboyConfig:motoboyConfig||{},perdas:Array.isArray(window.perdas)?window.perdas:[],motivosPerda:MOTIVOS_PERDA};
+    motoboyConfig:motoboyConfig||{},usosEmpresa:window.usosEmpresa?.()||[],perdas:Array.isArray(window.perdas)?window.perdas:[],motivosPerda:MOTIVOS_PERDA};
 }
 function excelEscapar(v){return String(v===undefined||v===null?'':v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
 function excelLimparObjeto(v,prof){
@@ -6424,6 +6452,7 @@ function excelPlanilhaCompleta(){
       {name:'Paes',tableName:'tbPaes',headers:['Nome','Categoria','Quantidade','Unidade','Preço (R$)','Custo (R$)','Estoque mínimo','Status','Dados completos (JSON)'],rows:gen(paoLista)},
       {name:'Motoboys',tableName:'tbMotoboys',headers:['Nome','Telefone','Endereço','Status','Dados completos (JSON)'],rows:mot.map(function(o){return{Nome:o.nome||'',Telefone:o.telefone||'',Endereço:o.endereco||'',Status:o.status||'','Dados completos (JSON)':excelTexto(o)}})},
       {name:'Config_Loja',tableName:'tbConfigLoja',headers:['Loja','Configuração de motoboy','Loja ativa','Contadores','Próximo número de cliente'],rows:configs},
+      ...(window.usosEmpresa?.().length ? [window.abaUsoEmpresa(window.usosEmpresa())] : []),
       {name:'Carrinho',tableName:'tbCarrinho',headers:['Item','Quantidade'],rows:Object.keys(carrinho||{}).map(function(k){return{Item:k,Quantidade:excelNumero(carrinho[k])}})}
     ];
     gravarExcel(abas,'rei-da-chapa-relatorio-'+data.getFullYear()+'-'+String(data.getMonth()+1).padStart(2,'0')+'-'+String(data.getDate()).padStart(2,'0')+'.xlsx',{ml:ml,cl:cl});
@@ -14433,6 +14462,18 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
     copiarTexto
   });
 </script>
+<dialog id="usoEmpresa" style="margin:auto;width:min(92vw,400px);border:none;border-radius:18px;padding:22px;background:var(--card,#222);color:var(--text,#fff)">
+  <form style="display:grid;gap:14px">
+    <h3>Uso da empresa</h3>
+    <p>Baixa do estoque pelo custo, sem pagamento ou saída de caixa.</p>
+    <label>Produto<select class="reg-input" name="produto" style="width:100%" required></select></label>
+    <label>Quantidade em unidades<input class="reg-input" name="quantidade" type="number" min="1" step="1" required style="width:100%"></label>
+    <output aria-live="polite"></output>
+    <button class="reg-btn" name="confirmar">Confirmar uso</button>
+    <button type="button" class="reg-btn alt" name="fechar">Voltar</button>
+  </form>
+</dialog>
+<script src="uso-empresa.js"></script>
 <script src="backup-periodo.js"></script>
 </body>
 </html>

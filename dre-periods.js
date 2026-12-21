@@ -56,7 +56,7 @@
       if (registroData) meses[String(registroData.getFullYear()).padStart(4, '0') + '-' + String(registroData.getMonth() + 1).padStart(2, '0')] = true;
     }
     incluir(data(agora) || new Date());
-    ['historico', 'despesas', 'perdas', 'bensEmpresa'].forEach(function (chave) {
+    ['historico', 'despesas', 'perdas', 'usosEmpresa', 'bensEmpresa'].forEach(function (chave) {
       (Array.isArray(colecoes[chave]) ? colecoes[chave] : []).forEach(function (registro) {
         if (registro) incluir(chave === 'historico' ? registro.finalizadoEm || registro.data : registro.data);
       });

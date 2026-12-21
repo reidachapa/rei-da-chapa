@@ -76,7 +76,9 @@
         Movimento:compra ? 'Pagamento de compra' : 'Pagamento de despesa',
         Forma:({banco:'Banco', dinheiro:'Dinheiro'})[nota.origemPagamento] || 'Não informada', [valor]:quantia});
     }
+    const usos = (window.usosEmpresa?.() || []).filter(u => noPeriodo(diaLoja(u.data)));
     gravarExcel([
+      ...(usos.length ? [window.abaUsoEmpresa(usos)] : []),
       {name:'Vendas', headers:[tituloDia, 'Pedido', total], rows:vendas},
       {name:'Compras', headers:[tituloDia, 'Situação', total], rows:compras},
       {name:'Pagamentos', headers:[tituloDia, 'Movimento', 'Pedido', 'Forma', valor], rows:pagamentos}

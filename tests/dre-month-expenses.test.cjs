@@ -45,7 +45,7 @@ function no() {
   };
 }
 
-function harness({filtro = 'mes', despesas = [], historico = [], perdas = [], bens = []} = {}) {
+function harness({usos = [], filtro = 'mes', despesas = [], historico = [], perdas = [], bens = []} = {}) {
   const contextoPeriodos = {Date: DataFixa};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../dre-periods.js'), 'utf8'), contextoPeriodos);
   const nodes = {dreConteudo: no(), dreFiltros: no(), selMesDre: no(), btnAddDespesa: no()};
@@ -81,12 +81,12 @@ function harness({filtro = 'mes', despesas = [], historico = [], perdas = [], be
     querySelectorAll: seletor => seletor === '#dreFiltros .dre-filtro' ? botoes : [],
     addEventListener(evento, callback) { eventosDocumento[evento] = callback; },
   };
-  const deps = {nodes, document, botoes, aberturas, filtro, despesas: structuredClone(despesas), historico,
+  const deps = {usos, nodes, document, botoes, aberturas, filtro, despesas: structuredClone(despesas), historico,
     perdas, bens, PeriodosDRE: contextoPeriodos.PeriodosDRE, Patrimonio, Date: DataFixa};
   assert(deps.PeriodosDRE, 'o módulo publica o mesmo global PeriodosDRE usado no navegador');
   const app = new Function('deps', `
     var Date=deps.Date,document=deps.document;
-    var window={DatasPedido:{diaBrasil:s=>s.slice(0,10)},PeriodosDRE:deps.PeriodosDRE,Patrimonio:deps.Patrimonio,perdas:deps.perdas};
+    var window={usosEmpresa:()=>deps.usos,DatasPedido:{diaBrasil:s=>s.slice(0,10)},PeriodosDRE:deps.PeriodosDRE,Patrimonio:deps.Patrimonio,perdas:deps.perdas};
     var dreFiltro=deps.filtro,despesas=deps.despesas,historico=deps.historico,bensEmpresa=deps.bens;
     var ingredientes=[{id:'i1',nome:'Ingrediente com estoque',semEstoque:false}],paes=[],produtos=[];
     var DESPESA_LABEL={manutencao:{txt:'Manutenção',e:'🔧'},outro:{txt:'Outros',e:'💸'}},PAGAMENTO_LABEL={pix:{txt:'Pix'}};
@@ -233,4 +233,14 @@ test('DRE separa tarifa final do catálogo e repasse legado sem presumir custo d
   assert.match(saida,/Taxas pagas ao motoboy<\/span>[^\n]+R\$ 5,00/);
   assert.match(saida,/LUCRO BRUTO<\/b>[^\n]+R\$ 30,00/);
   assert.match(saida,/1 entrega\(s\) com repasse não informado/);
+});
+
+test('uso interno reduz o resultado uma vez sem alterar CMV ou pagamentos', () => {
+  const data='2026-11-10';
+  const h=harness({usos:[{data,valorTotal:6},{data:'2026-10-01',valorTotal:50}],
+    historico:[{data,custoTotal:9,total:30,pago:true,itens:[]}]});
+  const pagina=h.render();
+  assert.match(pagina,/Uso da empresa.{0,100}6,00/);
+  assert.match(pagina,/R\$ 15,00/);
+  assert.equal(h.app.despesas.length,0);
 });
