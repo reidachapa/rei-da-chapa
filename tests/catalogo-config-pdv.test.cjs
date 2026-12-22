@@ -244,3 +244,27 @@ test('abas mostram um painel por vez e conservam as marcas sem chamadas extras',
   assert.equal(ui.campo('coca').checked, true);
   assert.equal(ui.chamadas.length, chamadas);
 });
+
+test('Tudo e Marcados após salvar e recarregar mais de 103 candidatos com reposição', async () => {
+  const itens = Array.from({length:130}, (_,i)=>({
+    id:'p'+i, nome:'Biscoito '+i, categoria:'Biscoito / Salgadinho', quantidadeDisponivel:10
+  }));
+  const ui = interfaceGerente({selecao:{ids:[],revisao:'1',produtos:itens}});
+  await ui.entrar();
+  assert.equal(ui.lista.filhos.length,130);
+  ui.buscar('biscoito 129');
+  ui.marcar('p129',true);
+  await ui.salvar.click();
+  ui.buscar('');
+  for(const saldo of [0,15]) {
+    itens[129].quantidadeDisponivel=saldo;
+    await ui.recarregar.click();
+    ui.categorias.filhos[0].click();
+    assert.equal(ui.lista.filhos.length,1);
+    assert.equal(ui.campo('p129').checked,true);
+    assert.match(ui.lista.filhos[0].filhos[2].textContent,saldo?/15 unidades disponíveis/:/Esgotado/);
+    ui.categorias.filhos[1].click();
+    assert.equal(ui.campo('p128').checked,false);
+  }
+  assert.equal(ui.chamadas.filter(x=>x.corpo.action==='setSelection').length,1);
+});

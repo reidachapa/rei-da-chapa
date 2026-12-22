@@ -14,10 +14,10 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=nomes-produtos1">
-  <script src="privacidade.js" defer></script>
+  <link rel="stylesheet" href="estilo.css?v=entrada2">
+  <script src="privacidade.js?v=entrada2" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=pedido-dia1" defer></script>
+  <script src="app.js?v=entrada2" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" closedby="closerequest" aria-labelledby="avisoTitulo" aria-describedby="avisoTexto">
@@ -40,16 +40,28 @@
   </header>
 
   <main class="main-shell" id="inicio">
-    <aside id="barraPrivacidade" class="barra-privacidade" aria-label="Privacidade" hidden>
-      <p>Usamos os dados do pedido para atender você. <a href="privacidade.html">Leia o aviso de privacidade</a>.</p>
-      <button type="button" id="entendiPrivacidade">Entendi</button>
-    </aside>
+    <dialog id="barraPrivacidade" class="boas-vindas" aria-labelledby="tituloPrivacidade" aria-describedby="textoPrivacidade" closedby="none">
+      <h2 id="tituloPrivacidade">Sua privacidade</h2>
+      <p id="textoPrivacidade">Usamos os dados do pedido para atender você. <a href="privacidade.html" target="_blank" rel="noopener noreferrer">Leia o aviso de privacidade</a>.</p>
+      <button type="button" class="primary-button" id="entendiPrivacidade" autofocus>Entendi</button>
+    </dialog>
+    <dialog id="tutorial" class="boas-vindas" aria-labelledby="tituloTutorial">
+      <div class="guia-topo">
+        <h2 id="tituloTutorial">Faça seu primeiro pedido</h2>
+        <button type="button" id="pularTutorial" autofocus>Pular</button>
+      </div>
+      <p>Escolha os itens, confira o pedido e toque em Enviar pedido. No WhatsApp, envie a mensagem e aguarde a confirmação da loja.</p>
+      <button type="button" id="verTutorial" class="primary-button">Assistir demonstração · 18 s</button>
+      <video id="videoTutorial" hidden controls playsinline muted preload="none" aria-label="Demonstração com itens fictícios"></video>
+      <p hidden id="erroTutorial" role="status">Vídeo indisponível. Siga os passos acima.</p>
+    </dialog>
     <section data-view="menu" aria-labelledby="menuTitle">
       <p id="avisoAtendimento" class="aviso-atendimento" role="status" hidden></p>
       <section class="hero">
         <div class="cover-photo" aria-hidden="true"></div>
         <div class="hero-copy">
-          <p class="hero-hours">Atendimento das 20h às 04h</p>
+          <button type="button" class="hero-hours" id="verHorario" aria-haspopup="dialog">Ver horários</button>
+          <p id="recadoLoja" hidden></p>
           <h1 id="menuTitle">Monte seu<br>pedido.</h1>
           <p id="heroPedido" hidden>Escolha seus favoritos e envie seu pedido para a loja.</p>
           <a class="hero-button" href="#cardapio">Ver cardápio <span aria-hidden="true">↓</span></a>
@@ -118,7 +130,7 @@
         <span><span id="mobileCartRotulo">Ver pedido</span> <span id="mobileCartCount"></span></span><strong id="mobileCartPrice">R$ 0,00</strong>
       </button>
     </section>
-    <footer class="site-footer"><a href="privacidade.html">Aviso de privacidade</a> <button type="button" id="reabrirPrivacidade" hidden>Rever aviso</button></footer>
+    <footer class="site-footer"><a href="privacidade.html">Aviso de privacidade</a> <button type="button" id="reabrirPrivacidade" hidden>Rever aviso</button> <button type="button" id="reverTutorial">Rever tutorial</button></footer>
   </main>
 
   <dialog id="productDialog" class="product-dialog" aria-labelledby="detailTitle">

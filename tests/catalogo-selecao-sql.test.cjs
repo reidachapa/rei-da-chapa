@@ -138,4 +138,27 @@ test('seleção explícita do cardápio no PostgreSQL local', { skip: !pglite },
     assert.equal((await rpc('setSelection',{revisao:retirada.revisao,ids:['pipoca','suco']})).code,'ESTOQUE_ALTERADO');
     assert.deepEqual((await rpc('selection')).ids,['suco']);
   });
+
+  await t.test('sincronização 10 → 0 → 15 preserva seleção e desconta reserva do suco', async () => {
+    const {lerCatalogo}=await import('../supabase/functions/rei-catalogo-pedidos/catalogo.ts');
+    const loja=structuredClone(dadosLoja);
+    const item=loja.porLoja.l1.produtos.find(p=>p.id==='pipoca');
+    item.nome='Biscoito teste';
+    item.categoria='Biscoito / Salgadinho';
+    await rpc('setActive',{ativo:true});
+    for (const saldo of [10,0,15]) {
+      item.estoque=saldo;
+      await db.query("update public.estado set dados=$1, atualizado_em=clock_timestamp() where id='atual'",[JSON.stringify(loja)]);
+      if (saldo===10) {
+        const {revisao}=await rpc('selection');
+        await rpc('setSelection',{ids:['suco','pipoca'],revisao});
+      }
+      const painel=await rpc('gestaoSnapshot');
+      assert.deepEqual(painel.ids,['pipoca','suco']);
+      assert.equal(painel.produtos.find(p=>p.id==='pipoca').quantidadeDisponivel,saldo);
+      const vitrine=lerCatalogo((await rpc('snapshot')).dados,'https://example.supabase.co');
+      assert.deepEqual(Object.fromEntries(vitrine.produtos.map(({publico:p})=>[p.id,p.quantidadeDisponivel])),
+        saldo ? {pipoca:saldo,suco:2} : {suco:2});
+    }
+  });
 });

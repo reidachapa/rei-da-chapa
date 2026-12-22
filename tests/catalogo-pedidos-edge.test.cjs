@@ -156,3 +156,49 @@ test('seleção mantém os produtos legados identificados e deixa os demais iten
   const resposta = await chamar('selection', {}, 'Bearer ' + tokenGerente);
   assert.deepEqual(await resposta.json(), { produtos: produtos.slice(0, 2), revisao, ids: [] });
 });
+
+test('produtos de venda, utilidades neutras e itens restritos na escolha e na vitrine', async () => {
+  const lista = [
+    ['Biscoito recheado','Biscoito/Salgadinho'], ['Salgadinho milho','Novidades'],
+    ['Rexona aerosol','Farmácia/Higiene Pessoal'], ['Embalagem avulsa','Embalagem'],
+    ['Isqueiro comum','Tabacaria'], ['Fósforo','Tabacaria'], ['Sabonete','Produtos'],
+    ['Copo descartável 200ml','Embalagem'], ['Orloff 500ml','Produtos'],
+    ['Isqueiro Marlboro','Tabacaria'], ['Seda','Produtos'], ['Vape','Bebida'], ['Cigarro','Produtos'],
+    ['Dipirona','Farmácia/Higiene Pessoal'], ['Isqueiro de maçarico','Tabacaria'],
+    ['Embalagem uso interno','Embalagem'], ['Gelo','Insumos'], ['Seda de enrolar','Mercearia'],
+    ['Isqueiro Camel','Utilidades'], ['Rexona','Tabacaria'], ['Medicamento','Farmácia'], ['Neosaldina','Farmácia / Higiene Pessoal'],
+  ].map(([nome,categoria],i)=>({nome,categoria,id:'p'+i,preco:3,estoque:5,quantidadeDisponivel:5}));
+  lista[4].descricao='Publicidade de tabaco';
+  const { chamar } = await cenario(acao => acao==='gestaoSnapshot'
+    ? {produtos:lista,ids:[],revisao}
+    : {...estado,dados:{porLoja:{l1:{produtos:lista}}}});
+  for (const acao of ['selection','catalog']) {
+    const {produtos} = await (await chamar(acao,{},'Bearer '+tokenGerente)).json();
+    assert.deepEqual(produtos.map(p=>p.id).sort(), lista.slice(0,9).map(p=>p.id));
+    assert.ok(!JSON.stringify(produtos).includes('Publicidade'));
+    assert.equal(produtos.find(p=>p.id==='p4').categoria,acao==='catalog'?'Utilidades':'Tabacaria');
+  }
+});
+
+test('seleção salva persiste no zero e na reposição com reserva, sem incluir vizinho',async()=>{
+  const produtos=['a','b'].map(id=>({id,nome:'Biscoito '+id,categoria:'Biscoito/Salgadinho',preco:4,estoque:10}));
+  let ids=[];
+  const {chamar}=await cenario((acao,dados)=>{
+    if(acao==='setSelection'){ids=dados.ids; return {ids,revisao};}
+    if(acao==='gestaoSnapshot')return {ids,revisao,produtos:produtos.map(p=>({...p,quantidadeDisponivel:p.estoque}))};
+    assert.equal(acao,'snapshot');
+    // Contrato SQL: somente IDs selecionados e saldo líquido de reservas.
+    return {...estado,dados:{porLoja:{l1:{produtos:produtos.filter(p=>ids.includes(p.id))}}}};
+  });
+  const gerente='Bearer '+tokenGerente;
+  const salvar=await chamar('setSelection',{ids:['a'],revisao},gerente);
+  assert.deepEqual((await salvar.json()).ids,['a']);
+  for (const saldo of [10,0,15,15-4]){
+    produtos[0].estoque=saldo;
+    const painel=await (await chamar('selection',{},gerente)).json();
+    assert.deepEqual(painel.ids,['a']);
+    assert.equal(painel.produtos[0].quantidadeDisponivel,saldo);
+    const publico=await (await chamar('catalog')).json();
+    assert.deepEqual(publico.produtos.map(p=>[p.id,p.quantidadeDisponivel]),saldo?[['a',saldo]]:[]);
+  }
+});
