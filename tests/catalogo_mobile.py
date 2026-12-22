@@ -1,0 +1,121 @@
+"""Executar da raiz com Python + Playwright. Todas as requisições são locais."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright
+
+URL = 'https://conveniencia-rei-da-chapa.pages.dev/'
+ROOT = Path('cardapio')
+def browser(pw, engine):
+    kind = getattr(pw, engine)
+    path = os.getenv(engine.upper()+'_BIN') or kind.executable_path
+    return kind.launch(executable_path=path)
+
+def page_for(b, width=390, height=844, state='aberto', notice=False):
+    p = b.new_page(viewport={'width':width,'height':height},is_mobile=True,
+                   has_touch=True,service_workers='block',locale='pt-BR')
+    p.set_default_timeout(4000)
+    requests = []
+    errors = []
+    p.on('pageerror',lambda e: errors.append(str(e)))
+    def route(r):
+        req = r.request
+        path = urlsplit(req.url).path
+        if req.url.startswith(URL):
+            file = ROOT/(path.strip('/') or 'index.html')
+            if file.is_file():
+                if file.suffix=='.mp4': requests.append('vídeo')
+                return r.fulfill(path=file)
+        if path.endswith('/rei_catalogo_aviso'):
+            return r.fulfill(json=[dict(ativo=notice,texto='Aviso fictício',dias=127,inicio='18:00',fim='23:30')])
+        if req.method=='POST':
+            action=req.post_data_json['action']
+            requests.append(action)
+            if action=='catalog':
+                items=[dict(id=str(i),nome=name,preco=500+i*100,categoria='Lanches',
+                            vendaDireta=True,quantidadeDisponivel=8) for i,name in enumerate(
+                            ['Suco de uva','Biscoito','Água mineral','Chocolate','Pipoca','Sanduíche']*5)]
+                return r.fulfill(json=dict(produtos=items,atendimento=dict(estado=state)))
+            if action=='deliveryQuote': return r.fulfill(json={'faixas':[]})
+        r.abort()
+    p.route('**/*',route)
+    return p,requests,errors
+
+def load(p,url=URL):
+    p.goto(url)
+    p.wait_for_selector('#menuItems > *',state='attached')
+    p.wait_for_timeout(400)
+    return p.evaluate('[scrollY, document.querySelector("#cart").getBoundingClientRect().top,document.activeElement.id]')
+
+def test_mobile(pw,engine,w,h):
+    b=browser(pw,engine)
+    p,req,errors=page_for(b,w,h,notice=True)
+    assert load(p)[0]==0
+    assert p.locator('#barraPrivacidade:modal').is_visible()
+    assert p.locator('#barraPrivacidade a').get_attribute('href')=='privacidade.html'
+    p.keyboard.press('Escape')
+    assert p.locator('#barraPrivacidade:modal').is_visible()
+    p.click('#entendiPrivacidade')
+    assert p.locator('#tutorial:modal').is_visible()
+    assert p.locator('#videoTutorial').get_attribute('src') is None
+    p.click('#pularTutorial')
+    p.wait_for_function("localStorage.getItem('rei.tutorialPedido')==='1'")
+    assert p.evaluate('scrollY')==0 and 'vídeo' not in req
+    assert p.locator('#recadoLoja').inner_text()=='Aviso fictício'
+    assert '18h às 23h30' in p.locator('#verHorario').inner_text()
+    p.click('#verHorario')
+    assert '18h às 23h30' in p.locator('#avisoHorario').inner_text()
+    assert 'Aberto' in p.locator('#avisoTitulo').inner_text()
+    p.click('#avisoContinuar')
+    p.reload()
+    p.wait_for_selector('#menuItems > *')
+    assert p.evaluate('scrollY')==0 and p.locator('dialog[open]').count()==0
+    assert 'vídeo' not in req
+    p.locator('[aria-label="Adicionar Suco de uva"]').first.click()
+    p.click('#mobileCart')
+    p.wait_for_timeout(1300)
+    assert p.evaluate('scrollY')>1000 and p.locator('#cartCount').inner_text().startswith('1')
+    p.click('#reverTutorial')
+    p.click('#verTutorial')
+    p.wait_for_timeout(900)
+    print(engine,'reprodução',p.evaluate('[videoTutorial.currentTime,videoTutorial.readyState,videoTutorial.error?.message]'),flush=True)
+    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error')
+    assert p.locator('#pularTutorial').is_visible()
+    p.wait_for_function("pularTutorial.textContent==='Continuar'",timeout=25000)
+    p.click('#pularTutorial')
+    assert p.locator('#cartCount').inner_text().startswith('1')
+    assert not errors and 'create' not in req, (errors,req)
+    for state,label in [('fechado','Fechado'),('pausado','Pedidos pausados')]:
+        p2,calls,errs=page_for(b,w,h,state)
+        p2.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1')")
+        assert load(p2,URL+'?origem=teste')[0]==0
+        assert p2.locator('#tutorial:modal').is_visible()
+        p2.click('#pularTutorial')
+        assert label in p2.locator('#verHorario').inner_text()
+        assert 'vídeo' not in calls and 'create' not in calls and not errs
+        p2.close()
+    p3,_,_=page_for(b,w,h)
+    p3.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1');localStorage.setItem('rei.tutorialPedido','1')")
+    assert load(p3,URL+'#cart')[0]>1000
+    p3.evaluate("scrollTo({top:1200,behavior:'instant'})")
+    p3.wait_for_timeout(100)
+    p3.goto(URL+'privacidade.html')
+    p3.go_back()
+    p3.wait_for_timeout(500)
+    print(engine,'voltar com #cart',p3.evaluate('scrollY'),flush=True)
+    assert abs(p3.evaluate('scrollY')-1200)<16
+    p3.goto(URL)
+    p3.wait_for_selector('#menuItems > *')
+    p3.evaluate("scrollTo({top:1400,behavior:'instant'})")
+    p3.wait_for_timeout(100)
+    p3.goto(URL+'privacidade.html')
+    p3.go_back()
+    p3.wait_for_timeout(500)
+    assert abs(p3.evaluate('scrollY')-1400)<16
+    print(engine,'OK',flush=True)
+    b.close()
+
+if __name__=='__main__':
+    with sync_playwright() as pw:
+        for args in [('chromium',412,915),('webkit',390,844)]:
+            test_mobile(pw,*args)

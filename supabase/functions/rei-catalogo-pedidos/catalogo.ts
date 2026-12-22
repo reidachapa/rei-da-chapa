@@ -64,13 +64,27 @@ function normalizar(valor: unknown): string {
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// Uma categoria mista não comprova que o cadastro é mercadoria de venda.
+const BLOQUEADO = /\b(tabacos?|tobacco|marlboro|camel|nicotine|fumos?|cigarros?|cigarrilhas?|charutos?|nicotina|narguile|vapes?|pods?|essencias?|sedas?|piteiras?|bongs?|isqueiro macarico|patrimonios?|intern[oa]s?|insumos?|ingredientes?|adicionais|adicional|sem venda|nao vender|nao vendavel|uso da empresa|uso proprio|consumo proprio|medicamentos?|remedios?|comprimidos?|capsulas?|antibioticos?|analgesicos?|neosaldina|dipirona|ibuprofeno|paracetamol|aspirina|mg|restrit[oa]s?)\b/;
+const UTILIDADE = /^(?:isqueiros?|fosforos?|caixa de fosforos?)(?: (?:comum|comuns|simples|descartavel|pequeno|grande|mini|[0-9]+|un|unidades?|palitos?))*$/;
+const HIGIENE = /\b(rexona|desodorantes?|sabonetes?|shampoos?|condicionador|creme dental|pasta de dente|escova de dentes?|papel higienico|absorventes?|fraldas?|fio dental)\b/;
+const VENDA = /\b(biscoitos?|bolachas?|salgadinhos?|chips|pipoca|chocolates?|balas?|chicletes?|refrigerantes?|sucos?|agua mineral|cervejas?|antarctica|orloff|oroff|coca cola|guarana|snacks?|amendoim|batata frita|sorvetes?|picoles?)\b/;
+
 export function secaoPublica(categoria: string, nome: string): boolean {
   const secao = normalizar(categoria);
   const produto = normalizar(nome);
-  if (/\b(tabacaria|tabaco|cigarros?|charutos?|isqueiros?|vapes?|pod|embalage(?:m|ns)|patrimonio|interno)\b/.test(produto)) return false;
-  // A categoria genérica também tem itens internos. Autorizar apenas o cadastro identificado.
-  if (secao === 'produtos') return /^(473 ?ml antarctica|antarctica 473 ?ml)$/.test(produto);
-  return SECOES.has(secao) || (secao.endsWith('s') && SECOES.has(secao.slice(0, -1)));
+  if (!produto || BLOQUEADO.test(produto) || /\btabacaria\b/.test(produto)) return false;
+  if (secao === 'tabacaria') return UTILIDADE.test(produto);
+  if (BLOQUEADO.test(secao) || /\btabacaria\b/.test(secao)) return false;
+  if (/\b(isqueiros?|fosforos?)\b/.test(produto)) return UTILIDADE.test(produto);
+  if (/\bfarmacia\b/.test(secao)) return HIGIENE.test(produto);
+  if (/^embalage(?:m|ns)$/.test(secao)) {
+    return /\b(copos? (?:descartaveis|descartavel|drinks?)|avuls[oa]s?|venda|unitari[oa]s?|unidade|vendavel)\b/.test(produto);
+  }
+  if (/\bembalage(?:m|ns)\b/.test(produto)) return false;
+  return HIGIENE.test(produto) || VENDA.test(produto) ||
+    /^(biscoitos?|bolachas?|salgadinhos?)( (biscoitos?|bolachas?|salgadinhos?))?$/.test(secao) ||
+    SECOES.has(secao) || (secao.endsWith('s') && SECOES.has(secao.slice(0, -1)));
 }
 
 function numero(valor: unknown): number {
@@ -195,9 +209,13 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
       const disponiveis = quantidadePublica(limite);
       return disponiveis === 0 ? [] : [{ ...opcao, quantidadeDisponivel: disponiveis }];
     }) : [];
-    const imagem = fotoPublica(registro.imagem, origemFotos);
+    // Utilidades não herdam publicidade de uma seção restrita.
+    const utilidade = UTILIDADE.test(normalizar(nome));
+    const imagem = utilidade ? undefined : fotoPublica(registro.imagem, origemFotos);
     const publico: ProdutoPublico = {
-      id, nome, categoria, descricao: texto(registro.peso || registro.descricao, 180), preco, quantidadeDisponivel, adicionais,
+      id, nome, categoria: utilidade ? 'Utilidades' : categoria,
+      descricao: utilidade ? '' : texto(registro.peso || registro.descricao, 180),
+      preco, quantidadeDisponivel, adicionais,
     };
     if (imagem) publico.imagem = imagem;
     if (hamburguer) {

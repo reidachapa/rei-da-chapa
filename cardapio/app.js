@@ -30,7 +30,6 @@
   let estadoAtendimento;
   let avisoDaLoja;
   let estadoComAviso;
-  let podeMostrarAvisoDaLoja = true;
   let validadeAtendimento;
   let taxaEntrega = null;
   let modalidade = 'retirada';
@@ -617,8 +616,30 @@
     }
   }
 
+  // Em Voltar sem cache da página, o navegador pode restaurar a posição
+  // antes de a grade ter altura suficiente. Não intervir em navegações novas.
+  let retorno = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
+    ? history.state?.reiPosicaoCatalogo : undefined;
+  for (const evento of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+    window.addEventListener(evento, () => { retorno = undefined; }, { once: true, passive: true });
+  }
+  window.addEventListener('pagehide', () => {
+    try {
+      history.replaceState({ ...history.state, reiPosicaoCatalogo: window.scrollY }, '');
+    } catch { /* A restauração nativa continua ativa. */ }
+  });
+
   function preservarPosicaoNaSacola(atualizar) {
     // Meça só na hora da atualização, para respeitar a rolagem durante a consulta.
+    // No primeiro carregamento a sacola aparece só porque a grade ainda está vazia.
+    if (!cardapioCarregado && (Number.isFinite(retorno) || !['#cart', '#cartTitle'].includes(location.hash))) {
+      atualizar();
+      if (cardapioCarregado && Number.isFinite(retorno)) {
+        window.scrollTo({ top: retorno, behavior: 'instant' });
+        retorno = undefined;
+      }
+      return;
+    }
     const antes = cart.getBoundingClientRect();
     atualizar();
     if (antes.bottom <= 0 || antes.top >= window.innerHeight) return;
@@ -630,7 +651,6 @@
     const consulta = ++consultaCatalogo;
     const inicioConsulta = Date.now();
     clearTimeout(relogioAtendimento);
-    if (cardapioCarregado) podeMostrarAvisoDaLoja = false;
     consultandoCardapio = true;
     consultandoTarifa = false;
     porId('cartVerificarAtendimento').disabled = true;
@@ -690,35 +710,31 @@
     });
   }
 
-  function mostrarJanelaAviso(aviso) {
-    const loja = aviso === 'loja';
-    porId('avisoTitulo').textContent = loja ? 'Aviso da loja' :
-      aviso === 'fechado' ? 'Fora do horário de atendimento' : 'Pedidos pausados';
-    porId('avisoTexto').textContent = loja ? avisoDaLoja.texto : porId('avisoAtendimento').textContent +
-      ' Você pode ver fotos e preços e simular uma sacola durante a espera.';
-    const horario = porId('avisoHorario');
-    horario.hidden = !loja;
-    horario.textContent = loja ? avisoDaLoja.horario : '';
-    porId('avisoContinuar').textContent = loja ? 'Ver cardápio' : 'Continuar simulando';
-    janelaAviso.dataset.aviso = aviso;
-    if (!janelaAviso.open) janelaAviso.showModal();
+  function atualizarHorario() {
+    const status = { aberto: 'Aberto', fechado: 'Fechado', pausado: 'Pedidos pausados' };
+    const atual = status[porId('avisoAtendimento').dataset.estado] ||
+      (consultandoCardapio ? 'Consultando atendimento' : 'Atendimento indisponível');
+    const semana = avisoDaLoja?.horario;
+    const resumo = semana?.startsWith('Todos os dias · ') ? semana.slice('Todos os dias · '.length) : 'Ver horários';
+    porId('verHorario').textContent = atual + ' · ' + resumo;
+    porId('verHorario').setAttribute('aria-label', atual + '. Ver horários de atendimento');
+    porId('avisoTitulo').textContent = atual;
+    porId('avisoTexto').textContent = avisoDaLoja?.ativo ? avisoDaLoja.texto : '';
+    porId('avisoHorario').textContent = avisoDaLoja?.horario || 'Horários indisponíveis no momento.';
+    porId('recadoLoja').textContent = porId('avisoTexto').textContent;
+    porId('recadoLoja').hidden = !porId('recadoLoja').textContent;
   }
 
-  function sincronizarJanelaAviso() {
-    const avisoAtual = janelaAviso.dataset.aviso;
-    if (janelaAviso.open && (avisoAtual === 'loja'
-      ? catalogoDisponivel && avisoDaLoja?.ativo : avisoAtual === estadoAtendimento)) return;
-    if (janelaAviso.open) janelaAviso.close();
-    if (!dialog.open && catalogoDisponivel && avisoDaLoja?.ativo && podeMostrarAvisoDaLoja) {
-      podeMostrarAvisoDaLoja = false;
-      mostrarJanelaAviso('loja');
-    }
-  }
+  porId('verHorario').addEventListener('click', () => {
+    atualizarHorario();
+    janelaAviso.showModal();
+    void mostrarAviso();
+  });
 
   function avisarSobreSimulacao() {
     if (!emSimulacao() || estadoComAviso === estadoAtendimento) return;
     estadoComAviso = estadoAtendimento;
-    mostrarJanelaAviso(estadoAtendimento);
+    mostrarToast('Sacola de simulação. O envio estará disponível quando a loja abrir.');
   }
 
   function mostrarAtendimento(atendimento, inicioConsulta = Date.now()) {
@@ -746,7 +762,7 @@
     }
     aviso.textContent = catalogoDisponivel ? '' : mensagem;
     if (dialog.open && produtoAberto) renderizarQuantidade();
-    sincronizarJanelaAviso();
+    atualizarHorario();
     clearTimeout(relogioAtendimento);
     validadeAtendimento = mudanca > agora || expirado ? mudanca : undefined;
     if (validadeAtendimento !== undefined) {
@@ -934,21 +950,18 @@
     try {
       const aviso = await window.AvisoCatalogo.consultar();
       const horario = window.AvisoCatalogo.horario(aviso);
-      document.querySelector('.hero-hours').textContent = horario;
       avisoDaLoja = { ativo: aviso.ativo, texto: aviso.texto, horario };
-      sincronizarJanelaAviso();
+      atualizarHorario();
     } catch (_) {
       // O aviso é informativo e a consulta ao cardápio é independente.
     }
   }
-  dialog.addEventListener('close', sincronizarJanelaAviso);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && (emSimulacao() ||
         (validadeAtendimento !== undefined && Date.now() >= validadeAtendimento))) revalidarAtendimento();
   });
   window.addEventListener('pageshow', evento => {
     if (!evento.persisted) return;
-    podeMostrarAvisoDaLoja = false;
     revalidarAtendimento();
     mostrarAviso();
   });

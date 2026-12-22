@@ -349,29 +349,25 @@ h1, h2, h3 { line-height: 1.08; }
 
 .hero .hero-hours, #avisoHorario { white-space: pre-line; }
 
-.barra-privacidade {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-  font-size: 14px;
+html:has(.boas-vindas[open]) { overflow: hidden; }
+.boas-vindas {
+  margin: auto; width: min(25rem, 92vw); max-height: 90dvh; overflow: auto;
+  background: var(--card); color: var(--ink); padding: 1.25rem;
+  border: 1px solid var(--line); border-top: 4px solid var(--gold); border-radius: 20px;
 }
-.barra-privacidade p { flex: 1 1 220px; }
-.barra-privacidade a { color: var(--neon); }
-.barra-privacidade button, #reabrirPrivacidade {
-  min-height: 44px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+.boas-vindas::backdrop { background: #020d07cc; }
+.boas-vindas h2 { color: var(--gold); font-size: 1.4rem; line-height: 1.15; }
+.boas-vindas p { margin: 1rem 0; line-height: 1.55; }
+.boas-vindas a { color: var(--neon); text-decoration: underline; }
+.boas-vindas .primary-button { width: 100%; justify-content: center; }
+.guia-topo { display:flex; gap:1rem; align-items:center; position:sticky; top:0; background:var(--card); z-index:1; }
+#videoTutorial { display:block; width:100%; max-height:calc(87dvh - 8rem); margin-top:.75rem; }
+#tutorial:has(video:not([hidden])) > p:not(#erroTutorial) { display:none; }
+#pularTutorial, #reabrirPrivacidade, #reverTutorial, .hero #verHorario {
+  min-height:44px; padding:6px 12px; border-radius:10px; border:1px solid var(--line);
+  background:var(--surface); color:var(--neon); font-size:14px;
 }
-#reabrirPrivacidade { margin-inline-start: 10px; }
+#recadoLoja { white-space:pre-line; overflow-wrap:anywhere; margin:0 0 1rem; }
 #itemsTitle img { object-fit: contain; }
 #orderMode { margin: 0 0 .4rem; padding: 0; border: 0; }
 #orderMode legend { font-weight: 700; }
