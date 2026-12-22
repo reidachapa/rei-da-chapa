@@ -35,6 +35,8 @@ def page_for(b, width=390, height=844, state='aberto', notice=False):
                 items=[dict(id=str(i),nome=name,preco=500+i*100,categoria='Lanches',
                             vendaDireta=True,quantidadeDisponivel=8) for i,name in enumerate(
                             ['Suco de uva','Biscoito','Água mineral','Chocolate','Pipoca','Sanduíche']*5)]
+                items[0]['unidadesPorFardo']=6
+                items[5].update(vendaDireta=False,adicionais=[dict(id='extra',nome='Queijo',preco=200,quantidadeDisponivel=2)])
                 return r.fulfill(json=dict(produtos=items,atendimento=dict(estado=state)))
             if action=='deliveryQuote': return r.fulfill(json={'faixas':[]})
         r.abort()
@@ -58,6 +60,8 @@ def test_mobile(pw,engine,w,h):
     p.click('#entendiPrivacidade')
     assert p.locator('#tutorial:modal').is_visible()
     assert p.locator('#videoTutorial').get_attribute('src') is None
+    assert p.locator('#passosTutorial li').count()==4
+    assert '20 s' in p.inner_text('#verTutorial')
     p.click('#pularTutorial')
     p.wait_for_function("localStorage.getItem('rei.tutorialPedido')==='1'")
     assert p.evaluate('scrollY')==0 and 'vídeo' not in req
@@ -79,7 +83,7 @@ def test_mobile(pw,engine,w,h):
     p.click('#verTutorial')
     p.wait_for_timeout(900)
     print(engine,'reprodução',p.evaluate('[videoTutorial.currentTime,videoTutorial.readyState,videoTutorial.error?.message]'),flush=True)
-    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error')
+    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error && Math.abs(videoTutorial.duration-19.95)<.1')
     assert p.locator('#pularTutorial').is_visible()
     p.wait_for_function("pularTutorial.textContent==='Continuar'",timeout=25000)
     p.click('#pularTutorial')
@@ -115,7 +119,64 @@ def test_mobile(pw,engine,w,h):
     print(engine,'OK',flush=True)
     b.close()
 
+def test_quantidade(pw,engine,w,h):
+    b=browser(pw,engine)
+    p,req,errors=page_for(b,w,h)
+    p.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1');localStorage.setItem('rei.tutorialPedido','1')")
+    load(p)
+    card=p.locator('[data-produto-id="0"]')
+    def abrir(i,n):
+        p.locator(f'[data-produto-id="{i}"] .product-photo').click()
+        assert p.inner_text('#detailQuantity')==str(n), (engine,i,p.inner_text('#detailQuantity'),n)
+    def fechar():
+        p.click('#productDialog [data-close-dialog]')
+    def conferir(n):
+        assert card.locator('output').inner_text()==str(n)
+    conferir(0)
+    for _ in range(3): card.locator('[aria-label="Adicionar Suco de uva"]').click()
+    abrir(0,3)
+    p.click('#detailMinus')
+    fechar()
+    conferir(2)
+    abrir(1,0)
+    fechar()
+    abrir(0,2)
+    p.click('#addToCart')
+    conferir(2)
+    abrir(0,2)
+    p.check('#detailFormato [value=fardo]')
+    assert p.inner_text('#detailQuantity')=='0'
+    p.click('#detailPlus')
+    assert p.is_disabled('#detailPlus') and '30,00' in p.inner_text('#detailPrice')
+    p.check('#detailFormatoUnidade')
+    assert p.inner_text('#detailQuantity')=='2' and p.is_disabled('#detailPlus')
+    fechar()
+    assert '40,00' in p.inner_text('#orderTotal')
+    abrir(0,2)
+    p.check('#detailFormato [value=fardo]')
+    assert p.inner_text('#detailQuantity')=='1'
+    p.click('#detailMinus')
+    p.check('#detailFormatoUnidade')
+    for _ in range(2): p.click('#detailMinus')
+    assert p.is_disabled('#detailMinus')
+    fechar()
+    conferir(0)
+    assert p.is_hidden('#mobileCart')
+    abrir(0,0)
+    p.click('#addToCart')
+    conferir(1)
+    abrir(5,1)
+    p.check('#detailAddons input')
+    p.click('#detailPlus')
+    p.click('#addToCart')
+    assert '29,00' in p.inner_text('#orderTotal')
+    assert 'create' not in req and not errors, (req,errors)
+    print(engine,w,'quantidades OK',flush=True)
+    b.close()
+
 if __name__=='__main__':
     with sync_playwright() as pw:
         for args in [('chromium',412,915),('webkit',390,844)]:
+            test_quantidade(pw,*args)
             test_mobile(pw,*args)
+        test_quantidade(pw,'webkit',320,568)

@@ -37,9 +37,10 @@
     video.pause();
   };
   obter('verTutorial').onclick = async () => {
-    if (!video.hasAttribute('src')) video.src = 'tutorial.mp4';
+    if (!video.hasAttribute('src')) video.src = 'tutorial.mp4?v=03fc596c311a';
     video.currentTime = 0;
     video.hidden = false;
+    tutorial.scrollTop = 0;
     obter('verTutorial').hidden = true;
     obter('pularTutorial').focus({preventScroll:true});
     try { await video.play(); }

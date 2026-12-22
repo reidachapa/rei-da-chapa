@@ -14,10 +14,10 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=entrada2">
-  <script src="privacidade.js?v=entrada2" defer></script>
+  <link rel="stylesheet" href="estilo.css?v=quantidade3">
+  <script src="privacidade.js?v=quantidade3" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=entrada2" defer></script>
+  <script src="app.js?v=quantidade3" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" closedby="closerequest" aria-labelledby="avisoTitulo" aria-describedby="avisoTexto">
@@ -50,9 +50,18 @@
         <h2 id="tituloTutorial">Faça seu primeiro pedido</h2>
         <button type="button" id="pularTutorial" autofocus>Pular</button>
       </div>
-      <p>Escolha os itens, confira o pedido e toque em Enviar pedido. No WhatsApp, envie a mensagem e aguarde a confirmação da loja.</p>
-      <button type="button" id="verTutorial" class="primary-button">Assistir demonstração · 18 s</button>
+      <div id="passosTutorial">
+        <p>É fácil! Siga estes 4 passos:</p>
+        <ol>
+          <li><div><strong>Escolha seus produtos</strong>Use + ou − para ajustar a quantidade.</div></li>
+          <li><div><strong>Confira seu pedido</strong>Veja os itens e o valor total.</div></li>
+          <li><div><strong>Abra o WhatsApp</strong>Toque em “Enviar pedido”.</div></li>
+          <li><div><strong>Toque em Enviar no WhatsApp</strong>A mensagem vem pronta. <b>Envie para concluir!</b></div></li>
+        </ol>
+        <button type="button" id="verTutorial" class="primary-button">▶︎ Assistir demonstração · 20 s</button>
+      </div>
       <video id="videoTutorial" hidden controls playsinline muted preload="none" aria-label="Demonstração com itens fictícios"></video>
+      <p id="fimTutorial">Aguarde a confirmação da loja.</p>
       <p hidden id="erroTutorial" role="status">Vídeo indisponível. Siga os passos acima.</p>
     </dialog>
     <section data-view="menu" aria-labelledby="menuTitle">
