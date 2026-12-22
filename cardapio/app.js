@@ -22,7 +22,8 @@
   let categoria = '';
   let produtoAberto = null;
   const mudancas = new Map();
-  let quantidadeAberta = 1;
+  let quantidadeAberta = 1; // Rascunho de produtos personalizáveis.
+  let editouDireto = false;
   let fardoAberto;
   let pedidoId = null;
   let preparando = false;
@@ -304,15 +305,15 @@
     return item;
   }
 
-  function alterarUnidades(produto, delta) {
-    const chave = chaveDaLinha(produto, []);
+  function alterarUnidades(produto, delta, fardo) {
+    const chave = chaveDaLinha(produto, [], undefined, fardo);
     const linha = carrinho.get(chave);
     if (preparando || (delta < 0 && !linha)) return;
     if (delta > 0 && (!podeMontarSacola() || (!linha && carrinho.size >= limiteLinhas) ||
-        limiteParaLinha(produto, []) === 0)) return;
+        limiteParaLinha(produto, [], fardo) === 0)) return;
     const quantidade = (linha?.quantidade || 0) + delta;
     if (quantidade === 0) carrinho.delete(chave);
-    else carrinho.set(chave, { chave, quantidade, produto, adicionais: [] });
+    else carrinho.set(chave, { chave, quantidade, produto, adicionais: [], fardo });
     pedidoAlterado();
     renderizarCarrinho();
     avisarSobreSimulacao();
@@ -440,11 +441,19 @@
       linha.adicionais.some(adicional => saldoForaDaSacola(linha.produto, adicional) < 0));
   }
 
+  function edicaoDireta() {
+    return produtoAberto.vendaDireta && !produtoAberto.receita && !produtoAberto.adicionais.length;
+  }
+
+  function linhaDireta() {
+    return carrinho.get(chaveDaLinha(produtoAberto, [], undefined, fardoAberto));
+  }
+
   function renderizarQuantidade() {
     const adicionais = adicionaisEscolhidos();
     porId('detailAddons').querySelectorAll('.montagem-ingrediente').forEach(linha => linha.atualizar());
     const limite = limiteParaLinha(produtoAberto, adicionais, fardoAberto);
-    quantidadeAberta = Math.min(limite, Math.max(1, quantidadeAberta));
+    if (!edicaoDireta()) quantidadeAberta = Math.min(limite, Math.max(1, quantidadeAberta));
     const preco = precoUnitario({ produto: produtoAberto, adicionais, fardo: fardoAberto });
     const disponibilidade = porId('detailAvailability');
     const saldo = Math.floor(Math.min(saldoForaDaSacola(produtoAberto),
@@ -455,6 +464,20 @@
     disponibilidade.textContent = saldo <= 0 ? 'Nenhuma unidade restante para adicionar.'
       : saldo === Infinity ? 'Disponível' : textoSaldo;
     disponibilidade.toggleAttribute('data-esgotado', saldo <= 0);
+    if (edicaoDireta()) {
+      const qtd = linhaDireta()?.quantidade || 0;
+      const bloqueado = preparando || !podeMontarSacola() || limite === 0 ||
+        (!qtd && carrinho.size >= limiteLinhas);
+      porId('detailQuantity').textContent = qtd;
+      porId('detailMinus').disabled = preparando || qtd === 0;
+      porId('detailPlus').disabled = bloqueado;
+      const concluir = qtd > 0 || editouDireto;
+      const botao = porId('addToCart');
+      botao.disabled = !concluir && bloqueado;
+      botao.firstChild.textContent = concluir ? 'Pronto ' : 'Adicionar 1 ';
+      porId('detailPrice').textContent = moeda(preco * (concluir ? qtd : 1));
+      return;
+    }
     porId('detailQuantity').textContent = quantidadeAberta;
     porId('detailPrice').textContent = moeda(preco * quantidadeAberta);
     porId('detailMinus').disabled = quantidadeAberta <= 1;
@@ -470,6 +493,7 @@
     if (!produtoAberto) return;
     quantidadeAberta = 1;
     fardoAberto = undefined;
+    editouDireto = false;
     porId('detailFormato').hidden = !produtoAberto.unidadesPorFardo;
     porId('detailFormatoUnidade').checked = true;
     porId('detailFormatoFardoRotulo').textContent = produtoAberto.unidadesPorFardo
@@ -511,6 +535,11 @@
   }
 
   function adicionarAoCarrinho() {
+    if (produtoAberto && edicaoDireta()) {
+      if (!linhaDireta() && !editouDireto) alterarUnidades(produtoAberto, 1, fardoAberto);
+      dialog.close();
+      return;
+    }
     if (preparando || !podeMontarSacola() || !produtoAberto) return;
     const escolhidos = adicionaisEscolhidos();
     const reducoes = produtoAberto.receita ? reducoesEscolhidas() : undefined;
@@ -920,20 +949,23 @@
     renderizarQuantidade();
   });
   porId('detailFormato').addEventListener('change', evento => {
+    editouDireto = false;
     fardoAberto = evento.target.value === 'fardo' ? produtoAberto.unidadesPorFardo : undefined;
     quantidadeAberta = 1;
     renderizarQuantidade();
   });
-  porId('detailMinus').addEventListener('click', () => {
-    quantidadeAberta--;
+  function ajustarDetalhe(delta) {
+    if (edicaoDireta()) {
+      alterarUnidades(produtoAberto, delta, fardoAberto);
+      editouDireto = true;
+    } else {
+      quantidadeAberta += delta;
+      avisarSobreSimulacao();
+    }
     renderizarQuantidade();
-    avisarSobreSimulacao();
-  });
-  porId('detailPlus').addEventListener('click', () => {
-    quantidadeAberta++;
-    renderizarQuantidade();
-    avisarSobreSimulacao();
-  });
+  }
+  porId('detailMinus').addEventListener('click', () => ajustarDetalhe(-1));
+  porId('detailPlus').addEventListener('click', () => ajustarDetalhe(1));
   porId('addToCart').addEventListener('click', adicionarAoCarrinho);
   porId('orderMode').addEventListener('change', evento => {
     modalidade = evento.target.value;
