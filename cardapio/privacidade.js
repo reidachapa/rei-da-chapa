@@ -37,7 +37,7 @@
     video.pause();
   };
   obter('verTutorial').onclick = async () => {
-    if (!video.hasAttribute('src')) video.src = 'tutorial.mp4?v=03fc596c311a';
+    if (!video.hasAttribute('src')) video.src = 'tutorial.mp4?v=617be7c284ca';
     video.currentTime = 0;
     video.hidden = false;
     tutorial.scrollTop = 0;

@@ -11,7 +11,7 @@ def browser(pw, engine):
     path = os.getenv(engine.upper()+'_BIN') or kind.executable_path
     return kind.launch(executable_path=path)
 
-def page_for(b, width=390, height=844, state='aberto', notice=False):
+def page_for(b, width=390, height=844, state='aberto', notice=False, fee=None):
     p = b.new_page(viewport={'width':width,'height':height},is_mobile=True,
                    has_touch=True,service_workers='block',locale='pt-BR')
     p.set_default_timeout(4000)
@@ -38,7 +38,7 @@ def page_for(b, width=390, height=844, state='aberto', notice=False):
                 items[0]['unidadesPorFardo']=6
                 items[5].update(vendaDireta=False,adicionais=[dict(id='extra',nome='Queijo',preco=200,quantidadeDisponivel=2)])
                 return r.fulfill(json=dict(produtos=items,atendimento=dict(estado=state)))
-            if action=='deliveryQuote': return r.fulfill(json={'faixas':[]})
+            if action=='deliveryQuote': return r.fulfill(json=dict(configurada=fee is not None,taxaEntrega=fee))
         r.abort()
     p.route('**/*',route)
     return p,requests,errors
@@ -48,6 +48,25 @@ def load(p,url=URL):
     p.wait_for_selector('#menuItems > *',state='attached')
     p.wait_for_timeout(400)
     return p.evaluate('[scrollY, document.querySelector("#cart").getBoundingClientRect().top,document.activeElement.id]')
+
+def test_recebimento(pw,engine):
+    b=browser(pw,engine)
+    p,req,errors=page_for(b,320,568,fee=300)
+    load(p)
+    p.click('#entendiPrivacidade')
+    p.locator('#verTutorial').scroll_into_view_if_needed()
+    assert p.evaluate('pularTutorial.getBoundingClientRect().top>=0 && tutorial.scrollWidth<=tutorial.clientWidth')
+    p.click('#pularTutorial')
+    p.locator('[aria-label="Adicionar Suco de uva"]').first.click()
+    p.locator('[aria-label="Adicionar Biscoito"]').first.click()
+    p.click('#mobileCart')
+    p.check('#deliveryMode')
+    assert '3,00' in p.inner_text('#deliveryFee') and '14,00' in p.inner_text('#orderTotal')
+    p.check('[name=orderMode][value=retirada]')
+    assert '0,00' in p.inner_text('#deliveryFee') and '11,00' in p.inner_text('#orderTotal')
+    assert not errors and 'create' not in req and 'vídeo' not in req
+    print(engine,320,'recebimento OK',flush=True)
+    b.close()
 
 def test_mobile(pw,engine,w,h):
     b=browser(pw,engine)
@@ -60,8 +79,11 @@ def test_mobile(pw,engine,w,h):
     p.click('#entendiPrivacidade')
     assert p.locator('#tutorial:modal').is_visible()
     assert p.locator('#videoTutorial').get_attribute('src') is None
-    assert p.locator('#passosTutorial li').count()==4
-    assert '20 s' in p.inner_text('#verTutorial')
+    assert p.locator('#passosTutorial li').count()==5
+    steps=p.locator("#passosTutorial li").all_inner_texts()
+    assert all(s in steps[2] for s in ("Como deseja receber?", "Retirada", "Entrega"))
+    assert "Enviar pedido" in steps[3] and "Enviar no WhatsApp" in steps[4]
+    assert '25 s' in p.inner_text('#verTutorial')
     p.click('#pularTutorial')
     p.wait_for_function("localStorage.getItem('rei.tutorialPedido')==='1'")
     assert p.evaluate('scrollY')==0 and 'vídeo' not in req
@@ -83,9 +105,9 @@ def test_mobile(pw,engine,w,h):
     p.click('#verTutorial')
     p.wait_for_timeout(900)
     print(engine,'reprodução',p.evaluate('[videoTutorial.currentTime,videoTutorial.readyState,videoTutorial.error?.message]'),flush=True)
-    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error && Math.abs(videoTutorial.duration-19.95)<.1')
+    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error && Math.abs(videoTutorial.duration-25)<.1')
     assert p.locator('#pularTutorial').is_visible()
-    p.wait_for_function("pularTutorial.textContent==='Continuar'",timeout=25000)
+    p.wait_for_function("pularTutorial.textContent==='Continuar'",timeout=32000)
     p.click('#pularTutorial')
     assert p.locator('#cartCount').inner_text().startswith('1')
     assert not errors and 'create' not in req, (errors,req)
@@ -177,6 +199,7 @@ def test_quantidade(pw,engine,w,h):
 if __name__=='__main__':
     with sync_playwright() as pw:
         for args in [('chromium',412,915),('webkit',390,844)]:
+            test_recebimento(pw,args[0])
             test_quantidade(pw,*args)
             test_mobile(pw,*args)
         test_quantidade(pw,'webkit',320,568)
