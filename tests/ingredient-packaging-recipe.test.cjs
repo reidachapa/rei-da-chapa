@@ -26,14 +26,15 @@ function tela() {
   };
   const ingredientes = [
     { id: 'carne1', nome: 'Carne', categoria: 'carne', custo: 4, estoque: 10 },
+    { id: 'ovo1', nome: 'Ovo', categoria: 'c_proteina', custo: 0.52, precoExtra: 1.5, estoque: 10 },
     { id: 'caixa1', nome: 'Hamburgueira', categoria: 'c_embalagem', custo: 0.24, estoque: 5 },
     { id: 'saco1', nome: 'Saquinho', categoria: 'c_embalagem', custo: 0.01, estoque: 20 },
   ];
   const context=vm.createContext({
     document, ingredientes, paes: [{ id: 'pao1', custo: 1 }],
     formIngs: { carne1: 1 }, tipoProdutoForm: 'pao',
-    CATEGORIA_EMOJI: { carne: '🍖', c_embalagem: '📦' },
-    CATEGORIA_LABEL: { carne: 'Carnes', c_embalagem: 'Embalagem' },
+    CATEGORIA_EMOJI: { carne: '🍖', c_embalagem: '📦', c_proteina: '🥚' },
+    CATEGORIA_LABEL: { carne: 'Carnes', c_embalagem: 'Embalagem', c_proteina: 'Proteína' },
     $: () => cont, esc: String, unidadeIngredienteEstoqueLabel: () => 'un',
     unidadeIngredienteMedida: () => '', qtdIngredienteParaExibicao: n => n,
     formatarQtdEstoque: String, formatarQtdMedida: String, moeda: n => Number(n).toFixed(2),
@@ -86,4 +87,54 @@ test('embalagens de receita contam no estoque e montagem, mas cliente não pode 
   assert.deepEqual(cotacao.itens[0].montagem.receita, { carne1:1, caixa1:1, saco1:1 });
   assert.throws(() => cotar(c, lerItens([{produtoId:'burger', quantidade:1, adicionais:[], reducoes:{caixa1:1}}]), 1200), {code:'CATALOGO_ALTERADO'});
   assert.throws(() => cotar(c, lerItens([{produtoId:'burger', quantidade:3, adicionais:[], reducoes:{}}]), 3600), {code:'ESTOQUE_ALTERADO'});
+});
+
+test('ovo da categoria Proteína pode ser adicionado à receita sem alterar preço-base', () => {
+  const { cont, context } = tela();
+  context.renderGridIngredientesProduto();
+  assert.ok(cont.children.some(el => el.textContent === '🥚 Proteína'));
+  const ovo = cont.children.find(el => el.innerHTML?.includes('Ovo'));
+  assert.ok(ovo);
+  ovo.querySelector('[data-acao="mais"]').click();
+  assert.equal(context.formIngs.ovo1, 1);
+  assert.equal(context.custoReceita({ pao: 'pao1', preco: 12 }, context.formIngs, 'pao1'), 5.52);
+});
+
+test('personalização no PDV oferece ovo e mantém embalagens fora das opções', () => {
+  const { context } = tela();
+  const nos = new Map();
+  function no() {
+    const botoes = new Map();
+    return {
+      children: [],
+      classList: { add() {}, remove() {} },
+      set innerHTML(v) { this.html = v; this.children = []; },
+      get innerHTML() { return this.html; },
+      appendChild(el) { this.children.push(el); },
+      addEventListener(_, f) { this.click = f; },
+      querySelector(s) {
+        if (s === '.qtd-medida-perso') return null;
+        if (!botoes.has(s)) botoes.set(s, no());
+        return botoes.get(s);
+      },
+    };
+  }
+  Object.assign(context, {
+    document: { createElement: no },
+    $: id => { if (!nos.has(id)) nos.set(id, no()); return nos.get(id); },
+    produtos: [{ id: 'burger', nome: 'Hambúrguer', preco: 12, pao: 'pao1', ingredientes: { carne1: 1, caixa1: 1 } }],
+    persoProdutoId: 'burger', persoModoAdd: false, persoPaoId: 'pao1',
+    persoIngs: { carne1: 1, caixa1: 1 }, persoBase: { carne1: 1, caixa1: 1 },
+    disponivelIng: () => 10, nomePao: () => 'Pão', precoExtraItem: (p, receita) => (receita.ovo1 || 0) * 1.5,
+  });
+  vm.runInContext(trecho('function renderPersonalizar() {', '// --- EVENTOS DOS BOTÕES'), context);
+  context.renderPersonalizar();
+  const ing = nos.get('#persoIngredientes');
+  assert.ok(ing.children.some(el => el.textContent === '🥚 Proteína'));
+  assert.ok(!ing.children.some(el => el.innerHTML?.includes('Hamburgueira')));
+  const ovo = ing.children.find(el => el.innerHTML?.includes('Ovo'));
+  assert.ok(ovo);
+  ovo.querySelector('[data-acao="mais"]').click();
+  assert.equal(context.persoIngs.ovo1, 1);
+  assert.equal(context.persoIngs.caixa1, 1);
 });
