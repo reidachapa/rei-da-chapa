@@ -155,6 +155,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
   const estoque = new Map<string, number>();
   const opcoes: Adicional[] = [];
   const nomes = new Map<string, string>();
+  const embalagens = new Set<string>();
   const ocultas = new Set(Array.isArray(raiz.categoriasPDVOcultas) ? raiz.categoriasPDVOcultas.map(normalizar) : []);
   const ids = new Set<string>();
   const produtos: Produto[] = [];
@@ -168,7 +169,9 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
     const nome = texto(ing.nome, 120);
     if (nome) nomes.set(String(ing.id), nome);
     const preco = centavos(ing.precoExtra);
-    if (nome && preco && unidadeDeAdicional(ing) &&
+    const embalagem = /^(?:c )?embalage(?:m|ns)$/.test(normalizar(ing.categoria));
+    if (embalagem) embalagens.add(String(ing.id));
+    if (!embalagem && nome && preco && unidadeDeAdicional(ing) &&
       (CATEGORIAS_ADICIONAIS.has(normalizar(ing.categoria)) || NOME_ADICIONAL.test(normalizar(nome)))) {
       opcoes.push({ id: 'ing_' + ing.id, nome, preco });
     }
@@ -221,7 +224,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
     if (hamburguer) {
       publico.receita = [...insumos].flatMap(([chave, quantidade]) => {
         const id = chave.slice(4);
-        const nome = chave.startsWith('ing:') && nomes.get(id);
+        const nome = chave.startsWith('ing:') && !embalagens.has(id) && nomes.get(id);
         return nome ? [{ id, nome, quantidade }] : [];
       });
       if (registro.vegetariano === true) publico.vegetariano = true;
