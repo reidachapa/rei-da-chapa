@@ -3949,12 +3949,12 @@ function renderGridIngredientesProduto(){
   if(!ingredientes.length){cont.innerHTML='<div style="color:var(--muted);font-size:11px;text-align:center;padding:10px">Nenhum ingrediente cadastrado ainda.</div>';return}
   const cats={};
   ingredientes.forEach(ing=>{const c=ing.categoria||'outro';if(!cats[c])cats[c]=[];cats[c].push(ing)});
-  const ordem=['carne','queijo','salada','molho','outro'];
+  const ordem=['carne','queijo','salada','molho','outro','c_embalagem','embalagem','embalagens'];
   ordem.forEach(cat=>{
     if(!cats[cat]||!cats[cat].length)return;
     const titulo=document.createElement('div');
     titulo.className='grupo-titulo';
-    titulo.textContent=`${CATEGORIA_EMOJI[cat]} ${CATEGORIA_LABEL[cat]||cat}`;
+    titulo.textContent=`${CATEGORIA_EMOJI[cat]||"📦"} ${CATEGORIA_LABEL[cat]||cat}`;
     cont.appendChild(titulo);
     cats[cat].forEach(ing=>{
       const qtd=Number(formIngs[ing.id])||0;
