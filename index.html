@@ -2925,7 +2925,7 @@ function renderPersonalizar() {
       cats[c].push(ing);
     });
 
-    const ordem = ['carne', 'queijo', 'salada', 'molho', 'outro'];
+    const ordem = ['carne', 'c_proteina', 'queijo', 'salada', 'molho', 'outro'];
     ordem.forEach(cat => {
       if (!cats[cat] || !cats[cat].length) return;
       
@@ -3949,7 +3949,7 @@ function renderGridIngredientesProduto(){
   if(!ingredientes.length){cont.innerHTML='<div style="color:var(--muted);font-size:11px;text-align:center;padding:10px">Nenhum ingrediente cadastrado ainda.</div>';return}
   const cats={};
   ingredientes.forEach(ing=>{const c=ing.categoria||'outro';if(!cats[c])cats[c]=[];cats[c].push(ing)});
-  const ordem=['carne','queijo','salada','molho','outro','c_embalagem','embalagem','embalagens'];
+  const ordem=['carne','c_proteina','queijo','salada','molho','outro','c_embalagem','embalagem','embalagens'];
   ordem.forEach(cat=>{
     if(!cats[cat]||!cats[cat].length)return;
     const titulo=document.createElement('div');
