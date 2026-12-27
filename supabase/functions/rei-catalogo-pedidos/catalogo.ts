@@ -22,14 +22,6 @@ export type ItemCotado = { produtoId: string; nome: string; quantidade: number; 
 
 export const MAXIMO_TOTAL_CENTAVOS = 2_000_000;
 const MAXIMO_PRECO_CENTAVOS = 500_000;
-const SECOES = new Set([
-  'agua', 'batata pipoca salgadinho', 'aperitivo', 'aperitivo bebida', 'bebida', 'cerveja', 'chiclete', 'chocolate',
-  'combo', 'conhaque', 'coquetel alcoolico', 'destilado', 'doce', 'drink', 'drink pronto', 'eletronico',
-  'energetico', 'gelo', 'gin', 'hamburguer', 'hamburgueres', 'hamburguer artesanal', 'hamburgueres artesanais', 'higiene pessoal',
-  'isotonico', 'lanche', 'licor', 'mercearia', 'petisco', 'pipoca', 'porcao', 'porcoes', 'produto de limpeza',
-  'refeicao', 'refeicoes', 'refrigerante', 'salgado', 'sanduiche', 'sobremesa', 'suco', 'tempero', 'vinho',
-  'vodka', 'whisky', 'whiskey',
-]);
 const CATEGORIAS_ADICIONAIS = new Set(['carne', 'queijo', 'salada', 'molho']);
 const NOME_ADICIONAL = /^(bacon|cheddar|mussarela|mucarela|ovo|ovos|queijo|requeijao)(?: |$)/;
 const MEDIDA_FISICA = /^(g|gr|grama|gramas|kg|kilo|kilos|quilo|quilos|quilograma|quilogramas|mg|ml|l|litro|litros)$/;
@@ -64,11 +56,10 @@ function normalizar(valor: unknown): string {
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-// Uma categoria mista não comprova que o cadastro é mercadoria de venda.
+// O gerente escolhe os produtos de venda; itens internos e restritos continuam excluídos.
 const BLOQUEADO = /\b(tabacos?|tobacco|marlboro|camel|nicotine|fumos?|cigarros?|cigarrilhas?|charutos?|nicotina|narguile|vapes?|pods?|essencias?|sedas?|piteiras?|bongs?|isqueiro macarico|patrimonios?|intern[oa]s?|insumos?|ingredientes?|adicionais|adicional|sem venda|nao vender|nao vendavel|uso da empresa|uso proprio|consumo proprio|medicamentos?|remedios?|comprimidos?|capsulas?|antibioticos?|analgesicos?|neosaldina|dipirona|ibuprofeno|paracetamol|aspirina|mg|restrit[oa]s?)\b/;
 const UTILIDADE = /^(?:isqueiros?|fosforos?|caixa de fosforos?)(?: (?:comum|comuns|simples|descartavel|pequeno|grande|mini|[0-9]+|un|unidades?|palitos?))*$/;
 const HIGIENE = /\b(rexona|desodorantes?|sabonetes?|shampoos?|condicionador|creme dental|pasta de dente|escova de dentes?|papel higienico|absorventes?|fraldas?|fio dental)\b/;
-const VENDA = /\b(biscoitos?|bolachas?|salgadinhos?|chips|pipoca|chocolates?|balas?|chicletes?|refrigerantes?|sucos?|agua mineral|cervejas?|antarctica|orloff|oroff|coca cola|guarana|snacks?|amendoim|batata frita|sorvetes?|picoles?)\b/;
 
 export function secaoPublica(categoria: string, nome: string): boolean {
   const secao = normalizar(categoria);
@@ -82,9 +73,9 @@ export function secaoPublica(categoria: string, nome: string): boolean {
     return /\b(copos? (?:descartaveis|descartavel|drinks?)|avuls[oa]s?|venda|unitari[oa]s?|unidade|vendavel)\b/.test(produto);
   }
   if (/\bembalage(?:m|ns)\b/.test(produto)) return false;
-  return HIGIENE.test(produto) || VENDA.test(produto) ||
-    /^(biscoitos?|bolachas?|salgadinhos?)( (biscoitos?|bolachas?|salgadinhos?))?$/.test(secao) ||
-    SECOES.has(secao) || (secao.endsWith('s') && SECOES.has(secao.slice(0, -1)));
+  // Categorias criadas ou renomeadas no PDV não bloqueiam produtos de venda.
+  // O snapshot do catálogo já limita aos IDs explicitamente escolhidos pelo gerente.
+  return true;
 }
 
 function numero(valor: unknown): number {
@@ -156,7 +147,6 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
   const opcoes: Adicional[] = [];
   const nomes = new Map<string, string>();
   const embalagens = new Set<string>();
-  const ocultas = new Set(Array.isArray(raiz.categoriasPDVOcultas) ? raiz.categoriasPDVOcultas.map(normalizar) : []);
   const ids = new Set<string>();
   const produtos: Produto[] = [];
 
@@ -184,7 +174,7 @@ export function lerCatalogo(dados: unknown, origemFotos: string): Catalogo {
     const preco = centavos(registro.preco);
     if (!idValido(id) || ids.has(id) || id.startsWith('ing_') || registro.isIng ||
       registro.ativo === false || registro.catalogoAtivo === false || !nome || !preco ||
-      !secaoPublica(categoria, nome) || ocultas.has(normalizar(categoria))) continue;
+      !secaoPublica(categoria, nome)) continue;
     ids.add(id);
     const refeicao = registro.tipoCadastro === 'refeicao';
     const comPao = !refeicao && idValido(registro.pao);
