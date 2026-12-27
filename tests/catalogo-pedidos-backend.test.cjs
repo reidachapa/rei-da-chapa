@@ -38,6 +38,7 @@ test('vitrine publica somente as vendas e adicionais elegíveis da loja principa
     { id: 'burger', nome: 'Hambúrguer da casa', categoria: 'Hambúrguer', descricao: '', preco: 1234, quantidadeDisponivel: 3,
       imagem: foto, receita: [{id:'bacon', nome:'Bacon', quantidade:1}], adicionais: [{ id: 'ing_bacon', nome: 'Bacon', preco: 123, quantidadeDisponivel: 2 }] },
     { id: 'refri', nome: 'Refrigerante', categoria: 'Refrigerante', descricao: '', preco: 550, quantidadeDisponivel: 3, adicionais: [] },
+    { id: 'gelo', nome: 'Gelo', categoria: 'Gelo', descricao: '', preco: 100, quantidadeDisponivel: 10, adicionais: [] },
   ]);
 });
 
@@ -54,7 +55,7 @@ test('disponibilidade usa a receita-base sem expor saldos de insumos', async () 
   );
   const catalogo = lerCatalogo(copia, origin);
   assert.deepEqual(catalogo.produtos.map(({ publico }) => [publico.id, publico.quantidadeDisponivel]), [
-    ['burger', 3], ['refri', 3], ['almoco', null], ['jantar', 2],
+    ['burger', 3], ['refri', 3], ['gelo', 10], ['almoco', null], ['jantar', 2],
   ]);
   const pedido = (quantidade) => lerItens([{ produtoId: 'burger', quantidade, adicionais: [] }]);
   assert.equal(cotar(catalogo, pedido(3), 3702).total, 3702);
@@ -373,4 +374,21 @@ test('fardos de 6, 8 ou 12 usam o preço vigente e consomem unidades do mesmo SK
     assert.deepEqual(cotado.consumo,{'prod:refri':fardo+1});
     assert.equal(cotado.itens.find(p=>p.fardo).preco,550*fardo);
   }
+});
+
+test('seleção pública independe de categorias ocultas do PDV e mantém o saldo da receita', async () => {
+  const { lerCatalogo, cotar, lerItens } = await modules();
+  const dados = structuredClone(estado);
+  dados.categoriasPDVOcultas = ['Hambúrguer', 'Gelo', 'Novidades da loja'];
+  // O snapshot SQL já contém somente itens escolhidos pelo gerente.
+  dados.porLoja.l1.produtos = [dados.porLoja.l1.produtos[0],
+    { id: 'novo', nome: 'Chaveiro', categoria: 'Novidades da loja', preco: 3.5, estoque: 2 },
+    { id: 'sem_preco', nome: 'Box', categoria: 'Produtos', preco: 0, estoque: 10 },
+    { id: 'restrito', nome: 'Medicamento', categoria: 'Novidades da loja', preco: 5, estoque: 3 },
+  ];
+  const c = lerCatalogo(dados, origin);
+  assert.deepEqual(c.produtos.map(p => p.publico.id), ['burger', 'novo']);
+  assert.equal(c.produtos[0].publico.quantidadeDisponivel, 3);
+  assert.equal(cotar(c, lerItens([{ produtoId: 'burger', quantidade: 1, adicionais:[], reducoes:{} }]),1234).total,1234);
+  assert.throws(() => cotar(c, lerItens([{ produtoId: 'gelo', quantidade: 1, adicionais:[] }]),100), {code:'ESTOQUE_ALTERADO'});
 });
