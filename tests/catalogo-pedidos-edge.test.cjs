@@ -144,7 +144,7 @@ test('criação grava o preço do servidor e o mesmo envio recupera o comprovant
   assert.deepEqual(chamadas, ['replay', 'snapshot', 'replay', 'snapshot', 'create', 'replay']);
 });
 
-test('seleção mantém os produtos legados identificados e deixa os demais itens fora', async () => {
+test('seleção apresenta produtos comuns inclusive em categorias legadas e exclui restritos', async () => {
   const produtos = [
     { id: 'lata', nome: '473ml Antarctica', categoria: 'Produtos', quantidadeDisponivel: 12 },
     { id: 'fera', nome: '+ Fera 100gr', categoria: 'Batata / Pipoca / Salgadinho', quantidadeDisponivel: 3 },
@@ -154,7 +154,7 @@ test('seleção mantém os produtos legados identificados e deixa os demais iten
   ];
   const { chamar } = await cenario(() => ({ produtos, revisao, ids: [] }));
   const resposta = await chamar('selection', {}, 'Bearer ' + tokenGerente);
-  assert.deepEqual(await resposta.json(), { produtos: produtos.slice(0, 2), revisao, ids: [] });
+  assert.deepEqual(await resposta.json(), { produtos: produtos.slice(0, 3), revisao, ids: [] });
 });
 
 test('produtos de venda, utilidades neutras e itens restritos na escolha e na vitrine', async () => {
