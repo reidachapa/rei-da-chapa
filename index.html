@@ -1260,6 +1260,12 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <div class="campo" id="campoPao"><label>🥖 Pão padrão</label><select id="inpPao"></select></div>
           <div class="campo" id="campoRendimentoLote" style="display:none"><label>🍲 Porções por lote (opcional)</label><input id="inpRendimentoLote" type="number" min="1" step="1" placeholder="Deixe em branco para só calcular o gasto"><small id="dicaRendimentoLote" style="color:var(--muted)">Sem rendimento: informe a quantidade usada em uma porção para ver o custo aproximado. Não controla nem baixa estoque.</small></div>
          <div class="campo" id="campoIngredientes" style="display:none"><label id="labelIngredientesProduto">🥗 Ingredientes com quantidade</label><div class="aviso-tipo" id="avisoIngredientesProduto" style="margin-bottom:6px">Ajuste a quantidade de cada ingrediente que vai no lanche.</div><div class="lista-stepper" id="gridIngredientesProduto"></div></div>
+        <div class="campo" id="campoMargemSanduiche" style="display:none">
+          <label for="inpMargemSanduiche">Margem sobre o custo (%)</label>
+          <input id="inpMargemSanduiche" type="text" inputmode="decimal" placeholder="Ex.: 80">
+          <small id="custoMontagemSanduiche" style="color:var(--green)">Custo da montagem: —</small>
+          <small>Preenche o preço de venda durante a montagem. Após salvar, o preço permanece fixo. Para definir manualmente, edite o preço de venda.</small>
+        </div>
         <div class="dupla">
           <div class="campo"><label>Preço de venda manual (não muda ao lançar nota)</label><input id="inpPreco" type="text" inputmode="numeric" placeholder="0,00" required></div>
            <div class="campo" id="campoEstoque" style="display:none"><label id="labelEstoqueProduto">Estoque</label><input id="inpQtd" type="number" min="0" step="1"></div>
@@ -2344,7 +2350,37 @@ function precoExtraItem(produto,ingsFinais){const{adicionados}=calcularDiferenca
 function custoReceita(produto,ingsFinal,paoId){var custo=custoItem(produto,ingsFinal||produto.ingredientes||{});var idPao=paoId||produto.pao;if(idPao){var pao=getPao(idPao);custo+=pao?Number(pao.custo)||0:0}return custo}
 function exibirAnalisePrecoProduto(){var box=document.getElementById('analisePrecoProduto');if(!box)return;var produto=editandoId?produtos.find(function(p){return String(p.id)===String(editandoId)}):null;var custo=lerMoeda(document.getElementById('inpCusto').value||'');if(tipoProdutoForm==='pao'){var base=produto||{pao:document.getElementById('inpPao').value,ingredientes:{}};custo=custoReceita(base,formIngs,document.getElementById('inpPao').value||base.pao)}else if(tipoProdutoForm==='refeicao'){var rendimento=Number(document.getElementById('inpRendimentoLote').value)||0;custo=custoIngredientesLote(formIngs);if(rendimento>0)custo/=rendimento}else if(produto)custo=Number(produto.custo)||0;var preco=lerMoeda(document.getElementById('inpPreco').value||'');var lucro=preco-custo;var margem=preco>0?lucro/preco*100:0;var markup=custo>0?lucro/custo*100:0;box.innerHTML='<b>Custo médio por porção:</b> '+moeda(custo)+'<br><b>Preço de venda:</b> '+moeda(preco)+'<br><b>Lucro bruto por unidade:</b> '+moeda(lucro)+'<br><b>Margem sobre a venda:</b> '+margem.toFixed(1)+'%<br><b>Acréscimo sobre o custo:</b> '+markup.toFixed(1)+'%';box.style.display='block'}
 document.getElementById('btnVerAnalisePreco')?.addEventListener('click',exibirAnalisePrecoProduto);['inpPreco','inpCusto','inpRendimentoLote'].forEach(function(id){document.getElementById(id)?.addEventListener('input',function(){var box=document.getElementById('analisePrecoProduto');if(box&&box.style.display!=='none')exibirAnalisePrecoProduto()})});function custoItem(produto,ingsFinais){if(ehRefeicao(produto))return custoRefeicaoPorcao(produto,produto.ingredientes||ingsFinais||{});if(produto.pao||(produto.ingredientes&&Object.keys(produto.ingredientes).length)){let c=0;Object.entries(ingsFinais||{}).forEach(([id,q])=>{c+=custoIng(id)*q});return c}return produto.custo||0}
-function atualizarCustoRefeicaoForm(){if(tipoProdutoForm!=='refeicao')return;var rendimento=Number(document.getElementById('inpRendimentoLote').value)||0,valor=custoIngredientesLote(formIngs);if(rendimento>0)valor/=rendimento;document.getElementById('inpCusto').value=valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function atualizarCustoRefeicaoForm(){if(tipoProdutoForm==='pao'){atualizarPrecoMargemSanduiche();return}if(tipoProdutoForm!=='refeicao')return;var rendimento=Number(document.getElementById('inpRendimentoLote').value)||0,valor=custoIngredientesLote(formIngs);if(rendimento>0)valor/=rendimento;document.getElementById('inpCusto').value=valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function desativarMargemSanduiche(){
+  const campo=document.getElementById('inpMargemSanduiche');
+  if(campo){campo.value='';campo.setCustomValidity('')}
+}
+function atualizarPrecoMargemSanduiche(){
+  const campo=document.getElementById('inpMargemSanduiche');
+  const bloco=document.getElementById('campoMargemSanduiche');
+  const resumo=document.getElementById('custoMontagemSanduiche');
+  const preco=document.getElementById('inpPreco');
+  if(!campo||!bloco||!resumo||!preco)return true;
+  const sanduiche=tipoProdutoForm==='pao';
+  bloco.style.display=sanduiche?'flex':'none';
+  campo.setCustomValidity('');
+  if(!sanduiche){desativarMargemSanduiche();return true}
+  const paoId=document.getElementById('inpPao').value;
+  const custo=custoReceita({pao:paoId},formIngs,paoId);
+  resumo.textContent='Custo da montagem: '+(Number.isFinite(custo)?moeda(custo):'—');
+  const texto=campo.value.trim().replace(',','.');
+  if(!texto)return true;
+  const margem=Number(texto);
+  if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(texto)||!Number.isFinite(margem)||margem<0){
+    campo.setCustomValidity('Informe uma margem válida, maior ou igual a zero.');return false
+  }
+  const centavos=Math.round((custo*(1+margem/100)+Number.EPSILON)*100);
+  if(!getPao(paoId)||!Number.isFinite(custo)||custo<=0||!Number.isSafeInteger(centavos)||centavos<=0){
+    campo.setCustomValidity('Confira o pão, o custo da montagem e a margem.');return false
+  }
+  preco.value=(centavos/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return true;
+}
 function reservadoPao(paoId,extra){let total=0;for(const ch in carrinho){const it=parseChave(ch);if(it.paoId===paoId&&carrinho[ch]>0)total+=carrinho[ch]}if(extra){for(const ch in extra){const it=parseChave(ch);if(it.paoId===paoId&&extra[ch]>0)total+=extra[ch]}}return total}
 function disponivelPao(paoId,extra){const p=getPao(paoId);if(!p)return 0;return Math.max(0,p.estoque-reservadoPao(paoId,extra))}
 function reservadoIng(ingId,extra){let total=0;const contar=(chave,qtd)=>{const it=parseChave(chave);const q=(it.ings||{})[ingId]||0;if(q>0)total+=q*qtd;if(String(it.produtoId)==='ing_'+String(ingId))total+=qtd};for(const ch in carrinho){if(carrinho[ch]>0)contar(ch,carrinho[ch])}if(extra){for(const ch in extra){if(extra[ch]>0)contar(ch,extra[ch])}}return total}
@@ -3936,10 +3972,14 @@ $('#ingInpArquivo').addEventListener('change',async e=>{if(!souGerente())return;
 $('#ingBtnRemoverImg').addEventListener('click',()=>{if(!souGerente())return;if(!confirm('Remover foto do ingrediente?'))return;imagemIngTemp='';$('#ingInpArquivo').value='';atualizarPreviewIng()});
 function redimensionarImagem(file,max){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=ev=>{const img=new Image();img.onload=()=>{let{width:w,height:h}=img;const e2=Math.min(1,max/Math.max(w,h));w=Math.round(w*e2);h=Math.round(h*e2);const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);resolve(c.toDataURL('image/jpeg',0.82))};img.onerror=reject;img.src=ev.target.result};reader.onerror=reject;reader.readAsDataURL(file)})}
 $('#inpPromo').addEventListener('change',e=>{$('#campoPrecoAntigo').style.display=e.target.checked?'flex':'none'});
-function atualizarCamposTipoProduto(){const sanduiche=tipoProdutoForm==='pao',refeicao=tipoProdutoForm==='refeicao',rendimento=Number($('#inpRendimentoLote').value)||0,lote=refeicao&&rendimento>0;$('#campoPao').style.display=sanduiche?'flex':'none';$('#campoTipoRefeicao').style.display=refeicao?'flex':'none';$('#campoRendimentoLote').style.display=refeicao?'flex':'none';$('#campoIngredientes').style.display=sanduiche||refeicao?'flex':'none';$('#campoEstoque').style.display=sanduiche||refeicao&&!lote?'none':'flex';$('#labelEstoqueProduto').textContent=refeicao?'Porções prontas':'Estoque';$('#labelIngredientesProduto').textContent=refeicao?lote?'🥗 Ingredientes para o lote':'🥗 Ingredientes por porção':'🥗 Ingredientes com quantidade';$('#avisoIngredientesProduto').textContent=refeicao?lote?'Informe a quantidade total de cada ingrediente usada para preparar o lote.':'Informe uma quantidade aproximada para uma porção; o app só calcula o gasto.':'Ajuste a quantidade de cada ingrediente que vai no lanche.';$('#labelCustoProduto').textContent=refeicao?'Custo calculado por porção':'Custo unitário (média ponderada)';$('#inpCusto').readOnly=refeicao;var dica=$('#dicaRendimentoLote');if(dica)dica.textContent=lote?'Informe os ingredientes do lote; o custo será dividido pelas porções e o estoque será controlado.':'Deixe em branco para informar os ingredientes de uma porção e ver o gasto aproximado, sem controlar lote ou estoque.';if(refeicao){atualizarCustoRefeicaoForm();if(!$('#inpCategoria').value)$('#inpCategoria').value=$('#inpTipoRefeicao').value||'Refeições'}}
+function atualizarCamposTipoProduto(){const sanduiche=tipoProdutoForm==='pao',refeicao=tipoProdutoForm==='refeicao',rendimento=Number($('#inpRendimentoLote').value)||0,lote=refeicao&&rendimento>0;$('#campoPao').style.display=sanduiche?'flex':'none';$('#campoTipoRefeicao').style.display=refeicao?'flex':'none';$('#campoRendimentoLote').style.display=refeicao?'flex':'none';$('#campoIngredientes').style.display=sanduiche||refeicao?'flex':'none';$('#campoEstoque').style.display=sanduiche||refeicao&&!lote?'none':'flex';$('#labelEstoqueProduto').textContent=refeicao?'Porções prontas':'Estoque';$('#labelIngredientesProduto').textContent=refeicao?lote?'🥗 Ingredientes para o lote':'🥗 Ingredientes por porção':'🥗 Ingredientes com quantidade';$('#avisoIngredientesProduto').textContent=refeicao?lote?'Informe a quantidade total de cada ingrediente usada para preparar o lote.':'Informe uma quantidade aproximada para uma porção; o app só calcula o gasto.':'Ajuste a quantidade de cada ingrediente que vai no lanche.';$('#labelCustoProduto').textContent=refeicao?'Custo calculado por porção':'Custo unitário (média ponderada)';$('#inpCusto').readOnly=refeicao;var dica=$('#dicaRendimentoLote');if(dica)dica.textContent=lote?'Informe os ingredientes do lote; o custo será dividido pelas porções e o estoque será controlado.':'Deixe em branco para informar os ingredientes de uma porção e ver o gasto aproximado, sem controlar lote ou estoque.';if(refeicao){atualizarCustoRefeicaoForm();if(!$('#inpCategoria').value)$('#inpCategoria').value=$('#inpTipoRefeicao').value||'Refeições'}atualizarPrecoMargemSanduiche()}
 $$('#opcoesTipoProduto .opcao-tipo').forEach(b=>b.addEventListener('click',()=>{if(!souGerente())return;tipoProdutoForm=b.dataset.tipo;$$('#opcoesTipoProduto .opcao-tipo').forEach(x=>x.classList.toggle('sel',x===b));if(tipoProdutoForm==='refeicao')$('#inpCategoria').value=$('#inpTipoRefeicao').value||'Refeições';atualizarCamposTipoProduto()}));
 $('#inpTipoRefeicao').addEventListener('input',function(){if(tipoProdutoForm==='refeicao'&&this.value.trim())$('#inpCategoria').value=this.value.trim()});
 $('#inpRendimentoLote').addEventListener('input',function(){atualizarCamposTipoProduto();renderGridIngredientesProduto();if($('#analisePrecoProduto').style.display!=='none')exibirAnalisePrecoProduto()});
+$('#inpMargemSanduiche').addEventListener('input',function(){atualizarPrecoMargemSanduiche();if($('#analisePrecoProduto').style.display!=='none')exibirAnalisePrecoProduto()});
+$('#inpPao').addEventListener('change',function(){atualizarPrecoMargemSanduiche();if($('#analisePrecoProduto').style.display!=='none')exibirAnalisePrecoProduto()});
+$('#inpPreco').addEventListener('input',desativarMargemSanduiche);
+
 function popularSelectPaes(){const sel=$('#inpPao');sel.innerHTML='';paes.forEach(pao=>{const opt=document.createElement('option');opt.value=pao.id;const ic=pao.icone||(pao.id==='brioche'?'🥐':'🥖');opt.textContent=`${ic} ${pao.nome}`;sel.appendChild(opt)})}
 let formIngs={};
 function renderGridIngredientesProduto(){
@@ -3998,6 +4038,7 @@ function iniciarEdicao(p){
   document.getElementById('formProduto').style.display = 'block';
 
   editandoId = p.id;
+  desativarMargemSanduiche();
   $('#formTitulo').textContent = '✏️ Editando';
   $('#inpNome').value = p.nome;
   $('#inpCategoria').value = p.categoria || '';
@@ -4018,7 +4059,7 @@ function iniciarEdicao(p){
   $('#inpTipoRefeicao').value=p.tipoRefeicao||p.categoria||'Macarrão na chapa';
   atualizarCamposTipoProduto();
   
-  if(p.pao) setTimeout(() => { $('#inpPao').value = p.pao; }, 50);
+  if(p.pao) $('#inpPao').value = p.pao;
   
   formIngs = { ...(p.ingredientes || {}) };
   renderGridIngredientesProduto();
@@ -4036,6 +4077,7 @@ function resetarForm(){
   formIngs = {};
   $('#formTitulo').textContent = '➕ Novo produto';
   $('#formProduto').reset();
+  desativarMargemSanduiche();
   $('#campoPrecoAntigo').style.display = 'none';
   $$('#opcoesTipoProduto .opcao-tipo').forEach(x => x.classList.toggle('sel', x.dataset.tipo === 'pao'));
   $('#inpRendimentoLote').value='';
@@ -4057,6 +4099,7 @@ document.getElementById('buscaEstoqueProdutos').addEventListener('input',functio
   e.preventDefault();
   if(!souGerente())return toast('🔒 Só o gerente cadastra produtos');
   
+  if(!atualizarPrecoMargemSanduiche())return toast('Confira a margem e o custo da montagem.');
   const nome=$('#inpNome').value.trim();
   const categoria=$('#inpCategoria').value.trim();
   const preco=lerMoeda($('#inpPreco').value);
