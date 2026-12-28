@@ -205,4 +205,98 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
   assert.deepEqual(gravado.catalogoReferenciaPublica,primeiro.referenciaPublica);
   assert.equal(gravado.numeroDia,23);
 
+  await migrar('20261223000000_rei_combos.sql');
+  await db.exec("select set_config('teste.horario',now()::text,false)");
+  loja.produtos.push(...['uva','agua'].map(id=>({id,nome:id,categoria:'Suco',preco:5,custo:2,estoque:4,unidade:'un'})));
+  await db.query("update public.estado set dados=$1, atualizado_em=now() where id='atual'",[JSON.stringify({porLoja:{l1:loja}})]);
+  await db.exec('set role service_role');
+  await rpc('setSelection',{ids:['uva','agua'],revisao:(await rpc('selection')).revisao});
+  const oferta={nome:'Dupla',preco:1001,ativo:true,partes:[{id:'uva',q:2},{id:'agua',q:1}]};
+  const salvar=combo=>chamar('saveCombo',{combo},'gerente');
+  assert.equal((await chamar('saveCombo',{combo:oferta},true)).code,'ACESSO_NEGADO');
+  const salvo=await salvar(oferta);
+  assert.ok(salvo.id,JSON.stringify(salvo));
+  const kit='combo_'+salvo.versao;
+  assert.equal(await unidades(kit),2);
+  const compra={requestId:randomUUID(),totalEsperado:1501,itens:[kit,'uva'].map(produtoId=>({produtoId,quantidade:1,adicionais:[]}))};
+  const tentativas=await Promise.all([compra,{...compra,requestId:randomUUID()}].map(x=>chamar('create',x)));
+  assert.equal(tentativas.filter(x=>x.pedido).length,1,JSON.stringify(tentativas));
+  const feito=tentativas.find(x=>x.pedido).pedido;
+  assert.equal(await unidades(kit),0);
+  assert.equal(await unidades('uva'),1);
+  const linhas=(await db.query('select itens from app_internal.rei_catalogo_pedidos where id=$1',[feito.id])).rows[0].itens;
+  assert.equal(linhas.reduce((s,i)=>s+i.quantidade*i.preco,0),1501);
+  const {montarCarrinho,calcularPreco}=require('../catalogo-pedidos-pdv.js');
+  const html=await readFile(resolve(__dirname,'../index.html'),'utf8');
+  const func=nome=>html.match(new RegExp('function '+nome+'\\([^\\n]+(?:\\n(?!function )[^\\n]*)*'))[0];
+  const contexto={
+    produtos:loja.produtos,serializarIngs:()=>'',
+    ehRefeicao:()=>false,calcularDiferencas:()=>({adicionados:[],removidos:[]}),
+    window:{CatalogoPedidosPDV:{calcularPreco},catalogoPedidosPDV:{temAtendimento:()=>true}},
+    custoItem:p=>p.custo
+  };
+  const vm=require('node:vm');
+  vm.createContext(contexto);
+  for(const nome of ['parseChave','chaveItem','getItemCarrinho','precoVendaUnitarioCarrinho','resumoCombos']){
+    const trecho=func(nome);
+    vm.runInContext(trecho.slice(0,trecho.indexOf('}')<trecho.indexOf('\n') && trecho.split('\n')[0].endsWith('}')?trecho.indexOf('\n'):undefined),contexto);
+  }
+  const pdv={buscarProduto:id=>loja.produtos.find(p=>p.id===id),ehRefeicao:()=>false,
+    chaveItem:contexto.chaveItem,lerItem:contexto.getItemCarrinho};
+  const carrinho=montarCarrinho({itens:linhas},pdv);
+  contexto.carrinho=carrinho;
+  contexto.chaves=Object.keys(carrinho);
+  const checkout=html.slice(html.indexOf('const itensPedido=[];let subtotal=0,custoTotal=0;'),html.indexOf('const subtotalBruto=fechamento.subtotalBruto;'));
+  const venda=vm.runInContext(checkout+';({itens:itensPedido,subtotal,custoTotal})',contexto);
+  assert.equal(Math.round(venda.subtotal*100),1501);
+  assert.equal(venda.custoTotal,8);
+  const [grupo]=contexto.resumoCombos([venda]);
+  assert.equal(grupo.bruto,10.01);
+  assert.equal(grupo.custo,6);
+  assert.equal(grupo.qtd,1);
+  assert.equal(linhas[0].combo.preco,1001);
+  await chamar('discard',{id:feito.id},true);
+  assert.equal(await unidades(kit),2);
+  const editado=await salvar({...salvo,preco:901});
+  assert.equal(await unidades(kit),0);
+  assert.equal(await unidades('combo_'+editado.versao),2);
+  assert.equal((await salvar(salvo)).code,'COMBO_ALTERADO');
+  const atualizado='combo_'+editado.versao;
+  const novo=()=>({requestId:randomUUID(),totalEsperado:901,itens:[{produtoId:atualizado,quantidade:1,adicionais:[]}]});
+  const expiravel=(await chamar('create',novo())).pedido;
+  assert.equal(await unidades(atualizado),1);
+  await db.exec('reset role');
+  await db.query("update app_internal.rei_catalogo_pedidos set criado_em=now()-interval '61 minutes' where id=$1",[expiravel.id]);
+  await db.exec('set role service_role');
+  assert.equal(await unidades(atualizado),2);
+  const ultima=novo();
+  const original=(await chamar('create',ultima)).pedido;
+  const tokenCombo={id:original.id,claimToken:randomUUID()};
+  const antigo={...tokenCombo,versaoFardo:1,versaoMontagem:1};
+  assert.equal((await chamar("claim",antigo,true)).code,"PDV_DESATUALIZADO");
+  assert.equal(await unidades("uva"),2);
+  tokenCombo.versaoCombo=1;
+  const posseCombo=(await chamar('claim',tokenCombo,true)).pedido;
+  for(const acao of ["renew","complete"]) assert.equal((await chamar(acao,antigo,true)).code,"PDV_DESATUALIZADO");
+  assert.equal((await chamar("renew",tokenCombo,true)).pedido.id,original.id);
+  await salvar({...editado,ativo:false});
+  assert.equal(await unidades('combo_'+editado.versao),0);
+  assert.equal((await chamar('create',ultima)).pedido.id,original.id);
+  assert.equal(posseCombo.itens[0].combo.preco,901);
+  const baixas=montarCarrinho(posseCombo,pdv);
+  for(const [k,q] of Object.entries(baixas)) contexto.getItemCarrinho(k).produto.estoque-=q;
+  loja.pedidos.push({id:original.id,numero:901,catalogoReferencia:posseCombo.referencia,catalogoPosse:posseCombo.provaPosse});
+  const sincronizar=()=>db.query("update public.estado set dados=$1, atualizado_em=now() where id='atual'",[JSON.stringify({porLoja:{l1:loja}})]);
+  await sincronizar();
+  assert.deepEqual(await chamar('complete',tokenCombo,true),{ok:true});
+  assert.deepEqual(await chamar('complete',tokenCombo,true),{ok:true});
+  assert.equal(await unidades('uva'),2);
+  const ativa=await salvar({...editado,versao:(await chamar('combos',{},'gerente')).combos[0].versao});
+  assert.equal(await unidades('combo_'+ativa.versao),1);
+  loja.produtos.find(p=>p.id==='uva').estoque=0;
+  await sincronizar();
+  assert.equal(await unidades('combo_'+ativa.versao),0);
+  loja.produtos.find(p=>p.id==='uva').estoque=6;
+  await sincronizar();
+  assert.equal(await unidades('combo_'+ativa.versao),3);
 });

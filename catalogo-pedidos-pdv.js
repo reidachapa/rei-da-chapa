@@ -50,6 +50,14 @@
         }
       }
       let chave = pdv.chaveItem(produto.id, produto.pao || null, receita);
+      if (item.combo) {
+        if (item.fardo || produto.pao || produto.isIng || pdv.ehRefeicao(produto) ||
+          Object.keys(receita).length || !Number.isSafeInteger(item.preco) || item.preco<0) {
+          throw Error('Confira o cadastro dos componentes do combo.');
+        }
+        const dados=encodeURIComponent(JSON.stringify(item.combo)).replaceAll("'",'%27');
+        chave+='|combo:'+item.preco+':'+dados;
+      }
       const fardo = item.fardo ?? 1;
       if (item.fardo !== undefined) {
         if (!Number.isSafeInteger(fardo) || fardo < 2 || !Number.isSafeInteger(item.preco) ||
@@ -175,7 +183,8 @@
         resposta = await fetch(pdv.endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${acesso}` },
-          body: JSON.stringify({ action, ...dados, ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1 } : {}) }),
+          body: JSON.stringify({ action, ...dados,
+            ...(pdv.versaoCombo===1 && ["claim","renew","complete"].includes(action) ? {versaoCombo:1} : {}), ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1 } : {}) }),
           cache: 'no-store',
           signal: controle.signal
         });
@@ -286,7 +295,7 @@
           quantidade.textContent = `${item.quantidade}×`;
           const descricao = doc.createElement('div');
           const nome = doc.createElement('strong');
-          nome.textContent = item.nome;
+          nome.textContent = item.combo ? 'Combo '+item.combo.nome+' · '+item.nome : item.nome;
           descricao.append(nome);
           if (item.fardo) {
             const formato = doc.createElement('small');
@@ -463,6 +472,14 @@
       validarSaldo(pdv.carrinho(), pdv);
       try {
         const { pedido } = await requisitar('renew', dadosAtivos());
+        if (pedido.itens?.some(item=>item.combo)) {
+          const original=montarCarrinho(pedido,pdv);
+          const atual=pdv.carrinho();
+          if (Object.keys(original).length!==Object.keys(atual).length ||
+              Object.entries(original).some(([k,q])=>atual[k]!==q)) {
+            throw new Error('A cesta com combo mudou. Devolva à fila e abra novamente para conferir.');
+          }
+        }
         if (!pedido?.provaPosse) throw new Error('A fila não confirmou a posse deste pedido.');
         return { id: atendimento.id, referencia: atendimento.referencia, referenciaPublica: pedido.referenciaPublica, provaPosse: pedido.provaPosse };
       } catch (erro) {

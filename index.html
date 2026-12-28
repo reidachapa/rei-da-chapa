@@ -1361,6 +1361,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <button class="btn-mini" id="btnVendaManual" onclick="abrirVendaManual()" style="min-height:44px; background:linear-gradient(180deg,#d4a23c,#8a6a1e); color:#1a1206">➕ Lançar venda antiga</button>
       </div>
       <div id="histStats" class="dre-cards" style="margin-bottom:12px"></div>
+      <div id="histCombos"></div>
       <div id="histLista" class="hist-lista"></div>
       <div class="modal-acoes" id="histPaginacao" hidden>
         <button type="button" class="btn-fantasma" id="histAnterior">Anterior</button>
@@ -1467,6 +1468,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
       <button type="button" role="tab" id="abaLinkCatalogo" aria-controls="painelLinkCatalogo" aria-selected="true">Link</button>
       <button type="button" role="tab" id="abaHorariosCatalogo" aria-controls="painelHorariosCatalogo" aria-selected="false" tabindex="-1">Horários</button>
       <button type="button" role="tab" id="abaProdutosCatalogo" aria-controls="painelProdutosCatalogo" aria-selected="false" tabindex="-1">Produtos</button>
+      <button type="button" role="tab" id="abaCombos" aria-controls="painelCombos" aria-selected="false" tabindex="-1">Combos</button>
     </div>
     <section id="painelLinkCatalogo" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaLinkCatalogo" tabindex="0">
       <h4 class="titulo-painel-interno"><span class="menu-mais-icone" aria-hidden="true">📡</span>Situação do catálogo</h4>
@@ -1504,6 +1506,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
     <section id="painelProdutosCatalogo" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaProdutosCatalogo" tabindex="0" hidden>
       <div id="listaSelecaoCatalogo"></div>
     </section>
+    <section id="painelCombos" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaCombos" hidden></section>
     <div class="modal-acoes">
       <button type="button" class="btn-fantasma" id="btnFecharLinkCatalogo">Fechar</button>
     </div>
@@ -1527,7 +1530,8 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   #statusLinkCatalogo:not(:empty){padding:8px 10px;background:#1c1c20;border:1px solid var(--iron-5);border-radius:8px}
   #modalLinkCatalogo>.modal-box{max-height:min(92dvh,calc(100dvh - 24px))}
   #modalLinkCatalogo .catalogo-aba-painel{min-height:0;overflow:auto}
-  .catalogo-abas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .catalogo-abas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #painelCombos form,#painelCombos label{display:grid;gap:6px;margin:8px 0;min-width:0}#painelCombos input,#painelCombos select{min-width:0;max-width:100%}#painelCombos label:has([type=checkbox]){grid-template-columns:1fr auto}.parte-combo{display:grid;grid-template-columns:minmax(0,1fr) 60px 42px;gap:4px;margin-bottom:6px}
   .catalogo-abas button{min-height:44px;border:1px solid var(--iron-5);border-radius:9px;background:#18181a;color:var(--txt);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
   .catalogo-abas [aria-selected="true"]{background:var(--gold-2);border-color:var(--gold-2);color:#1a1206}
   .catalogo-abas button:focus-visible,#modalLinkCatalogo [role=tabpanel]:focus-visible{outline:2px solid var(--gold-2);outline-offset:-3px}
@@ -1834,6 +1838,7 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   <h3 id="detTitulo">📋 Pedido #---</h3>
   <div id="detConteudo"></div>
   <div class="modal-acoes">
+    <button type="button" class="btn-fantasma" id="btnEstornarCombo" style="color:var(--red)" hidden>Estornar venda</button>
     <button type="button" class="btn-fantasma" id="btnEditarDet" style="border-color:var(--gold);color:var(--gold-2)">✏️ Editar</button><button type="button" class="btn-fantasma" id="btnExcluirDet" style="border-color:var(--red);color:var(--red)">🗑️ Excluir</button>
     <button type="button" class="btn-fantasma" id="btnFecharDet">Fechar</button>
     <button type="button" class="btn-primario btn-imprimir" id="btnReimprimirDet">🖨️ Reimprimir</button>
@@ -2344,7 +2349,7 @@ function dinheiroImpressao(valor) {
   return 'R$ ' + (Number(valor) || 0).toFixed(2).replace('.', ',');
 }
 
-function getItemCarrinho(chave){const p=parseChave(chave);let prod=produtos.find(x=>String(x.id)===String(p.produtoId));if(!prod&&String(p.produtoId).startsWith('ing_')){const ingId=String(p.produtoId).slice(4),ing=ingredientes.find(i=>String(i.id)===ingId);if(ing)prod={id:'ing_'+String(ing.id),nome:ing.nome,preco:Number(ing.precoExtra)||0,custo:custoIng(ing.id),estoque:ing.semEstoque?99999:Number(ing.estoque)||0,pao:null,ingredientes:{},isIng:true,ingredienteId:ing.id,icone:ing.icone||'🍴',imagem:ing.imagem||''}}if(!prod)return null;const fardo=/\|fardo:(\d+):(\d+)$/.exec(chave);return{produto:prod,paoId:p.paoId,pao:p.paoId?getPao(p.paoId):null,ings:p.ings,chave,fardo:fardo?Number(fardo[1]):null,precoUnidadeFardo:fardo?Number(fardo[2])/100:null}}
+function getItemCarrinho(chave){const p=parseChave(chave);let prod=produtos.find(x=>String(x.id)===String(p.produtoId));if(!prod&&String(p.produtoId).startsWith('ing_')){const ingId=String(p.produtoId).slice(4),ing=ingredientes.find(i=>String(i.id)===ingId);if(ing)prod={id:'ing_'+String(ing.id),nome:ing.nome,preco:Number(ing.precoExtra)||0,custo:custoIng(ing.id),estoque:ing.semEstoque?99999:Number(ing.estoque)||0,pao:null,ingredientes:{},isIng:true,ingredienteId:ing.id,icone:ing.icone||'🍴',imagem:ing.imagem||''}}if(!prod)return null;const oferta=/\|combo:(\d+):([^|]+)$/.exec(chave);const fardo=/\|fardo:(\d+):(\d+)$/.exec(chave);return{combo:oferta?JSON.parse(decodeURIComponent(oferta[2])):null,precoCombo:oferta?Number(oferta[1])/100:null,produto:prod,paoId:p.paoId,pao:p.paoId?getPao(p.paoId):null,ings:p.ings,chave,fardo:fardo?Number(fardo[1]):null,precoUnidadeFardo:fardo?Number(fardo[2])/100:null}}
 function calcularDiferencas(produto,ingsFinais){if(ehRefeicao(produto))return{adicionados:[],removidos:[]};const base=produto.ingredientes||{};const adicionados=[],removidos=[];const todos=new Set([...Object.keys(base),...Object.keys(ingsFinais||{})]);todos.forEach(id=>{const b=base[id]||0;const f=(ingsFinais||{})[id]||0;const ing=getIng(id);if(!ing)return;if(f>b)adicionados.push({id,nome:ing.nome,icone:ing.icone||'🍴',qtd:f-b,precoExtra:ing.precoExtra||0});else if(f<b)removidos.push({id,nome:ing.nome,icone:ing.icone||'🍴',qtd:b-f})});return{adicionados,removidos}}
 function precoExtraItem(produto,ingsFinais){const{adicionados}=calcularDiferencas(produto,ingsFinais);return adicionados.reduce((s,a)=>s+a.qtd*(a.precoExtra||0),0)}
 function custoReceita(produto,ingsFinal,paoId){var custo=custoItem(produto,ingsFinal||produto.ingredientes||{});var idPao=paoId||produto.pao;if(idPao){var pao=getPao(idPao);custo+=pao?Number(pao.custo)||0:0}return custo}
@@ -3094,7 +3099,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 function adicionarAoCarrinho(produtoId,paoId,ings){const p=produtos.find(x=>x.id===produtoId);if(!p)return;const ingsLimpos={};Object.entries(ings||{}).forEach(([id,q])=>{if(q>0)ingsLimpos[id]=q});const chv=chaveItem(produtoId,paoId,ingsLimpos);if(paoId){const disp=disponivelPao(paoId);if(disp<=0)return toast(`⚠️ Sem ${nomePao(paoId)}`)}else if(!p.pao&&(!ehRefeicao(p)||usaLoteRefeicao(p))){if(reservadoProprio(produtoId)>=p.estoque)return toast('⚠️ Estoque insuficiente')}for(const ingId in ingsLimpos){const ing=getIng(ingId);if(!ing||ing.semEstoque)continue;const q=ingsLimpos[ingId];const disp=disponivelIng(ingId);if(disp<q)return toast(`⚠️ Sem ${ing.nome} suficiente`)}carrinho[chv]=(carrinho[chv]||0)+1;salvar();renderVendas();renderCarrinho();toast(`✅ +1 ${p.nome}`)}
-function alterarQtd(chave,delta){const it=getItemCarrinho(chave);if(!it)return;if(it.fardo)delta*=it.fardo;const nova=(carrinho[chave]||0)+delta;if(nova<=0){delete carrinho[chave]}else if(delta>0){if(it.produto.isIng){const ing=ingredientes.find(i=>String(i.id)===String(it.produto.ingredienteId));if(!ing||disponivelIng(ing.id)<1)return toast(`⚠️ Sem ${ing?ing.nome:'ingrediente'} suficiente`)}else if(it.paoId){const d=disponivelPao(it.paoId);if(d<=0)return toast(`⚠️ Sem ${it.pao.nome}`)}else if(!ehRefeicao(it.produto)||usaLoteRefeicao(it.produto)){if((window.catalogoPedidosPDV?.temAtendimento()?reservadoProprio(it.produto.id)+delta:nova)>it.produto.estoque)return toast('⚠️ Máximo')}for(const ingId in it.ings){const ing=getIng(ingId);if(!ing||ing.semEstoque)continue;const q=it.ings[ingId];const disp=disponivelIng(ingId);if(disp<q)return toast(`⚠️ Sem ${ing.nome} suficiente`)}carrinho[chave]=nova}else carrinho[chave]=nova;salvar();renderVendas();renderCarrinho()}
+function alterarQtd(chave,delta){const it=getItemCarrinho(chave);if(!it)return;if(it.combo)return toast("Combo reservado. Confira o pedido original.");if(it.fardo)delta*=it.fardo;const nova=(carrinho[chave]||0)+delta;if(nova<=0){delete carrinho[chave]}else if(delta>0){if(it.produto.isIng){const ing=ingredientes.find(i=>String(i.id)===String(it.produto.ingredienteId));if(!ing||disponivelIng(ing.id)<1)return toast(`⚠️ Sem ${ing?ing.nome:'ingrediente'} suficiente`)}else if(it.paoId){const d=disponivelPao(it.paoId);if(d<=0)return toast(`⚠️ Sem ${it.pao.nome}`)}else if(!ehRefeicao(it.produto)||usaLoteRefeicao(it.produto)){if((window.catalogoPedidosPDV?.temAtendimento()?reservadoProprio(it.produto.id)+delta:nova)>it.produto.estoque)return toast('⚠️ Máximo')}for(const ingId in it.ings){const ing=getIng(ingId);if(!ing||ing.semEstoque)continue;const q=it.ings[ingId];const disp=disponivelIng(ingId);if(disp<q)return toast(`⚠️ Sem ${ing.nome} suficiente`)}carrinho[chave]=nova}else carrinho[chave]=nova;salvar();renderVendas();renderCarrinho()}
 var carrinhoMobileItens=0,pedidoMobileVisivel=false;
 function atualizarBotaoPedidoMobile(){var botao=document.getElementById('btnPedidoMobile');if(!botao)return;var pdvAtivo=document.getElementById('view-vendas')?.classList.contains('ativo');botao.classList.toggle('visivel',!!pdvAtivo&&carrinhoMobileItens>0&&!pedidoMobileVisivel)}
 function observarVisibilidadePedidoMobile(){var secao=document.querySelector('#view-vendas .carrinho');if(!secao)return;function medir(){var caixa=secao.getBoundingClientRect();pedidoMobileVisivel=caixa.bottom>0&&caixa.top<window.innerHeight;atualizarBotaoPedidoMobile()}medir();if(typeof IntersectionObserver!=='undefined'){var observador=new IntersectionObserver(medir,{threshold:[0,0.01]});observador.observe(secao);return}document.addEventListener('scroll',medir,true);window.addEventListener('resize',medir)}
@@ -3135,7 +3140,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.autocomplete-wrap')
 
 function calcularTotalCarrinho(){const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0);let total=0;chaves.forEach(k=>{const it=getItemCarrinho(k);if(it)total+=precoVendaUnitarioCarrinho(it).total*carrinho[k]});return total}
 function precoVendaUnitarioCarrinho(item){
-  const base=item.precoUnidadeFardo ?? item.produto.preco;
+  const base=item.precoCombo ?? item.precoUnidadeFardo ?? item.produto.preco;
   if(window.catalogoPedidosPDV?.temAtendimento()){
     const {adicionados}=calcularDiferencas(item.produto,item.ings);
     return window.CatalogoPedidosPDV.calcularPreco(base,adicionados);
@@ -3358,7 +3363,7 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
       if(it.paoId){const pao=getPao(it.paoId);if(pao)custoUnit+=pao.custo||0}
       subtotal+=precoVenda.total*q;custoTotal+=custoUnit*q;
       const{adicionados,removidos}=calcularDiferencas(it.produto,it.ings);
-      const itemPedido={produtoId:it.produto.id,nome:it.produto.nome,qtd:q,precoBase:precoVenda.base,precoExtra:precoVenda.extra,preco:precoVenda.total,custoUnit,pao:it.paoId||null,paoNome:it.pao?it.pao.nome:null,ings:it.ings,adicionados,removidos,ingsBase:{...(it.produto.ingredientes||{})}};if(it.fardo){itemPedido.unidadesPorFardo=it.fardo;itemPedido.nome+=' · unidades em fardos de '+it.fardo;}if(it.produto.isIng){itemPedido.isIngrediente=true;itemPedido.ingredienteId=String(it.produto.ingredienteId);itemPedido.baixaIngrediente=baixaIngrediente}itensPedido.push(itemPedido)
+      const itemPedido={produtoId:it.produto.id,nome:it.produto.nome,qtd:q,precoBase:precoVenda.base,precoExtra:precoVenda.extra,preco:precoVenda.total,custoUnit,pao:it.paoId||null,paoNome:it.pao?it.pao.nome:null,ings:it.ings,adicionados,removidos,ingsBase:{...(it.produto.ingredientes||{})}};if(it.combo){itemPedido.combo=it.combo;}if(it.fardo){itemPedido.unidadesPorFardo=it.fardo;itemPedido.nome+=' · unidades em fardos de '+it.fardo;}if(it.produto.isIng){itemPedido.isIngrediente=true;itemPedido.ingredienteId=String(it.produto.ingredienteId);itemPedido.baixaIngrediente=baixaIngrediente}itensPedido.push(itemPedido)
     });
     
     const subtotalBruto=fechamento.subtotalBruto;
@@ -3394,6 +3399,7 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
     if(pedidoCatalogo && registroEntrega)novoPedido.catalogoEntrega=registroEntrega;
     if(pedidoCatalogo){novoPedido.catalogoReferencia=pedidoCatalogo.referencia;novoPedido.catalogoPosse=pedidoCatalogo.provaPosse;if(pedidoCatalogo.referenciaPublica)novoPedido.catalogoReferenciaPublica=pedidoCatalogo.referenciaPublica;}
     const movimentosEstoque=aplicarBaixaEstoqueCheckout(chaves);
+    if(vendaComCombo(novoPedido))novoPedido.baixasCombo=movimentosEstoque;
     pedidos.push(novoPedido);
     carrinho={};
     checkoutPedidoPendente={pedido:novoPedido,todosBebida:todosBebida};
@@ -4205,7 +4211,35 @@ function vendaNoPeriodoHistorico(p,periodo,filtro){
 var comprasFiltro='hoje';
 var comprasBusca='';
 function periodoCompras(filtro){const agora=new Date();const hoje=new Date(agora.getFullYear(),agora.getMonth(),agora.getDate());if(filtro==='hoje')return{ini:hoje,fim:new Date(hoje.getTime()+86400000),label:'Hoje'};if(filtro==='ontem'){const ontem=new Date(hoje.getTime()-86400000);return{ini:ontem,fim:hoje,label:'Ontem'}}if(filtro==='semana'){const ini=new Date(hoje.getTime()-6*86400000);return{ini,fim:new Date(hoje.getTime()+86400000),label:'7 dias'}}if(filtro==='mes'){const ini=new Date(agora.getFullYear(),agora.getMonth(),1);return{ini,fim:new Date(hoje.getTime()+86400000),label:'Este mês'}}return{ini:new Date(0),fim:new Date(8640000000000),label:'Todo o período'}}
-function renderHistorico(){if(!souGerente())return;const{label}=periodoHist(histFiltro);const numeros=numerosPedidosHistorico();const filtrados=pedidosFiltradosHist(numeros);const totalFat=filtrados.reduce((s,p)=>s+(p.subtotal!==undefined?p.subtotal:(p.total-(p.taxaEntrega||0))),0);const totalCusto=filtrados.reduce((s,p)=>s+(p.custoTotal||0),0);const totalTaxas=filtrados.reduce((s,p)=>s+(p.taxaEntrega||0),0);const lucroReal=totalFat-totalCusto;const ticket=filtrados.length?totalFat/filtrados.length:0;$('#histStats').innerHTML=`<div class="dre-card azul"><div class="titulo">Pedidos</div><div class="valor">${filtrados.length}</div><div class="sub">${label}</div></div><div class="dre-card"><div class="titulo">Receita dos pedidos</div><div class="valor">${moeda(totalFat)}</div><div class="sub">com ajustes · sem taxa</div></div><div class="dre-card" style="border-color:rgba(77,157,229,.4)"><div class="titulo">Taxas recebidas</div><div class="valor" style="color:var(--blue)">${moeda(totalTaxas)}</div><div class="sub">repassadas ao motoboy</div></div><div class="dre-card verde"><div class="titulo">Lucro Bruto</div><div class="valor">${moeda(lucroReal)}</div><div class="sub">vendas − custo</div></div><div class="dre-card roxo"><div class="titulo">Ticket Médio</div><div class="valor">${moeda(ticket)}</div><div class="sub">por pedido</div></div>`;const cont=$('#histLista');const vendasPagina=paginarHistorico(filtrados);if(!filtrados.length){cont.innerHTML='<div class="dre-vazio">Nenhum pedido encontrado neste período.<br>Finalize pedidos no PDV pra aparecerem aqui.</div>';return}cont.innerHTML=vendasPagina.map(p=>{const dt=new Date(p.finalizadoEm||p.data);const dataStr=dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});const horaStr=p.horarioInformado===false?'':dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});const pgto=labelPagamentosResumo(p);const tipoTxt=p.tipo==='entrega'?'🛵':'🏪';const nItens=p.itens.reduce((s,it)=>s+it.qtd,0);const resumoItens=p.itens.map(it=>`${it.qtd}× ${esc(it.nome)}`).slice(0,2).join(', ')+(p.itens.length>2?` +${p.itens.length-2}`:'');const clienteBadge=p.clienteNumero?`<span class="cliente-badge">${pad(p.clienteNumero)}</span>`:'';const taxaHtml=p.taxaEntrega>0?`<div class="hist-taxa">🛵 taxa ${moeda(p.taxaEntrega)}${p.catalogoEntrega?'':' (repasse)'}</div>`:'';const subtotal=p.subtotal!==undefined?p.subtotal:(p.total-(p.taxaEntrega||0));const totalHtml=p.taxaEntrega>0?`${moeda(p.total)}<div style="font-size:9px;color:var(--muted);font-weight:600">venda ${moeda(subtotal)}</div>`:moeda(p.total);return `<div class="hist-card ${p.pago?'pago':'nao-pago'}" data-hist-id="${esc(p.id)}"><div class="hist-num">#${esc(numeroPedidoNoHistorico(p,numeros))}<small>${dataStr}${horaStr?'<br>'+horaStr:''}</small></div><div class="hist-info">${referenciaPublicaNoPDV(p)?`<div class="pedido-meta">Cardápio · ${esc(referenciaPublicaNoPDV(p))}</div>`:''}<div class="hist-cliente">${tipoTxt} ${esc(p.cliente||'Balcão')} ${clienteBadge}</div><div class="hist-resumo">${nItens} ${nItens===1?'item':'itens'} · ${resumoItens}</div>${p.motoboyNome?`<div class="hist-entregador">🛵 Entregue por: ${esc(p.motoboyNome)}</div>`:""}<div class="hist-tags"><span class="tag-pgto ${pgto.cls}">${esc(pgto.txt)}</span><span class="tag-pgto ${p.pago?'tag-pago':'tag-nao-pago'}">${p.pago?'Pago':'A receber'}</span></div></div><div class="hist-valor"><div class="hist-total">${totalHtml}</div>${taxaHtml}${p.jurosPedido>0?`<div class="hist-taxa">＋ juros ${moeda(p.jurosPedido)}</div>`:''}${p.descontoPedido>0?`<div class="hist-taxa">🏷️ desconto − ${moeda(p.descontoPedido)}</div>`:''}<div class="hist-acoes"><button data-acao="ver" data-id="${esc(p.id)}">👁️ Ver</button><button data-acao="reimprimir" data-id="${esc(p.id)}">🖨️</button><button data-acao="editar" data-id="${esc(p.id)}" style="color:var(--gold-2)">✏️</button><button data-acao="excluir" data-id="${esc(p.id)}" class="perigo" style="border-color:rgba(229,72,77,.3);color:var(--red)">🗑️</button></div></div></div>`}).join('')}
+function resumoCombos(vendas){
+  const grupos=new Map();
+  for(const venda of vendas){
+    const vistos=new Set();
+    for(const item of venda.itens||[]){
+      const c=item.combo;
+      if(!c?.versao)continue;
+      const grupo=grupos.get(c.versao)||{nome:c.nome,qtd:0,bruto:0,custo:0};
+      if(!vistos.has(c.versao)){
+        grupo.qtd+=c.quantidade;
+        grupo.bruto+=c.preco*c.quantidade/100;
+        vistos.add(c.versao);
+      }
+      grupo.custo+=item.custoUnit*item.qtd;
+      grupos.set(c.versao,grupo);
+    }
+  }
+  return [...grupos.values()];
+}
+function mostrarCombos(vendas){
+  const area=document.getElementById('histCombos');
+  area.replaceChildren();
+  for(const c of resumoCombos(vendas)){
+    const linha=document.createElement('p');
+    linha.textContent='Combo '+c.nome+' · '+c.qtd+' vendidos · Bruto '+moeda(c.bruto)+' · Custo '+moeda(c.custo)+' (já incluídos)';
+    area.append(linha);
+  }
+}
+function renderHistorico(){if(!souGerente())return;const{label}=periodoHist(histFiltro);const numeros=numerosPedidosHistorico();const filtrados=pedidosFiltradosHist(numeros);mostrarCombos(filtrados);const totalFat=filtrados.reduce((s,p)=>s+(p.subtotal!==undefined?p.subtotal:(p.total-(p.taxaEntrega||0))),0);const totalCusto=filtrados.reduce((s,p)=>s+(p.custoTotal||0),0);const totalTaxas=filtrados.reduce((s,p)=>s+(p.taxaEntrega||0),0);const lucroReal=totalFat-totalCusto;const ticket=filtrados.length?totalFat/filtrados.length:0;$('#histStats').innerHTML=`<div class="dre-card azul"><div class="titulo">Pedidos</div><div class="valor">${filtrados.length}</div><div class="sub">${label}</div></div><div class="dre-card"><div class="titulo">Receita dos pedidos</div><div class="valor">${moeda(totalFat)}</div><div class="sub">com ajustes · sem taxa</div></div><div class="dre-card" style="border-color:rgba(77,157,229,.4)"><div class="titulo">Taxas recebidas</div><div class="valor" style="color:var(--blue)">${moeda(totalTaxas)}</div><div class="sub">repassadas ao motoboy</div></div><div class="dre-card verde"><div class="titulo">Lucro Bruto</div><div class="valor">${moeda(lucroReal)}</div><div class="sub">vendas − custo</div></div><div class="dre-card roxo"><div class="titulo">Ticket Médio</div><div class="valor">${moeda(ticket)}</div><div class="sub">por pedido</div></div>`;const cont=$('#histLista');const vendasPagina=paginarHistorico(filtrados);if(!filtrados.length){cont.innerHTML='<div class="dre-vazio">Nenhum pedido encontrado neste período.<br>Finalize pedidos no PDV pra aparecerem aqui.</div>';return}cont.innerHTML=vendasPagina.map(p=>{const dt=new Date(p.finalizadoEm||p.data);const dataStr=dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});const horaStr=p.horarioInformado===false?'':dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});const pgto=labelPagamentosResumo(p);const tipoTxt=p.tipo==='entrega'?'🛵':'🏪';const nItens=p.itens.reduce((s,it)=>s+it.qtd,0);const resumoItens=p.itens.map(it=>`${it.qtd}× ${esc(it.nome)}`).slice(0,2).join(', ')+(p.itens.length>2?` +${p.itens.length-2}`:'');const clienteBadge=p.clienteNumero?`<span class="cliente-badge">${pad(p.clienteNumero)}</span>`:'';const taxaHtml=p.taxaEntrega>0?`<div class="hist-taxa">🛵 taxa ${moeda(p.taxaEntrega)}${p.catalogoEntrega?'':' (repasse)'}</div>`:'';const subtotal=p.subtotal!==undefined?p.subtotal:(p.total-(p.taxaEntrega||0));const totalHtml=p.taxaEntrega>0?`${moeda(p.total)}<div style="font-size:9px;color:var(--muted);font-weight:600">venda ${moeda(subtotal)}</div>`:moeda(p.total);return `<div class="hist-card ${p.pago?'pago':'nao-pago'}" data-hist-id="${esc(p.id)}"><div class="hist-num">#${esc(numeroPedidoNoHistorico(p,numeros))}<small>${dataStr}${horaStr?'<br>'+horaStr:''}</small></div><div class="hist-info">${referenciaPublicaNoPDV(p)?`<div class="pedido-meta">Cardápio · ${esc(referenciaPublicaNoPDV(p))}</div>`:''}<div class="hist-cliente">${tipoTxt} ${esc(p.cliente||'Balcão')} ${clienteBadge}</div><div class="hist-resumo">${nItens} ${nItens===1?'item':'itens'} · ${resumoItens}</div>${p.motoboyNome?`<div class="hist-entregador">🛵 Entregue por: ${esc(p.motoboyNome)}</div>`:""}<div class="hist-tags"><span class="tag-pgto ${pgto.cls}">${esc(pgto.txt)}</span><span class="tag-pgto ${p.pago?'tag-pago':'tag-nao-pago'}">${p.pago?'Pago':'A receber'}</span></div></div><div class="hist-valor"><div class="hist-total">${totalHtml}</div>${taxaHtml}${p.jurosPedido>0?`<div class="hist-taxa">＋ juros ${moeda(p.jurosPedido)}</div>`:''}${p.descontoPedido>0?`<div class="hist-taxa">🏷️ desconto − ${moeda(p.descontoPedido)}</div>`:''}<div class="hist-acoes"><button data-acao="ver" data-id="${esc(p.id)}">👁️ Ver</button><button data-acao="reimprimir" data-id="${esc(p.id)}">🖨️</button><button ${vendaComCombo(p)?"hidden":""} data-acao="editar" data-id="${esc(p.id)}" style="color:var(--gold-2)">✏️</button><button ${vendaComCombo(p)?"hidden":""} data-acao="excluir" data-id="${esc(p.id)}" class="perigo" style="border-color:rgba(229,72,77,.3);color:var(--red)">🗑️</button></div></div></div>`}).join('')}
 function paginarHistorico(vendas){
   const paginas=Math.ceil(vendas.length/HIST_VENDAS_POR_PAGINA);
   histPagina=Math.max(0,Math.min(histPagina,paginas-1));
@@ -4272,6 +4306,10 @@ document.getElementById('comprasLista').addEventListener('click',async function(
 $('#histLista').addEventListener('click',e=>{const btn=e.target.closest('button[data-acao]');const card=e.target.closest('.hist-card');if(btn){e.stopPropagation();const{acao,id}=btn.dataset;if(acao==='ver')return abrirDetalhesPedido(id);if(acao==='reimprimir')return reimprimirPedidoHist(id);
 if(acao==='editar')return abrirModalEditarHist(id);if(acao==='excluir')return excluirPedidoHist(id)}if(card){const id=card.dataset.histId;if(id)abrirDetalhesPedido(id)}});
 let editandoHistId = null;
+function vendaComCombo(p){
+  return !!p?.catalogoReferencia && p.itens?.some(i=>i.combo);
+}
+
 let camposIniciaisEdicaoHist;
 function valoresSemDataEdicaoHist(){
   const campos=['editHistNome','editHistTelefone','editHistTotal','editHistTaxa','editHistPagamento','editHistPago','editHistObs'];
@@ -4290,6 +4328,7 @@ function abrirModalEditarHist(id){
   if(!souGerente()||$('#btnSalvarEditHist').disabled)return;
   const p = acharPedidoHist(id);
   if(!p) return;
+  if(vendaComCombo(p))return abrirDetalhesPedido(id);
   editandoHistId = id;
   const clienteVinculado=p.clienteId!=null?clientes.find(function(c){return String(c.id)===String(p.clienteId)}):null;
   $('#editHistNome').value = (clienteVinculado&&clienteVinculado.nome)||p.cliente||'';
@@ -4417,7 +4456,40 @@ $('#btnEditarDet').addEventListener('click', () => {
   if(id) abrirModalEditarHist(id); 
 });
 function acharPedidoHist(id){return historico.find(p=>p.id===id)||pedidos.find(p=>p.id===id)}
+let estornandoCombo=false;
+async function estornarCombo(id){
+  if(estornandoCombo || !souGerente() || lojaAtivaId!=='l1')return;
+  const p=historico.find(x=>String(x.id)===String(id));
+  if(!vendaComCombo(p) || !p.baixasCombo?.length)return toast('Venda sem baixa confirmada. Confira o histórico.');
+  if(estadoLocalSujo || salvandoRemoto || !cacheHistoricoVendas?.revisao)return toast('Aguarde a sincronização e tente novamente.');
+  const revisao=cacheHistoricoVendas.revisao;
+  if(!confirm('Estornar a venda inteira #'+numeroPedidoExibicao(p)+' de '+moeda(p.total)+'?\nInclui avulsos e devolve o estoque original. A devolução ao cliente é manual.'))return;
+  if(!confirm('Confirma que o período desta venda e dos recebimentos ainda está aberto? Se o caixa já foi fechado, cancele.')){
+    return toast('Estorno cancelado. O caixa e o estoque permanecem iguais.');
+  }
+  estornandoCombo=true;
+  const botao=$('#btnEstornarCombo');
+  botao.disabled=true;
+  try{
+    const {data,error}=await supa.rpc('rei_estornar_combo',{p_id:p.id,p_revisao:revisao,p_periodo_aberto:true});
+    if(error)throw error;
+    if(!Number.isInteger(data?.centavos))throw Error('Resposta incompleta. Atualize o histórico.');
+    $('#modalDetalhes').classList.remove('aberto');
+    if(estadoLocalSujo || salvandoRemoto || !(await baixarDoServidor({preservarLocal:true,base:estadoBaseSincronizado})).ok){
+      return toast('Estorno registrado. Atualize o PDV para conferir o saldo.');
+    }
+    renderHistorico();
+    toast((data.repetido?'Estorno já registrado · ':'Venda estornada · ')+moeda(data.centavos/100));
+  }catch(e){
+    toast(e.message||'Confira a venda no histórico antes de tentar novamente.');
+  }finally{
+    estornandoCombo=false;
+    botao.disabled=false;
+  }
+}
+$('#btnEstornarCombo').addEventListener('click',()=>estornarCombo($('#btnEstornarCombo').dataset.id));
 function excluirPedidoHist(id){
+  if(vendaComCombo(acharPedidoHist(id)))return abrirDetalhesPedido(id);
   if(!souGerente())return toast('🔒 Só o gerente');
   const p=acharPedidoHist(id);
   if(!p)return toast('Pedido não encontrado');
@@ -4433,7 +4505,12 @@ function excluirPedidoHist(id){
   toast(`🗑️ Pedido #${numeroExcluido} excluído do histórico`);
 }
 function abrirDetalhesPedido(id){const p=acharPedidoHist(id);if(!p)return toast('Pedido não encontrado');const dt=new Date(p.finalizadoEm||p.data);$('#detTitulo').textContent=`📋 Pedido #${numeroPedidoNoHistorico(p)} — ${p.horarioInformado===false?dt.toLocaleDateString('pt-BR'):dt.toLocaleString('pt-BR')}`;const referenciaPublica=referenciaPublicaNoPDV(p);if(referenciaPublica)$('#detTitulo').textContent+=' · Cardápio: '+referenciaPublica;const pgto=labelPagamentosResumo(p);const pagsDet=pagamentosDoPedido(p);const pagsDetalheHtml=pagsDet.length>1?`<div class="hist-detalhe-linha"><span class="lbl">Divisão</span><span class="vl">${pagsDet.map(([k,v])=>{const L=PAGAMENTO_LABEL[k]||{txt:k};return `${esc(L.txt)}: ${moeda(v)}`}).join('<br>')}</span></div>`:'';const itensHtml=p.itens.map(it=>{const paoTxt=it.paoNome?`<div class="pao">🥖 ${esc(it.paoNome)}</div>`:'';let ingsTxt='';const ings=it.ings||{};const base=it.ingsBase||{};Object.entries(ings).filter(([_,v])=>v>0).forEach(([iid,q])=>{const bq=base[iid]||0;const dif=q-bq;const ic=iconeIng(iid);const nm=nomeIng(iid);if(dif>0)ingsTxt+=`<span class="add">+${dif} ${ic} ${esc(nm)}</span><br>`;else if(dif<0)ingsTxt+=`<span class="rem">−${Math.abs(dif)} ${ic} ${esc(nm)}</span><br>`;else ingsTxt+=`<span>${q}× ${ic} ${esc(nm)}</span><br>`});return `<div class="hist-item-bloco"><div class="nome"><span class="qtd">${it.qtd}×</span>${esc(it.nome)}</div>${paoTxt}${ingsTxt?`<div class="ings">${ingsTxt}</div>`:''}${it.descontoItem>0?`<div class="ings">Desconto do item de ${moeda(it.descontoItem)}</div>`:''}<div class="preco-item">${moeda(it.total??it.preco*it.qtd)}</div></div>`}).join('');const subtotal=p.subtotal!==undefined?p.subtotal:(p.total-(p.taxaEntrega||0));$('#detConteudo').innerHTML=`<div class="hist-detalhe-secao"><h4>👤 Cliente</h4><div class="hist-detalhe-linha"><span class="lbl">Nome</span><span class="vl">${esc(p.cliente||'Balcão')} ${p.clienteNumero?'(N° '+pad(p.clienteNumero)+')':''}</span></div>${p.telefone?`<div class="hist-detalhe-linha"><span class="lbl">Telefone</span><span class="vl">${esc(p.telefone)}</span></div>`:''}${p.endereco?`<div class="hist-detalhe-linha"><span class="lbl">Endereço</span><span class="vl">${esc(p.endereco)} ${esc(p.enderecoNumero||'')} ${esc(p.enderecoBairro||'')}</span></div>`:''}</div><div class="hist-detalhe-secao"><h4>📦 Itens</h4>${itensHtml}</div><div class="hist-detalhe-secao"><h4>💳 Pagamento & Tipo</h4><div class="hist-detalhe-linha"><span class="lbl">Tipo</span><span class="vl">${p.tipo==='entrega'?'🛵 Entrega':'🏪 Retirada'}</span></div>${p.motoboyNome?`<div class="hist-detalhe-linha"><span class="lbl">Entregue por</span><span class="vl">🛵 ${esc(p.motoboyNome)}</span></div>`:""}<div class="hist-detalhe-linha"><span class="lbl">Pagamento</span><span class="vl">${esc(pgto.txt)} ${p.pago?'✅ Pago':'❌ A receber'}</span></div>${pagsDetalheHtml}${p.troco>0?`<div class="hist-detalhe-linha"><span class="lbl">💰 Troco</span><span class="vl" style="color:var(--green)">${moeda(p.troco)}</span></div>`:''}${p.obs?`<div class="hist-detalhe-linha"><span class="lbl">Observação</span><span class="vl">${esc(p.obs)}</span></div>`:''}</div><div class="hist-detalhe-secao"><h4>💰 Financeiro</h4>${p.descontoPedido>0?`<div class="hist-detalhe-linha"><span class="lbl">Desconto aplicado</span><span class="vl">− ${moeda(p.descontoPedido)}</span></div>`:''}${p.jurosPedido>0?`<div class="hist-detalhe-linha"><span class="lbl">Juros aplicados</span><span class="vl">+ ${moeda(p.jurosPedido)}</span></div>`:''}<div class="hist-detalhe-linha"><span class="lbl">Receita sem taxa (com ajustes)</span><span class="vl">${moeda(subtotal)}</span></div>${p.taxaEntrega>0?`<div class="hist-detalhe-linha"><span class="lbl">🛵 Taxa recebida</span><span class="vl" style="color:var(--blue)">+${moeda(p.taxaEntrega)}</span></div><div class="hist-detalhe-linha"><span class="lbl">🛵 Taxa paga ao motoboy</span><span class="vl" style="color:var(--red)">−${moeda(p.taxaEntrega)}</span></div>`:''}<div class="hist-detalhe-linha"><span class="lbl"><b>Total cobrado do cliente</b></span><span class="vl" style="color:var(--gold-2)">${moeda(p.total)}</span></div><div class="hist-detalhe-linha"><span class="lbl">Custo produtos</span><span class="vl" style="color:var(--red)">−${moeda(p.custoTotal||0)}</span></div><div class="hist-detalhe-linha"><span class="lbl"><b>Lucro bruto (s/ taxa)</b></span><span class="vl" style="color:var(--green)">${moeda(subtotal-(p.custoTotal||0))}</span></div></div>`;$('#modalDetalhes').classList.add('aberto');$('#btnReimprimirDet').dataset.id=id;$('#btnExcluirDet').dataset.id=id;
-$('#btnEditarDet').dataset.id=id;}
+$('#btnEditarDet').dataset.id=id;
+  const combo=vendaComCombo(p);
+  $('#btnEditarDet').hidden=$('#btnExcluirDet').hidden=combo;
+  $('#btnEstornarCombo').hidden=!combo||!souGerente()||p.status!=='finalizado';
+  $('#btnEstornarCombo').dataset.id=id;
+}
 $('#btnFecharDet').addEventListener('click',()=>$('#modalDetalhes').classList.remove('aberto'));
 $('#btnExcluirDet').addEventListener('click',()=>{const id=$('#btnExcluirDet').dataset.id;if(id)excluirPedidoHist(id)});
 $('#btnReimprimirDet').addEventListener('click',()=>{const id=$('#btnReimprimirDet').dataset.id;if(id)reimprimirPedidoHist(id)});
@@ -14472,10 +14549,10 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 <script src="print-queue.js?v=pedido-dia1"></script>
 <script src="purchase-payables-app.js"></script>
 <script src="supabase-usage.js?v=2"></script>
-<script src="catalogo-pedidos-pdv.js?v=pedido-dia1"></script>
+<script src="catalogo-pedidos-pdv.js?v=combos2"></script>
 <script src="cardapio/aviso.js"></script>
 <script src="tarifas-entrega-pdv.js"></script>
-<script src="catalogo-config-pdv.js?v=abas1"></script>
+<script src="catalogo-config-pdv.js?v=combos1"></script>
 <script>
   window.catalogoPedidosPDV=window.CatalogoPedidosPDV?.iniciarPDV({
     endpoint:SUPABASE_URL+'/functions/v1/rei-catalogo-pedidos',
@@ -14491,6 +14568,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
     buscarProduto:id=>produtos.find(produto=>String(produto.id)===String(id)),
     buscarIngrediente:getIng,
     lerItem:getItemCarrinho,
+    versaoCombo:1,
     totalCarrinho:calcularTotalCarrinho,
     aviso:toast,
     moeda,
@@ -14499,6 +14577,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
     usaLoteRefeicao
   });
   window.catalogoConfigPDV=window.CatalogoConfigPDV?.iniciar({
+    produtosCombo:()=>produtos,
     endpoint:SUPABASE_URL+'/functions/v1/rei-catalogo-pedidos',
     token:()=>window.pdvAuth?.tokenGerente(),
     disponivel:()=>window.__authPermitido&&window.pdvAuth?.gerenteAtivo()&&lojaAtivaId==='l1'&&souGerente(),
