@@ -1,4 +1,4 @@
-import { Falha, MAXIMO_TOTAL_CENTAVOS, cotar, lerCatalogo, lerItens, objeto, secaoPublica, uuid } from './catalogo.ts';
+import { incluirCombos, validarOferta, Falha, MAXIMO_TOTAL_CENTAVOS, cotar, lerCatalogo, lerItens, objeto, secaoPublica, uuid } from './catalogo.ts';
 import type { Registro } from './catalogo.ts';
 
 const ORIGEM_PDV = 'https://reidachapa.github.io';
@@ -129,7 +129,7 @@ export function criarManipulador(config: Config) {
         !['aberto', 'fechado', 'pausado'].includes(String(atendimento.estado))) {
       throw new Falha('Cardápio indisponível agora.', 503, 'CATALOGO_INDISPONIVEL');
     }
-    return { atendimento, catalogo: lerCatalogo(estado.dados, origemFotos), versao: estado.versao, revisao: estado.revisao };
+    return { atendimento, catalogo: incluirCombos(lerCatalogo(estado.dados, origemFotos), estado.combos), versao: estado.versao, revisao: estado.revisao };
   }
 
   async function selecaoDoGerente() {
@@ -215,6 +215,18 @@ export function criarManipulador(config: Config) {
       if (acao === 'create') {
         return json({ pedido: await receberPedido(entrada, requisicao) });
       }
+      if (acao === 'combos' || acao === 'saveCombo') {
+        await exigirSessao(requisicao,true);
+        const selecao=await selecaoDoGerente();
+        if (acao==='combos') return json({...objeto(await banco('combos',{})),ids:selecao.ids});
+        const dados=objeto(entrada.combo);
+        const oferta=validarOferta(dados);
+        if (oferta.ativo && oferta.partes.some(p=>!selecao.ids.includes(p.id))) {
+          throw new Falha('Marque os componentes elegíveis em Produtos.',409,'COMPONENTE_INVALIDO');
+        }
+        const identidade=dados.id?{id:uuid(dados.id),versao:uuid(dados.versao)}:{};
+        return json(await banco('saveCombo',{...identidade,oferta}));
+      }
       if (acao === 'selection' || acao === 'setSelection') {
         await exigirSessao(requisicao, true);
         if (acao === 'setSelection') await banco('setSelection', { ids: entrada.ids, revisao: entrada.revisao });
@@ -249,6 +261,7 @@ export function criarManipulador(config: Config) {
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
       const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken),
         ...(entrada.versaoMontagem === 1 ? { versaoMontagem: 1 } : {}),
+        ...(entrada.versaoCombo === 1 ? { versaoCombo: 1 } : {}),
         ...(entrada.versaoFardo === 1 ? { versaoFardo: 1 } : {}) });
       return json((acao === 'claim' || acao === 'renew') ? { pedido: resultado } : resultado);
     } catch (erro) {

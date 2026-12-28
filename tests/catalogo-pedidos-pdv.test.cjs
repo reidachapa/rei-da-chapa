@@ -113,16 +113,16 @@ function interfacePDV(opcoes = {}) {
     const corpo = JSON.parse(req.body);
     chamadas.push(corpo);
     autorizacoes.push(req.headers.Authorization);
-    if (corpo.action === 'list') return { ok: true, json: async () => ({ pedidos: [pedido()] }) };
+    if (corpo.action === 'list') return { ok: true, json: async () => ({ pedidos: [opcoes.pedido || pedido()] }) };
     if (['claim','renew'].includes(corpo.action) && erroClaim) return { ok: false, status: 409, json: async () => ({ code: erroClaim, message: 'O pedido está em outro atendimento.' }) };
-    if (['claim','renew'].includes(corpo.action)) return { ok: true, json: async () => ({ pedido: { ...pedido(), claimToken: corpo.claimToken, provaPosse: 'prova' } }) };
+    if (['claim','renew'].includes(corpo.action)) return { ok: true, json: async () => ({ pedido: { ...(opcoes.pedido || pedido()), claimToken: corpo.claimToken, provaPosse: 'prova' } }) };
     if (corpo.action === 'complete' && erroComplete) return { ok: false, status: 503, json: async () => ({}) };
     return { ok: true, json: async () => ({ ok: true }) };
   };
   const contexto = { window, document, fetch, crypto: { randomUUID: () => token }, AbortController, setTimeout, clearTimeout };
   vm.runInNewContext(fs.readFileSync(arquivo, 'utf8'), contexto);
   const api = contexto.CatalogoPedidosPDV.iniciarPDV({
-    ...adaptar(), endpoint: 'https://teste.invalid', disponivel: () => disponivel,
+    ...adaptar(), ...opcoes.pdv, endpoint: 'https://teste.invalid', disponivel: () => disponivel,
     token: async () => sessao,
     checkoutEmCurso: () => false, fecharCheckout: () => { checkoutFechado = true; }, pedidoJaSalvo: () => jaSalvo,
     carrinho: () => carrinho, usarCarrinho: valor => { carrinho = valor; }, abrirCarrinho() {},
@@ -303,4 +303,20 @@ test('fila destaca a referência legada, total, status e ação principal sem tr
   assert.match(acoes.filhos[1].className, /catalogo-pedido-descartar/);
   await acoes.filhos[0].clicar();
   assert.equal(h.chamadas.find(chamada => chamada.action === 'claim').id, id);
+});
+
+test('caixa de combos anuncia a versão e bloqueia cesta alterada antes de baixar', async()=>{
+  const combo={nome:'Dupla',preco:1400,quantidade:1,versao:'v1'};
+  const item={produtoId:'refri',nome:'Refrigerante',quantidade:2,preco:700,adicionais:[],combo};
+  const h=interfacePDV({pedido:pedido([item]),pdv:{
+    versaoCombo:1,lerItem:k=>adaptar().lerItem(k.split('|combo:')[0])
+  }});
+  await conferir(h);
+  assert.equal((await h.api.prepararCheckout()).id,id);
+  const chave=Object.keys(h.carrinho())[0];
+  assert.ok(chave.includes('|combo:'));
+  h.carrinho()[chave]++;
+  await assert.rejects(h.api.prepararCheckout(),/cesta com combo mudou/);
+  assert.equal(h.chamadas.find(c=>c.action==='claim').versaoCombo,1);
+  assert.equal(h.chamadas.find(c=>c.action==='renew').versaoCombo,1);
 });

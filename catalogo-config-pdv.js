@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  function iniciar({ endpoint, disponivel, token, copiarTexto }) {
+  function iniciar({ endpoint, disponivel, token, copiarTexto, produtosCombo }) {
     const obter = id => document.getElementById(id);
     const elemento = (tag, classe, texto) => {
       const node = document.createElement(tag);
@@ -14,6 +14,7 @@
     const abas = [...(modal.querySelectorAll?.('[role=tab]') ?? [])];
     const paineis = abas.map(aba => obter(aba.getAttribute('aria-controls')));
     function selecionarAba(indice) {
+      if (abas[indice]?.id==="abaCombos") abrirCombos();
       abas.forEach((aba, i) => {
         const ativa = i === indice;
         aba.setAttribute('aria-selected', String(ativa));
@@ -131,6 +132,128 @@
       }
     }
 
+    let abertura=0;
+    async function abrirCombos(escolha) {
+      const painel=obter('painelCombos');
+      const vez=++abertura;
+      painel.textContent='Carregando combos…';
+      try {
+        const {ids,combos}=await api('combos',{});
+        if (vez!==abertura || !disponivel()) return;
+        const itens=produtosCombo().filter(p=>ids.includes(String(p.id)) && !p.pao && !p.isIng &&
+          p.tipoCadastro!=='refeicao' && !Object.keys(p.ingredientes||{}).length &&
+          (/^(un|unidades?)$/i.test(p.unidade||p.unid||'') || (!p.unidade&&!p.unid&&p.unidadesPorFardo)));
+        const lista=elemento('select');
+        lista.setAttribute('aria-label','Editar combo');
+        lista.add(new Option('Criar combo',''));
+        for(const c of combos) lista.add(new Option(c.nome+(c.ativo?'':' · inativo'),c.id));
+        lista.value=escolha||'';
+        const moeda=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+        const form=elemento('form');
+        painel.replaceChildren(lista,form);
+        function editar(){
+          form.replaceChildren();
+          const c=combos.find(x=>x.id===lista.value)||{};
+          function campo(rotulo,tipo,valor){
+            const l=elemento('label','',rotulo);
+            const input=elemento('input');
+            input.type=tipo;
+            input.value=valor;
+            l.append(input);
+            form.append(l);
+            return input;
+          }
+          const nome=campo('Nome do combo','text',c.nome||'');
+          nome.maxLength=60;
+          nome.required=true;
+          const linhas=elemento('div');
+          const adicionar=elemento('button','btn-fantasma','+ Produto');
+          adicionar.type='button';
+          form.append(linhas,adicionar);
+          const preco=campo('Preço do combo (R$)','number',c.preco?c.preco/100:'');
+          Object.assign(preco,{min:'0.01',max:'5000',step:'0.01',required:true});
+          const resumo=elemento('output');
+          form.append(resumo);
+          const arquivo=campo('Foto própria (opcional)','file','');
+          arquivo.accept='image/jpeg,image/png,image/webp';
+          const padrao=campo('Usar fotos dos produtos','checkbox','');
+          padrao.checked=!c.foto;
+          arquivo.onchange=()=>padrao.checked=!arquivo.files.length;
+          const ativo=campo('Disponível no cardápio','checkbox','');
+          ativo.checked=!!c.ativo;
+          const salvar=elemento('button','btn-primario','Salvar combo');
+          const status=elemento('p');
+          status.setAttribute('role','status');
+          form.append(salvar,status);
+          function linha(p={}){
+            const row=elemento('div','parte-combo');
+            const select=elemento('select');
+            select.setAttribute('aria-label','Produto');
+            select.add(new Option('Escolha o produto',''));
+            for(const i of itens) select.add(new Option(i.nome,i.id));
+            if(p.id&&!itens.some(i=>String(i.id)===p.id)) select.add(new Option('Indisponível',p.id));
+            select.value=p.id||'';
+            select.required=true;
+            const q=elemento('input');
+            Object.assign(q,{type:'number',min:1,max:99,required:true,value:p.q||1});
+            q.setAttribute('aria-label','Unidades');
+            const tirar=elemento('button','btn-fantasma','−');
+            tirar.type='button';
+            tirar.setAttribute('aria-label','Remover componente');
+            tirar.onclick=()=>{row.remove(); atualizar()};
+            row.append(select,q,tirar);
+            linhas.append(row);
+            atualizar();
+          }
+          function atualizar(){
+            const partes=[...linhas.children].map(row=>({id:row.children[0].value,q:Number(row.children[1].value)}));
+            adicionar.disabled=partes.length>=8;
+            const valor=Math.round(preco.valueAsNumber*100);
+            let custo=0,total=0;
+            for(const p of partes){
+              const i=itens.find(x=>String(x.id)===p.id);
+              if(!i){resumo.textContent='Escolha produtos marcados e vendidos por unidade.';return partes}
+              total+=Math.round(i.preco*100)*p.q;
+              custo+=Number(i.custo)*100*p.q;
+            }
+            resumo.textContent='Avulsos '+moeda(total)+' · '+(Number.isFinite(custo)?'Custo '+moeda(custo)+
+              (valor?' · Margem bruta '+((valor-custo)*100/valor).toFixed(1)+'%':''):'Custo indisponível')+
+              (valor && valor<total?' · Economia '+moeda(total-valor):'');
+            return partes;
+          }
+          adicionar.onclick=()=>linha();
+          form.oninput=atualizar;
+          (c.partes||[{},{}]).forEach(linha);
+          form.onsubmit=async e=>{
+            e.preventDefault();
+            salvar.disabled=lista.disabled=true;
+            try {
+              let foto=padrao.checked?'':c.foto||'';
+              if(!padrao.checked && arquivo.files.length){
+                const img=await createImageBitmap(arquivo.files[0]);
+                const canvas=elemento('canvas');
+                const escala=Math.min(1,160/Math.max(img.width,img.height));
+                canvas.width=Math.max(1,Math.round(img.width*escala));
+                canvas.height=Math.max(1,Math.round(img.height*escala));
+                canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+                img.close();
+                for(const qualidade of [.8,.6,.4,.2]){
+                  foto=canvas.toDataURL('image/jpeg',qualidade);
+                  if(foto.length<=12000) break;
+                }
+                if(foto.length>12000) throw Error('Escolha uma foto menor.');
+              }
+              const combo={...c,nome:nome.value,preco:Math.round(preco.valueAsNumber*100),ativo:ativo.checked,partes:atualizar(),foto};
+              const salvo=await api('saveCombo',{combo});
+              await abrirCombos(salvo.id);
+            } catch(err){status.textContent=err.message}
+            finally{salvar.disabled=lista.disabled=false}
+          };
+        }
+        lista.onchange=editar;
+        editar();
+      } catch(err){painel.textContent=err.message}
+    }
     function mensagemErro(erro) {
       return erro instanceof TypeError || erro.name === 'AbortError'
         ? 'Sem resposta do servidor. Confira a conexão e tente novamente.' : erro.message;

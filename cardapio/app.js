@@ -134,6 +134,20 @@
       /porcao|porcoes|petisco/.test(categoria) ? 'porcoes' :
       /lanche|burger|sandui/.test(categoria) ? 'lanches' : 'outros';
     foto.dataset.texture = textura;
+    if (produto.fotos?.length && !produto.imagem) {
+      foto.classList.add('has-image');
+      produto.fotos.forEach((src,i)=>{
+        const img=elemento('img','product-photo-main');
+        img.alt='';
+        img.referrerPolicy='no-referrer';
+        img.loading='lazy';
+        img.style.width=100/produto.fotos.length+'%';
+        img.style.left=100*i/produto.fotos.length+'%';
+        img.src=src;
+        foto.append(img);
+      });
+      return;
+    }
     if (!produto.imagem) return;
     const imagem = elemento('img', 'product-photo-main');
     imagem.alt = '';
@@ -169,7 +183,7 @@
   }
 
   function aparenciaDoProduto(produto) {
-    return JSON.stringify([produto.nome, produto.descricao, produto.categoria, produto.imagem,
+    return JSON.stringify([produto.nome, produto.descricao, produto.categoria, produto.imagem, produto.fotos, produto.partes,
       produto.vegetariano, produto.vendaDireta]);
   }
 
@@ -415,9 +429,18 @@
   }
 
   function saldoForaDaSacola(produto, adicional) {
+    if (!adicional && produto.partes) {
+      return Math.min(...produto.partes.map(({id,q})=>{
+        const componente=produtos.find(p=>p.id===id);
+        return componente && !componente.partes ? Math.floor(saldoForaDaSacola(componente)/q) : -1;
+      }));
+    }
     let saldo = adicional ? adicional.quantidadeDisponivel : produto.quantidadeDisponivel;
     if (saldo === null) return Infinity;
     for (const linha of carrinho.values()) {
+      if (!adicional && linha.produto.partes) {
+        saldo -= linha.quantidade * (linha.produto.partes.find(p=>p.id===produto.id)?.q || 0);
+      }
       if (linha.produto.id === produto.id && (!adicional || linha.adicionais.some(escolhido => escolhido.id === adicional.id))) {
         saldo -= linha.quantidade * (linha.fardo ?? 1);
       }
@@ -613,6 +636,8 @@
         id: String(adicional.id), nome: texto(adicional.nome), preco: adicional.preco, quantidadeDisponivel: quantidade(adicional),
       })) : [],
       imagem: imagemPermitida(produto.imagem),
+      partes: produto.partes,
+      fotos: (produto.fotos||[]).map(imagemPermitida).filter(Boolean),
     }));
 
     const porProduto = new Map(produtos.map(produto => [produto.id, produto]));
@@ -819,7 +844,17 @@
         !Number.isSafeInteger(pedido.total) || !Array.isArray(pedido.itens)) {
       throw new Error('Resposta de pedido inválida');
     }
-    const linhas = pedido.itens.map(linha => {
+    const vistos=new Set();
+    const linhas = pedido.itens.filter(({combo})=>{
+      if (!combo) return true;
+      if (vistos.has(combo.versao)) return false;
+      vistos.add(combo.versao);
+      return true;
+    }).map(linha => {
+      if (linha.combo) {
+        const c=linha.combo;
+        return c.quantidade+' × Combo '+c.nome+' — '+moeda(c.quantidade*c.preco);
+      }
       const nomes = linha.adicionais.map(adicional => adicional.nome).join(', ');
       const unitario = linha.adicionais.reduce((valor, extra) => valor + extra.preco, linha.preco);
       const formato = linha.fardo ? ' (fardo de ' + linha.fardo + ' unidades)' : '';

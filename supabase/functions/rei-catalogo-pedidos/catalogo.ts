@@ -2,6 +2,7 @@ export type Registro = Record<string, unknown>;
 type Adicional = { id: string; nome: string; preco: number };
 type AdicionalPublico = Adicional & { quantidadeDisponivel: number | null };
 type ProdutoPublico = {
+  partes?: Parte[]; fotos?: string[];
   id: string;
   nome: string;
   categoria: string;
@@ -15,7 +16,7 @@ type ProdutoPublico = {
   vegetariano?: true;
   receita?: { id: string; nome: string; quantidade: number }[];
 };
-type Produto = { publico: ProdutoPublico; insumos: Map<string, number> };
+type Produto = { combo?:Combo; publico: ProdutoPublico; insumos: Map<string, number> };
 type Catalogo = { produtos: Produto[]; estoque: Map<string, number> };
 export type ItemSolicitado = { produtoId: string; quantidade: number; adicionais: string[]; reducoes?: Record<string, number>; fardo?: number };
 export type ItemCotado = { produtoId: string; nome: string; quantidade: number; preco: number; adicionais: Adicional[]; fardo?: number; montagem?: { reducoes: { id: string; nome: string; quantidade: number }[]; receita: Record<string, number>; pao: string } };
@@ -315,5 +316,63 @@ export function cotar(catalogo: Catalogo, itens: ItemSolicitado[], totalEsperado
   });
   if ([...necessario].some(([chave, quantidade]) => !disponivel(catalogo.estoque, chave, quantidade))) throw estoqueAlterado();
   if (total !== totalEsperado) throw alterado();
-  return { itens: precificados, total, consumo: Object.fromEntries(necessario) };
+  const linhas=precificados.flatMap(item=>{
+    const combo=produtos.get(item.produtoId)?.combo;
+    return combo ? distribuir(item,combo,produtos) : [item];
+  });
+  return { itens: linhas, total, consumo: Object.fromEntries(necessario) };
+}
+
+type Parte = { id:string; q:number };
+type Oferta = { nome:string; preco:number; ativo:boolean; partes:Parte[]; foto:string };
+type Combo = Oferta & { id:string; versao:string };
+
+export function validarOferta(valor:unknown): Oferta {
+  const {nome, preco, ativo, partes, foto=''} = objeto(valor);
+  const erro = () => new Falha('Confira nome, preço, foto e componentes distintos.',400,'COMBO_INVALIDO');
+  if (typeof nome!=='string' || !nome.trim() || nome.length>60 || !secaoPublica('Combo',nome) ||
+      typeof preco!=='number' || !Number.isSafeInteger(preco) || preco<1 || preco>MAXIMO_PRECO_CENTAVOS ||
+      typeof ativo!=='boolean' || !Array.isArray(partes) || partes.length<2 || partes.length>8 ||
+      typeof foto!=='string' || foto.length>12000 || (foto && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+={0,2}$/.test(foto))) throw erro();
+  const ids=new Set();
+  return {nome:nome.trim(),preco,ativo,foto,partes:partes.map(p=>{
+    const {id,q}=objeto(p);
+    if (!idValido(id) || ids.has(id) || typeof q!=='number' || !Number.isInteger(q) || q<1 || q>99) throw erro();
+    ids.add(id);
+    return {id,q};
+  })};
+}
+
+export function incluirCombos(catalogo:Catalogo, ofertas:unknown) {
+  const base=new Map(catalogo.produtos.map(p=>[p.publico.id,p.publico]));
+  for (const c of (Array.isArray(ofertas)?ofertas:[]) as Combo[]) {
+    const id='combo_'+c.versao;
+    if (!c.ativo || base.has(id) || !secaoPublica('Combo',c.nome) ||
+        !c.partes.every(p=>base.get(p.id)?.vendaDireta)) continue;
+    const insumos=new Map(c.partes.map(p=>['prod:'+p.id,p.q]));
+    const saldo=quantidadeDisponivelBase(catalogo.estoque,insumos);
+    if (!saldo) continue;
+    const separado=c.partes.reduce((s,p)=>s+base.get(p.id)!.preco*p.q,0);
+    const descricao=c.partes.map(p=>p.q+' × '+base.get(p.id)!.nome).join(' + ');
+    const reais=(n:number)=>'R$ '+(n/100).toFixed(2).replace('.',',');
+    const economia=separado>c.preco?' · Avulsos '+reais(separado)+' · Economize '+reais(separado-c.preco):'';
+    catalogo.produtos.push({combo:c,insumos,publico:{id,nome:c.nome,categoria:'Combos',preco:c.preco,
+      descricao:descricao+economia,quantidadeDisponivel:saldo,adicionais:[],vendaDireta:true,
+      partes:c.partes,imagem:c.foto || undefined,fotos:c.foto?[]:c.partes.map(p=>base.get(p.id)!.imagem || '').filter(Boolean)}});
+  }
+  return catalogo;
+}
+
+// Rateio inteiro por unidade. No máximo duas linhas por componente.
+function distribuir(item:ItemCotado,c:Combo,produtos:Map<string,Produto>):ItemCotado[] {
+  const unidades=c.partes.reduce((s,p)=>s+p.q,0);
+  const base=Math.floor(c.preco/unidades);
+  let resto=c.preco%unidades;
+  const combo={id:c.id,versao:c.versao,nome:c.nome,preco:c.preco,quantidade:item.quantidade,partes:c.partes};
+  return c.partes.flatMap(p=>{
+    const mais=Math.min(resto,p.q);
+    resto-=mais;
+    return [p.q-mais,mais].flatMap((q,i)=>q?[{produtoId:p.id,nome:produtos.get(p.id)!.publico.nome,
+      quantidade:item.quantidade*q,preco:base+i,adicionais:[],combo}]:[]);
+  });
 }
