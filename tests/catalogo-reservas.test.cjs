@@ -50,7 +50,7 @@ test('estoque livre na vitrine, criação, descarte e baixa confirmada no PDV', 
     }});
   const chamar = async (action,dados={},sessao=false) => {
     const r=await handler(new Request('https://loja.example',{method:'POST',headers:{
-      'Content-Type':'application/json',...(sessao?{Authorization:sessao==='gerente'?'Bearer sessao.gerente.teste':'Bearer sessao.atendente.teste'}:{})},body:JSON.stringify({action,...dados})}));
+      'Content-Type':'application/json',...(sessao?{Authorization:sessao==='gerente'?'Bearer gerente.'+btoa(JSON.stringify({sub:crypto.randomUUID()})).replace(/=+$/,'')+'.teste':'Bearer atendente.'+btoa(JSON.stringify({sub:crypto.randomUUID()})).replace(/=+$/,'')+'.teste'}:{})},body:JSON.stringify({action,...dados})}));
     return r.json();
   };
   const unidades=async id=>(await chamar('catalog')).produtos.find(p=>p.id===id)?.quantidadeDisponivel ?? 0;

@@ -14,10 +14,10 @@
   <meta property="og:title" content="Conveniência Rei da Chapa">
   <meta name="twitter:title" content="Conveniência Rei da Chapa">
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="estilo.css?v=quantidade3">
-  <script src="privacidade.js?v=recebimento25" defer></script>
+  <link rel="stylesheet" href="estilo.css?v=checkout3">
+  <script src="privacidade.js?v=checkout30" defer></script>
   <script src="aviso.js" defer></script>
-  <script src="app.js?v=combos1" defer></script>
+  <script src="app.js?v=checkout3" defer></script>
 </head>
 <body>
   <dialog id="avisoPublico" closedby="closerequest" aria-labelledby="avisoTitulo" aria-describedby="avisoTexto">
@@ -40,6 +40,12 @@
   </header>
 
   <main class="main-shell" id="inicio">
+    <section id="retomadaPedido" class="receipt" aria-live="polite" hidden>
+      <strong id="resumoRetomada"></strong>
+      <a id="continuarConversa" hidden class="primary-button" target="_blank" rel="noopener noreferrer">Continuar no WhatsApp</a>
+      <button id="consultarRetomada" class="primary-button" type="button">Conferir novamente</button>
+      <button id="novaSacola" type="button" hidden>Fazer outro pedido</button>
+    </section>
     <dialog id="barraPrivacidade" class="boas-vindas" aria-labelledby="tituloPrivacidade" aria-describedby="textoPrivacidade" closedby="none">
       <h2 id="tituloPrivacidade">Sua privacidade</h2>
       <p id="textoPrivacidade">Usamos os dados do pedido para atender você. <a href="privacidade.html" target="_blank" rel="noopener noreferrer">Leia o aviso de privacidade</a>.</p>
@@ -54,12 +60,12 @@
         <p>É fácil! Siga estes 5 passos:</p>
         <ol>
           <li><div><strong>Escolha seus produtos</strong>Use + ou − para ajustar a quantidade.</div></li>
-          <li><div><strong>Confira seu pedido</strong>Veja os itens e o valor total.</div></li>
-          <li><div><strong>Como deseja receber?</strong>Escolha Retirada ou Entrega. Se a entrega estiver disponível, confira a taxa.</div></li>
-          <li><div><strong>Abra o WhatsApp</strong>Toque em “Enviar pedido”.</div></li>
-          <li><div><strong>Toque em Enviar no WhatsApp</strong>A mensagem vem pronta. <b>Envie para concluir!</b></div></li>
+          <li><div><strong>Confira seu pedido</strong>Confira a sacola e toque em “Enviar pedido”.</div></li>
+          <li><div><strong>Como deseja receber?</strong>Em Seus dados, escolha Retirada ou Entrega e informe nome e telefone. Para entrega, inclua o endereço e quem recebe.</div></li>
+          <li><div><strong>Confira o total</strong>Veja a localização da loja ou a taxa de entrega e toque em “Continuar no WhatsApp”.</div></li>
+          <li><div><strong>Toque em Enviar no WhatsApp</strong>A mensagem vem pronta. <b>Envie e aguarde a loja.</b></div></li>
         </ol>
-        <button type="button" id="verTutorial" class="primary-button">▶︎ Assistir demonstração · 25 s</button>
+        <button type="button" id="verTutorial" class="primary-button">▶︎ Assistir demonstração · 30 s</button>
       </div>
       <video id="videoTutorial" hidden controls playsinline muted preload="none" aria-label="Demonstração com itens fictícios"></video>
       <p id="fimTutorial">Aguarde a confirmação da loja.</p>
@@ -114,14 +120,7 @@
               <button type="button" class="outline-button" id="cartVerificarAtendimento">Atualizar atendimento</button>
             </section>
             <div id="cartCheckout" hidden>
-              <fieldset id="orderMode"><legend>Como deseja receber?</legend>
-                <label><input type="radio" name="orderMode" value="retirada" checked> Retirada</label>
-                <label><input type="radio" name="orderMode" value="entrega" id="deliveryMode" disabled> Entrega</label>
-              </fieldset>
-              <small id="deliveryStatus" role="status"></small>
               <div class="cart-total"><span>Subtotal dos itens</span><strong id="cartSubtotal">R$ 0,00</strong></div>
-              <div class="cart-total"><span>Taxa de entrega</span><strong id="deliveryFee"></strong></div>
-              <div class="cart-total"><span>Total do pedido</span><strong id="orderTotal"></strong></div>
               <button type="button" class="primary-button whatsapp-button" id="sendOrder" disabled>Enviar pedido <span aria-hidden="true">↗</span></button>
               <p>O pedido vai para a loja. Continue seu atendimento pelo WhatsApp.</p>
               <p><a href="privacidade.html" target="_blank" rel="noopener noreferrer">Como seus dados são usados</a></p>
@@ -171,5 +170,31 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="checkout" class="boas-vindas" aria-labelledby="checkoutTitle">
+    <form id="checkoutForm">
+      <h2 id="checkoutTitle">Seus dados</h2>
+              <fieldset id="orderMode"><legend>Como deseja receber?</legend>
+                <label><input type="radio" name="orderMode" value="retirada" required> Retirada</label>
+                <label><input type="radio" name="orderMode" value="entrega" id="deliveryMode" disabled> Entrega</label>
+              </fieldset>
+              <small id="deliveryStatus" role="status"></small>
+      <fieldset id="comprador">
+        <label>Seu nome<input id="buyerName" autocomplete="name" required maxlength="70"></label>
+        <label>Telefone com DDD<input id="buyerPhone" type="tel" autocomplete="tel" required maxlength="24"></label>
+      </fieldset>
+      <fieldset id="dadosEntrega" hidden disabled>
+        <label>Endereço de entrega com número e bairro<input id="destination" required maxlength="200" minlength="5"></label>
+        <label>Quem recebe, se for outra pessoa<input id="recipient" maxlength="70"></label>
+      </fieldset>
+      <p id="pickupInfo" hidden><span id="pickupAddress"></span> <a id="pickupMaps" target="_blank" rel="noopener noreferrer" hidden>Ver no Maps</a></p>
+              <div class="cart-total"><span>Subtotal dos itens</span><strong id="checkoutSubtotal">R$ 0,00</strong></div>
+              <div class="cart-total"><span>Taxa de entrega</span><strong id="deliveryFee"></strong></div>
+              <div class="cart-total"><span>Total do pedido</span><strong id="orderTotal"></strong></div>
+      <p>Toque em Enviar no WhatsApp e aguarde a confirmação da loja.</p>
+      <div id="checkoutFeedback" role="status"></div>
+      <button type="submit" id="confirmCheckout" class="primary-button" disabled>Continuar no WhatsApp</button>
+      <button type="button" id="cancelCheckout">Voltar ao pedido</button>
+    </form>
+  </dialog>
 </body>
 </html>

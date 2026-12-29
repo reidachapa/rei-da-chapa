@@ -426,3 +426,14 @@ button.product-photo { display: block; padding: 0; border-width: 0 0 1px; }
 
 #detailFormato { margin: .5rem 0; padding: .25rem .65rem; }
 #detailFormato label { display: inline-flex; min-height: 44px; align-items: center; gap: .4rem; margin-inline-end: .7rem; }
+
+#checkout fieldset { min-width:0; padding:0; margin:.8rem 0; border:none }
+#checkout label { display:block; margin:.45rem 0 }
+#checkout input:not([type=radio]) { display:block; margin-top:.25rem; width:100%; padding:.65rem; font-size:16px; border-radius:.5rem }
+#checkoutFeedback, #pickupInfo { color:var(--gold); overflow-wrap:anywhere; margin-bottom:.7rem }
+#cancelCheckout { display:block; padding:.8rem; margin:auto; color:var(--neon); background:transparent }
+#checkout [hidden] { display:none }
+
+#retomadaPedido { margin-bottom:1rem; overflow-wrap:anywhere }
+#retomadaPedido [hidden], #retomadaPedido[hidden] { display:none }
+#novaSacola { background:transparent; color:var(--neon); text-decoration:underline; padding:.8rem }

@@ -122,6 +122,7 @@
     const referencia = doc.getElementById('referenciaPedidoCatalogo');
     const limpar = doc.getElementById('btnLimpar');
     const bloqueios = window.navigator.locks;
+    let comprador = null;
     let atendimentoEmMemoria = null;
     let atendimento = lerAtendimento();
     let fila = [];
@@ -184,7 +185,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${acesso}` },
           body: JSON.stringify({ action, ...dados,
-            ...(pdv.versaoCombo===1 && ["claim","renew","complete"].includes(action) ? {versaoCombo:1} : {}), ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1 } : {}) }),
+            ...(pdv.versaoCombo===1 && ["claim","renew","complete"].includes(action) ? {versaoCombo:1} : {}), ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1, ...(pdv.versaoCheckout===1 && pdv.gerente?.() ? {versaoCheckout:1} : {}) } : {}) }),
           cache: 'no-store',
           signal: controle.signal
         });
@@ -195,7 +196,7 @@
         clearTimeout(prazo);
       }
       if (!resposta.ok) {
-        const mensagem = resposta.status === 401 ? 'Sua sessão expirou. Entre novamente no PDV.'
+        const mensagem = resultado.code === 'CONFERIR_REMETENTE' ? 'Abra este pedido como gerente no caixa atualizado.' : resposta.status === 401 ? 'Sua sessão expirou. Entre novamente no PDV.'
           : resposta.status === 403 ? 'Sua sessão do PDV não tem permissão para acessar esta fila.'
           : resultado.message || 'O serviço de pedidos do cardápio está indisponível.';
         const erro = new Error(mensagem);
@@ -224,6 +225,45 @@
       return botaoAcao;
     }
 
+    let historico=null;
+    const abrirHistorico=criarBotao('Encerrados e expirados',()=>consultarEncerrados());
+    lista.before?.(abrirHistorico);
+    async function consultarEncerrados(antes) {
+      if (!pdv.disponivel() || !pdv.gerente?.()) return;
+      const pagina=historico={};
+      desenhar();
+      try {
+        const resposta=await requisitar('history',{antes});
+        if (!Array.isArray(resposta.pedidos)) throw Error();
+        pagina.pedidos=resposta.pedidos;
+        pagina.mais=resposta.mais;
+      } catch (_) { pagina.erro=true; }
+      if (pagina===historico) desenhar();
+    }
+
+    function mostrarEncerrados() {
+      const {pedidos,mais,erro}=historico;
+      lista.append(criarBotao('Voltar à fila',()=>{historico=null; desenhar(); return atualizarFila();}));
+      mensagem.textContent=erro?'Não foi possível consultar. Confira sua sessão de gerente.':
+        !pedidos?'Consultando…':pedidos.length?'Encerrados e expirados • horário de Brasília':'Nenhum pedido encerrado.';
+      if (!pedidos) return;
+      const data=v=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+      for (const p of pedidos) {
+        const card=doc.createElement('div');
+        card.className='catalogo-pedido-card';
+        card.style.overflowWrap='anywhere';
+        const titulo=doc.createElement('strong');
+        titulo.textContent=(rotuloReferenciaPublica({numero:p.numero,dataOperacional:p.dia})||p.referencia)+' · '+p.situacao;
+        const detalhe=doc.createElement('p');
+        detalhe.textContent='Entrada '+data(p.criadoEm);
+        if (p.autor) detalhe.textContent+=' · Descarte em '+data(p.descartadoEm)+' · Conta '+p.autor;
+        else if (p.situacao==='Encerrado') detalhe.textContent+=' · Autoria não registrada';
+        card.append(titulo,detalhe);
+        lista.append(card);
+      }
+      if (mais && pedidos.length) lista.append(criarBotao('Mais antigos',()=>consultarEncerrados(pedidos.at(-1).referencia)));
+    }
+
     function desenhar() {
       const disponivel = pdv.disponivel();
       botao.hidden = !disponivel;
@@ -238,7 +278,10 @@
       desenharCarrinho();
       lista.replaceChildren();
       mensagem.textContent = '';
+      if (!disponivel || !pdv.gerente?.()) historico=null;
+      abrirHistorico.hidden=!disponivel || !pdv.gerente?.() || !!historico;
       if (!disponivel) return;
+      if (historico) return mostrarEncerrados();
 
       mensagem.textContent = erroDaFila || erroAoConcluir || (!atendimento && !fila.length ? 'Nenhum pedido do cardápio na fila.' : '');
       if (atendimento) {
@@ -328,7 +371,7 @@
           const descartar = criarBotao('Descartar pedido', async () => {
             if (!window.confirm('Descartar este pedido e liberar o estoque para o cardápio?')) return;
             try {
-              await requisitar('discard', { id: pedido.id });
+              await requisitar('discard', { id: pedido.id, ...(pdv.versaoCheckout===1 && pdv.gerente?.() ? {versaoCheckout:1} : {}) });
             } catch (erro) {
               pdv.aviso(erro.message);
             } finally {
@@ -336,7 +379,12 @@
             }
           });
           descartar.className = 'btn-fantasma catalogo-pedido-descartar';
-          acoes.append(confirmar, descartar);
+          if (pedido.privado && !pdv.gerente?.()) acoes.textContent='Atendimento pelo gerente.';
+          else if (pedido.vencido) {
+            acoes.textContent='Expirado • reserva ainda na fila';
+            descartar.textContent='Liberar reserva pendente';
+            acoes.append(descartar);
+          } else acoes.append(confirmar, descartar);
           cartao.append(acoes);
         } else if (pdv.gerente?.() && pedido.claimExpiraEm) {
           cartao.append(criarBotao('Liberar atendimento', async () => {
@@ -371,6 +419,7 @@
     }
 
     function desanexar() {
+      comprador = null;
       if (anexado) {
         anexado = false;
         pdv.usarCarrinho(carrinhoCompartilhado);
@@ -419,6 +468,7 @@
           : null;
         guardar({ ...atendimento, entrega, referencia: recebido.referencia, referenciaPublica: recebido.referenciaPublica, etapa: 'conferir', carrinho: itens });
         if (!anexado) carrinhoCompartilhado = pdv.carrinho();
+        comprador = recebido.comprador || null;
         anexado = true;
         pdv.usarCarrinho({ ...itens });
         fechar();
@@ -480,8 +530,12 @@
             throw new Error('A cesta com combo mudou. Devolva à fila e abra novamente para conferir.');
           }
         }
+        if (pedido?.comprador && (!pdv.gerente?.() || !comprador ||
+            pedido.comprador.telefone !== comprador.telefone || pedido.comprador.nome !== comprador.nome)) {
+          throw new Error('Retome o pedido como gerente e confira o remetente.');
+        }
         if (!pedido?.provaPosse) throw new Error('A fila não confirmou a posse deste pedido.');
-        return { id: atendimento.id, referencia: atendimento.referencia, referenciaPublica: pedido.referenciaPublica, provaPosse: pedido.provaPosse };
+        return { ...(pedido.comprador ? {exigeConferencia:true} : {}), id: atendimento.id, referencia: atendimento.referencia, referenciaPublica: pedido.referenciaPublica, provaPosse: pedido.provaPosse };
       } catch (erro) {
         if (erro.code === 'JA_REGISTRADO' || erro.code === 'PEDIDO_EM_ATENDIMENTO' || erro.status === 404) {
           encerrar();
@@ -546,6 +600,8 @@
     }
 
     function fechar() {
+      historico=null;
+      lista.replaceChildren();
       modal.classList.remove('aberto');
       botao.focus();
     }
@@ -558,7 +614,7 @@
       void atualizarFila();
     });
     doc.getElementById('btnFecharPedidosCatalogo').addEventListener('click', fechar);
-    doc.getElementById('btnAtualizarPedidosCatalogo').addEventListener('click', atualizarFila);
+    doc.getElementById('btnAtualizarPedidosCatalogo').addEventListener('click', () => { historico=null; desenhar(); return atualizarFila(); });
     modal.addEventListener('click', evento => { if (evento.target === modal) fechar(); });
     modal.addEventListener('keydown', evento => { if (evento.key === 'Escape') fechar(); });
     window.addEventListener('reiChapaDadosCarregados', () => {
@@ -577,6 +633,7 @@
     desenhar();
 
     return {
+      comprador: () => anexado && pdv.gerente?.() ? comprador : null,
       entrega: () => anexado ? atendimento?.entrega : null,
       taxaRascunho: () => anexado ? atendimento?.taxaRascunho : null,
       guardarTaxa: centavos => {

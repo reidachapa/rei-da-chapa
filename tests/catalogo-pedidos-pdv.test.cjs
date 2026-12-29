@@ -122,7 +122,7 @@ function interfacePDV(opcoes = {}) {
   const contexto = { window, document, fetch, crypto: { randomUUID: () => token }, AbortController, setTimeout, clearTimeout };
   vm.runInNewContext(fs.readFileSync(arquivo, 'utf8'), contexto);
   const api = contexto.CatalogoPedidosPDV.iniciarPDV({
-    ...adaptar(), ...opcoes.pdv, endpoint: 'https://teste.invalid', disponivel: () => disponivel,
+    ...adaptar(), ...opcoes.pdv, endpoint: 'http://127.0.0.1:48484', disponivel: () => disponivel,
     token: async () => sessao,
     checkoutEmCurso: () => false, fecharCheckout: () => { checkoutFechado = true; }, pedidoJaSalvo: () => jaSalvo,
     carrinho: () => carrinho, usarCarrinho: valor => { carrinho = valor; }, abrirCarrinho() {},
@@ -319,4 +319,14 @@ test('caixa de combos anuncia a versão e bloqueia cesta alterada antes de baixa
   await assert.rejects(h.api.prepararCheckout(),/cesta com combo mudou/);
   assert.equal(h.chamadas.find(c=>c.action==='claim').versaoCombo,1);
   assert.equal(h.chamadas.find(c=>c.action==='renew').versaoCombo,1);
+});
+
+test('comprador do checkout fica em memória do gerente durante atendimento',async()=>{
+  const comprador={nome:'João Pinto',telefone:'5511987654321'};
+  const h=interfacePDV({pedido:{...pedido(),comprador},pdv:{versaoCheckout:1,gerente:()=>true}});
+  await conferir(h);
+  assert.equal(h.chamadas.find(c=>c.action==='claim').versaoCheckout,1);
+  assert.equal(h.api.comprador().nome,comprador.nome);
+  assert.doesNotMatch(JSON.stringify(h.atendimento()),/João|987654321/);
+  assert.equal((await h.api.prepararCheckout()).exigeConferencia,true);
 });
