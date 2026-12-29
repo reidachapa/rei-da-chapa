@@ -1539,6 +1539,24 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   #modalLinkCatalogo>.modal-box{max-height:min(92dvh,calc(100dvh - 24px))}
   #modalLinkCatalogo .catalogo-aba-painel{min-height:0;overflow:auto}
   .catalogo-abas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #painelCombos{color-scheme:dark;accent-color:var(--gold-2)}
+  #painelCombos :is(input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-height:44px;padding:9px 10px;border-radius:10px;border:1px solid #847355;background:#161618;color:var(--txt);font:inherit;font-size:16px}
+  #painelCombos option{background:#202023;color:var(--txt)}
+  #painelCombos input[type=file]{padding:6px;font-size:13px}
+  #painelCombos input::file-selector-button{border:1px solid var(--gold-dark);border-radius:7px;padding:8px;background:#352b1b;color:var(--gold-2);font-weight:700;margin-right:8px;cursor:pointer}
+  #painelCombos label:has([type=checkbox]){align-items:center;min-height:44px;margin:0;cursor:pointer}
+  #painelCombos input[type=checkbox]{width:22px;height:22px;margin:3px;cursor:pointer}
+  #painelCombos :is(input,select,button):focus-visible{outline:2px solid var(--gold-2);outline-offset:-2px}
+  #painelCombos .parte-combo{align-items:center;gap:6px;margin-bottom:9px}
+  #painelCombos .parte-combo input{padding-inline:4px;text-align:center}
+  #painelCombos .combo-lista{display:grid;gap:8px;min-width:0}
+  #painelCombos .combo-item{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px;border-radius:12px;border:1px solid var(--iron-5);background:#18181b;text-align:left;color:var(--txt);font:inherit;cursor:pointer}
+  #painelCombos .combo-item[aria-pressed=true]{border-color:var(--gold-2);background:#2a241a}
+  #painelCombos .combo-foto{display:flex;border-radius:8px;overflow:hidden;height:48px;background:#29292e;align-items:center;justify-content:center}
+  #painelCombos .combo-foto img{min-width:0;width:100%;height:100%;object-fit:cover;flex:1}
+  #painelCombos .combo-item strong,#painelCombos .combo-item small{display:block;overflow-wrap:anywhere;line-height:1.45}
+  #painelCombos .combo-item small{font-size:12px;color:#d4cec5}
+  #painelCombos .combo-item b,#painelCombos form h4{color:var(--gold-2);font-size:14px;overflow-wrap:anywhere}
   #painelCombos form,#painelCombos label{display:grid;gap:6px;margin:8px 0;min-width:0}#painelCombos input,#painelCombos select{min-width:0;max-width:100%}#painelCombos label:has([type=checkbox]){grid-template-columns:1fr auto}.parte-combo{display:grid;grid-template-columns:minmax(0,1fr) 60px 42px;gap:4px;margin-bottom:6px}
   .catalogo-abas button{min-height:44px;border:1px solid var(--iron-5);border-radius:9px;background:#18181a;color:var(--txt);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
   .catalogo-abas [aria-selected="true"]{background:var(--gold-2);border-color:var(--gold-2);color:#1a1206}

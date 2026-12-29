@@ -6,7 +6,7 @@ const {randomUUID}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const modulo=process.env.REI_PGLITE_MODULE;
 
-for(const [mista,virada] of [[false,false],[true,false],[true,true]]) test((virada?'Virada de competência • ':'')+'Estorno de combos + avulso'+(mista?' + hambúrguer com proteína e embalagem':''), {skip:!modulo}, async t=>{
+for(const [mista,virada,uso] of [[false,false,true],[false,false],[true,false],[true,true]]) test(uso?'Uso interno respeita reserva de dois guaranás em combos':(virada?'Virada de competência • ':'')+'Estorno de combos + avulso'+(mista?' + hambúrguer com proteína e embalagem':''), {skip:!modulo}, async t=>{
   const {PGlite}=await import(pathToFileURL(modulo).href);
   const db=new PGlite();
   t.after(()=>db.close());
@@ -42,6 +42,8 @@ for(const [mista,virada] of [[false,false],[true,false],[true,true]]) test((vira
     loja.produtos.push({id:'burger',nome:'Especial',categoria:'Hambúrguer',preco:20,
       pao:'brioche',ingredientes:{carne:1,ovo:1,caixa:1}});
   }
+  if(uso) Object.assign(loja,{despesas:[],pagamentos:[],perdas:[],caixa:[],carrinho:{}});
+  if(uso) loja.produtos[1].estoque=2;
   const estado=()=>JSON.stringify({porLoja:{l1:loja}});
   await db.query("insert into public.estado(id,dados,rei_historico_revisao) values('atual',$1,1)",[estado()]);
   await db.exec("update public.rei_catalogo_aviso set inicio=to_char((now() at time zone 'America/Sao_Paulo')-interval '1 hour','HH24:MI'), fim=to_char((now() at time zone 'America/Sao_Paulo')+interval '1 hour','HH24:MI')");
@@ -64,6 +66,23 @@ for(const [mista,virada] of [[false,false],[true,false],[true,true]]) test((vira
   }
   const combo=await chamar('saveCombo',{combo:{nome:'Dupla',ativo:true,preco:801,partes:[{id:'p0',q:1},{id:'p1',q:1}]}});
   const id=randomUUID(),token={id,claimToken:randomUUID(),versaoCombo:1,versaoMontagem:1,versaoCheckout:1};
+  if(uso){
+    const chave=randomUUID();
+    const consumir=()=>one("select public.rei_uso_empresa($1,'l1','p1',1,2) r",chave);
+    const ler=()=>one("select jsonb_build_object('loja',dados#>'{porLoja,l1}','usos',rei_usos_empresa) r from estado where id='atual'");
+    const antes=await ler();
+    await chamar('create',{requestId:id,totalEsperado:1602,itens:[{produtoId:'combo_'+combo.versao,quantidade:2,adicionais:[]}]});
+    await assert.rejects(consumir(),/Saldo disponível insuficiente após reservas/);
+    assert.deepEqual(await ler(),antes);
+    assert.equal((await fila('discard',{id,autor:randomUUID()})).ok,true);
+    const registro=await consumir();
+    assert.equal(registro.valorTotal,2);
+    assert.deepEqual(await consumir(),registro);
+    loja.produtos[1].estoque=1;
+    loja.produtos[1].ultimoUsoEmpresa=registro.id;
+    assert.deepEqual(await ler(),{loja,usos:[registro]});
+    return;
+  }
   await chamar(mista?'checkout':'create',{...(mista?{modalidade:'retirada',taxaEntregaEsperada:0,
     contato:{nome:'Ana Exemplo',telefone:'11987654321'}}:{}),requestId:id,totalEsperado:centavos,itens:[
     {produtoId:'combo_'+combo.versao,quantidade:2,adicionais:[]},

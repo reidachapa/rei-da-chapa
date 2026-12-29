@@ -27,7 +27,7 @@ const produtos=['Suco de uva','Água mineral','Suco de maçã'].map((nome,i)=>({
 for (const [i,p] of produtos.entries()){
  const canvas=document.createElement("canvas");canvas.width=canvas.height=180;const ctx=canvas.getContext("2d");
  ctx.fillStyle=["#31203e","#153c40","#23351e"][i];ctx.fillRect(0,0,180,180);ctx.fillStyle="#f0ce7a";ctx.font="bold 22px sans-serif";ctx.textAlign="center";ctx.fillText(["Uva","Água","Maçã"][i],90,96);
- p.fotoDemo=canvas.toDataURL("image/jpeg");
+ p.imagem=p.fotoDemo=canvas.toDataURL("image/jpeg");
 }
 const ids=produtos.map(p=>p.id);
 let combos=[{id:'kit',versao:'demo',nome:'Dupla refrescante',ativo:true,preco:1400,partes:[{id:'p0',q:2},{id:'p1',q:1}]}];
@@ -45,7 +45,7 @@ window.fetch=async (_,opts)=>{
    mostrar();
    return Response.json(novo);
  }
- return Response.json({ids,combos,produtos,revisao:'demo',ativo:false,url:''});
+ return Response.json({ids,combos,disponiveis:combos.filter(c=>c.ativo).map(c=>c.id),produtos,revisao:'demo',ativo:false,url:''});
 };
 window.AvisoCatalogo={dias:[],consultar:async()=>({}),semana:()=>[]};
 CatalogoConfigPDV.iniciar({disponivel:()=>true,token:()=>1,endpoint:'local',produtosCombo:()=>produtos});

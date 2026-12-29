@@ -230,7 +230,15 @@ export function criarManipulador(config: Config) {
       if (acao === 'combos' || acao === 'saveCombo') {
         await exigirSessao(requisicao,true);
         const selecao=await selecaoDoGerente();
-        if (acao==='combos') return json({...objeto(await banco('combos',{})),ids:selecao.ids});
+        if (acao==='combos') {
+          const ofertas=objeto(await banco('combos',{}));
+          const livres=new Map(selecao.produtos.map(p=>[p.id,Number(p.quantidadeDisponivel)]));
+          const disponiveis=(Array.isArray(ofertas.combos)?ofertas.combos:[]).map(objeto)
+            .filter(c=>c.ativo && typeof c.nome==='string' && secaoPublica('Combo',c.nome) &&
+              Array.isArray(c.partes) && c.partes.every(({id,q})=>selecao.ids.includes(id) && (livres.get(id)??0)>=q))
+            .map(c=>c.id);
+          return json({...ofertas,ids:selecao.ids,disponiveis});
+        }
         const dados=objeto(entrada.combo);
         const oferta=validarOferta(dados);
         if (oferta.ativo && oferta.partes.some(p=>!selecao.ids.includes(p.id))) {

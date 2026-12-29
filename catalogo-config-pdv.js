@@ -138,22 +138,47 @@
       const vez=++abertura;
       painel.textContent='Carregando combos…';
       try {
-        const {ids,combos}=await api('combos',{});
+        const {ids,combos,disponiveis}=await api('combos',{});
         if (vez!==abertura || !disponivel()) return;
         const itens=produtosCombo().filter(p=>ids.includes(String(p.id)) && !p.pao && !p.isIng &&
           p.tipoCadastro!=='refeicao' && !Object.keys(p.ingredientes||{}).length &&
           (/^(un|unidades?)$/i.test(p.unidade||p.unid||'') || (!p.unidade&&!p.unid&&p.unidadesPorFardo)));
-        const lista=elemento('select');
-        lista.setAttribute('aria-label','Editar combo');
-        lista.add(new Option('Criar combo',''));
-        for(const c of combos) lista.add(new Option(c.nome+(c.ativo?'':' · inativo'),c.id));
-        lista.value=escolha||'';
         const moeda=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+        const lista=elemento('div','combo-lista');
+        const novo=elemento('button','btn-fantasma','+ Criar combo');
+        novo.type='button';
         const form=elemento('form');
-        painel.replaceChildren(lista,form);
-        function editar(){
+        const titulo=elemento('h4','',combos.length?'Combos cadastrados ('+combos.length+')':'Nenhum combo cadastrado');
+        painel.replaceChildren(titulo,lista,novo,form);
+        const botoes=new Map();
+        for(const c of [...combos].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')||a.id.localeCompare(b.id))){
+          const botao=elemento('button','combo-item');
+          botao.type='button';
+          const foto=elemento('span','combo-foto');
+          foto.setAttribute('aria-hidden','true');
+          const imagens=c.foto?[c.foto]:c.partes.map(p=>itens.find(i=>String(i.id)===p.id)?.imagem).filter(Boolean);
+          for(const src of imagens.slice(0,3)){
+            if(typeof src!=='string' || !(/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(src) ||
+              (endpoint.startsWith('https://') && src.startsWith(new URL(endpoint).origin+'/storage/v1/object/public/rei-catalogo-fotos/') && /\/[a-f0-9]{64}\.(jpe?g|png|webp)$/.test(src)))) continue;
+            const img=elemento('img');
+            img.alt=''; img.loading='lazy'; img.src=src;
+            foto.append(img);
+          }
+          if(!foto.childElementCount) foto.textContent='🍔';
+          const info=elemento('span');
+          const situacao=!c.ativo?'Oculto':!Array.isArray(disponiveis)?'Ativo':disponiveis.includes(c.id)?'Disponível':'Indisponível';
+          info.append(elemento('strong','',c.nome),elemento('small','',moeda(c.preco)+' · '+situacao));
+          botao.append(foto,info,elemento('b','','Editar'));
+          botao.onclick=()=>editar(c.id,true);
+          botoes.set(c.id,botao);
+          lista.append(botao);
+        }
+        novo.onclick=()=>editar(null,true);
+        function editar(id,focar){
           form.replaceChildren();
-          const c=combos.find(x=>x.id===lista.value)||{};
+          const c=combos.find(x=>x.id===id)||{};
+          for(const [chave,botao] of botoes) botao.setAttribute('aria-pressed',String(chave===id));
+          form.append(elemento('h4','',c.id?'Editar • '+c.nome:'Novo combo'));
           function campo(rotulo,tipo,valor){
             const l=elemento('label','',rotulo);
             const input=elemento('input');
@@ -164,6 +189,7 @@
             return input;
           }
           const nome=campo('Nome do combo','text',c.nome||'');
+          if(focar) nome.focus();
           nome.maxLength=60;
           nome.required=true;
           const linhas=elemento('div');
@@ -226,7 +252,7 @@
           (c.partes||[{},{}]).forEach(linha);
           form.onsubmit=async e=>{
             e.preventDefault();
-            salvar.disabled=lista.disabled=true;
+            salvar.disabled=novo.disabled=lista.inert=true;
             try {
               let foto=padrao.checked?'':c.foto||'';
               if(!padrao.checked && arquivo.files.length){
@@ -247,11 +273,10 @@
               const salvo=await api('saveCombo',{combo});
               await abrirCombos(salvo.id);
             } catch(err){status.textContent=err.message}
-            finally{salvar.disabled=lista.disabled=false}
+            finally{salvar.disabled=novo.disabled=lista.inert=false}
           };
         }
-        lista.onchange=editar;
-        editar();
+        editar(escolha,false);
       } catch(err){painel.textContent=err.message}
     }
     function mensagemErro(erro) {
