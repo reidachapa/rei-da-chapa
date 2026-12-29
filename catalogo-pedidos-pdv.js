@@ -329,7 +329,7 @@
           const descartar = criarBotao('Descartar pedido', async () => {
             if (!window.confirm('Descartar este pedido e liberar o estoque para o cardápio?')) return;
             try {
-              await requisitar('discard', { id: pedido.id });
+              await requisitar('discard', { id: pedido.id, ...(pdv.versaoCheckout===1 && pdv.gerente?.() ? {versaoCheckout:1} : {}) });
             } catch (erro) {
               pdv.aviso(erro.message);
             } finally {

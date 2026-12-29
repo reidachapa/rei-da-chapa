@@ -34,6 +34,10 @@ test('duas conexões locais, contato privado, disputa, rollback e retomada', {sk
       await assert.rejects(a.query('select * from app_internal.'+tabela),{code:'42501'});
     }
     await assert.rejects(a.query("select public.rei_catalogo_fila('list','{}')"),{code:'42501'});
+    for(const fn of ['public.rei_catalogo_fila(text,jsonb)','app_internal.rei_fila_antes_checkout(text,jsonb)',
+      'app_internal.rei_checkout_validar_vinculo()','app_internal.rei_numero_br(text)']){
+      assert.equal((await a.query("select has_function_privilege(current_user,$1,'execute') ok",[fn])).rows[0].ok,false,fn);
+    }
     await a.query('reset role');
   }
   await a.query('set role service_role');
@@ -77,6 +81,21 @@ test('duas conexões locais, contato privado, disputa, rollback e retomada', {sk
   assert.doesNotMatch(JSON.stringify(await call('list',{},'atendente')),/João|987654321/);
   const renovado=await call('renew',claim,'gerente');
   assert.equal(renovado.pedido.comprador.telefone,recebido.comprador.telefone);
+  // Mesmo JWT ainda válido. O servidor deve reavaliar a autorização em cada renovação.
+  for(const [coluna,bloqueio,restaurar] of [
+    ['banned_until',"now()+interval '1 hour'",'null'],['deleted_at','now()','null'],
+    ['email_confirmed_at','null','now()'],['is_anonymous','true','false']]){
+    const alterar=valor=>b.query('update auth.users set '+coluna+'='+valor+' where id=$1',[auth.contas.gerente]);
+    await alterar(bloqueio);
+    const res=await call('renew',claim,'gerente');
+    assert.equal(res.status,401,coluna);
+    assert.doesNotMatch(JSON.stringify(res),/João|987654321/);
+    await alterar(restaurar);
+  }
+  await b.query("update app_internal.rei_pdv_equipe set perfil='atendente' where usuario_id=$1",[auth.contas.gerente]);
+  assert.equal((await call('renew',claim,'gerente')).status,403);
+  await b.query("update app_internal.rei_pdv_equipe set perfil='gerente' where usuario_id=$1",[auth.contas.gerente]);
+  assert.equal((await call('renew',claim,'gerente')).status,200);
   await a.query('reset role');
   const estado=async db=>(await db.query("select dados from public.estado where id='atual'")).rows[0].dados;
   const original=await estado(a);
@@ -105,6 +124,14 @@ test('duas conexões locais, contato privado, disputa, rollback e retomada', {sk
   assert.equal(l.pedidos.length,1);
   assert.equal(l.pedidos[0].conferencia,undefined);
   assert.deepEqual((await b.query('select cliente from app_internal.rei_checkout_vinculos')).rows,[{cliente:ficha.id}]);
+
+  await a.query('set role service_role');
+  assert.equal((await call('recoverCheckout',chaves)).estado,'encerrado');
+  for(const acao of ['claim','renew']){
+    const fechado=await call(acao,claim,'gerente');
+    assert.doesNotMatch(JSON.stringify(fechado),/João|987654321|comprador/,'contato após confirmação');
+  }
+  await a.query('reset role');
 
   // Novo pedido com outra grafia do nome e o mesmo telefone.
   const outro=randomUUID();

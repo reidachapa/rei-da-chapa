@@ -1,0 +1,25 @@
+# Contatos do checkout • preservação e acesso
+
+## Situação conferida no candidato
+
+- Reserva aceita grava em app_internal.rei_checkout_contatos o ID do pedido, criação, derivação da chave de retomada quando fornecida e declarado. Retirada contém nome e telefone normalizado do comprador. Entrega acrescenta endereço e, se diferente, nome do recebedor. A localização da loja é pública e separada. A reserva pode existir mesmo se o comprador não enviar o WhatsApp.
+- A cópia privada permanece sem prazo automático em todos os estados. Expirar a retomada em 60 minutos desde a criação encerra a consulta pública do resumo. Ela nunca devolve o contato. A reserva pendente vence aos 60 minutos da criação do pedido. Uma posse válida de atendimento tem prazo próprio de 60 minutos renovável. O candidato bloqueia abrir um vencido antes mesmo da atualização da fila. Uma posse válida pode ultrapassar o prazo do resumo. Reabrir após descarte ou entrega ao PDV não devolve contato. Dados já exibidos em tela não são recolhidos remotamente.
+- A Edge libera o contato para conferência somente em claim ou renew de gerente verificado, caixa atualizado e posse válida. Lista sem contato. Anon e authenticated não leem diretamente essas tabelas nem executam a fila. A RPC de sessão é consultável e informa apenas a situação do próprio solicitante. O backend privilegiado lê contatos e pode inserir. Restringir credenciais e logs.
+- Ao confirmar, ficha nova recebe identificadores, código, nome, telefone, data e lista de endereços vazia. Ficha existente não é regravada. O pedido no PDV mantém dados operacionais como cliente e telefone, endereço de entrega e eventual recebedor também nas observações. O recebedor não ganha ficha. O trigger retira a conferência do pedido e audita pedido, cliente, código, gerente, criação ou vínculo e instante. Permissões do estado sincronizado e suas cópias precisam de validação própria. Não assumir que só gerente vê o pedido final.
+- Não há limpeza implementada. Não apagar linhas dependentes da auditoria. A chave estrangeira de contato tem cascata da fila e a de vínculo referencia o contato. Não remover pedidos.
+
+## Preservação sem prazo de exclusão
+
+Preservar registros anteriores e futuros. Nenhuma limpeza automática. A retomada pública e a disponibilidade do estoque têm controles próprios de 60 minutos. A fila ativa não é um arquivo histórico. O gerente pode usar Descartar pedido com confirmação para liberar uma reserva ainda pendente. Um atendimento em curso deve voltar à fila antes disso. O descarte não estorna venda. A linha mantém a referência e o estado descartado. O vínculo auditado na confirmação não identifica o autor de um descarte.
+
+Lacuna para revisão futura, sem ativação nesta entrega. Oferecer ao gerente uma consulta separada de encerrados com referência, horário e situação, sem contato ou ação de reabrir. Registrar novos eventos de descarte com autor e hora do servidor, distinção de expiração e idempotência. Não inferir autoria ou motivo retroativos. Não alterar reservas para implementar a consulta.
+
+Guardar contatos indefinidamente amplia o impacto de acessos indevidos, inclusive em backups. Revisar permissões, limitar exportação, proteger backups e evitar duplicar contatos em telemetria, relatórios e logs. Nenhum contato no histórico proposto.
+
+## Liberação condicionada, sem teste de escrita em produção
+
+Sem GoTrue, PostgREST ou staging disponível no ensaio. SDK real, emissão e transporte simulados, verificação da equipe via SQL local. Desativar equipe, rebaixar perfil e bloquear conta foram testados com JWT ainda válido. Logout do provedor pode deixar o JWT válido até expirar. A RPC não verifica auth.sessions. Confirmar TTL e necessidade de invalidação imediata antes de liberar.
+
+Somente após autorização, manter nova entrada fechada. Antes de instalar a Edge nova, conferir pausa e impedir acesso durante a troca. Conferir por metadados funções STABLE sem escrita, grants, RLS, schema interno fora da API, logs sem conteúdo, versão, escopo do estado sincronizado e políticas de sessão. Com sessão existente válida do gerente e sem renovar token, executar apenas GET da RPC rei_pdv_sessao via cliente controlado, sem abrir o PDV que sincroniza. Esperar exigido e verificado verdadeiros e perfil gerente. Sem sessão, esperar negação ou verificado falso sem perfil. Se disponível com autorização, sessão de atendente existente só deve indicar atendente. Não copiar tokens nem gravar respostas. Nenhum login novo, lista, catalog, reserva, mensagem ou acesso a registros. Parar diante de divergência. Conferir arquivos estáticos e OPTIONS. Esse teste não comprova o fluxo de escrita nem revogação hospedada.
+
+Staging ausente não é impedimento absoluto se houver aceitação do risco residual, validação das permissões efetivas, política implementada e testada, aprovação de implantação e capacidade de pausar. Sem essas condições, manter fechado. A pausa atual é global para o checkout novo, não por grupo de clientes. Preservar atendimento compatível em recuo conforme checkout-telefone.md.

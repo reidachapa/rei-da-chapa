@@ -8,7 +8,14 @@ create table app_internal.rei_checkout_contatos(
 create table app_internal.rei_checkout_retirada(
  unico boolean primary key default true check(unico), local_publico jsonb not null
 );
-revoke all on app_internal.rei_checkout_contatos,app_internal.rei_checkout_retirada from public,anon,authenticated;
+create table app_internal.rei_checkout_controle(unico boolean primary key check(unico), ativo boolean not null);
+insert into app_internal.rei_checkout_controle values(true,false);
+alter table app_internal.rei_checkout_controle enable row level security;
+alter table app_internal.rei_checkout_contatos enable row level security;
+alter table app_internal.rei_checkout_retirada enable row level security;
+revoke all on app_internal.rei_checkout_controle from public,anon,authenticated,service_role;
+grant select on app_internal.rei_checkout_controle to service_role;
+revoke all on app_internal.rei_checkout_contatos,app_internal.rei_checkout_retirada from public,anon,authenticated,service_role;
 grant select,insert on app_internal.rei_checkout_contatos to service_role;
 grant select,insert,update on app_internal.rei_checkout_retirada to service_role;
 alter function public.rei_catalogo_fila(text,jsonb) rename to rei_fila_antes_checkout;
@@ -17,6 +24,15 @@ create function public.rei_catalogo_fila(p_acao text,p_dados jsonb) returns json
 language plpgsql security invoker set search_path='' as $$
 declare r jsonb; ponto jsonb;
 begin
+  -- A fila anterior não reconhece createCheckout. Serializa a pausa com novas reservas.
+  if p_acao='createCheckout' or (p_acao='create' and p_dados ? 'contato') then
+    perform pg_advisory_xact_lock_shared(hashtextextended('rei:checkout:gate',0));
+    if p_acao <> 'createCheckout' or jsonb_typeof(p_dados->'contato') is distinct from 'object'
+       or not exists(select from app_internal.rei_checkout_controle where ativo) then
+      return '{"status":409,"code":"CHECKOUT_INDISPONIVEL","message":"Atualize o catálogo antes de continuar."}';
+    end if;
+    p_acao:='create';
+  end if;
   if p_acao='recoverCheckout' then
     -- Projeção mínima, sem dados de contato, itens ou token de posse.
     select case
@@ -44,9 +60,22 @@ begin
       on conflict(unico) do update set local_publico=excluded.local_publico;
     return ponto;
   end if;
-  if p_acao in ('claim','renew') and exists(select from app_internal.rei_checkout_contatos where pedido=(p_dados->>'id')::uuid)
+  if p_acao in ('claim','renew','discard') and exists(select from app_internal.rei_checkout_contatos where pedido=(p_dados->>'id')::uuid)
      and not (p_dados @> '{"gerenteCheckout":true}') then
     return '{"code":"CONFERIR_REMETENTE","status":403,"message":"Abra este pedido no caixa atualizado como gerente."}';
+  end if;
+  -- Mesmo ordenamento da fila. A limpeza de reservas pode ainda não ter rodado.
+  if p_acao in ('claim','renew') and p_dados @> '{"gerenteCheckout":true}' then
+    perform 1 from public.estado where id='atual' for share;
+    perform 1 from app_internal.rei_catalogo_pedidos p
+      join app_internal.rei_checkout_contatos c on c.pedido=p.id
+      where p.id=(p_dados->>'id')::uuid for update of p;
+    if found and exists(select from app_internal.rei_catalogo_pedidos p
+      where p.id=(p_dados->>'id')::uuid and
+        ((p.estado='pendente' and p.criado_em+interval '60 minutes'<=clock_timestamp())
+          or (p.estado='em_atendimento' and coalesce(p.expira_em<=clock_timestamp(),true)))) then
+      return '{"status":409,"code":"ATENDIMENTO_EXPIRADO","message":"Atendimento expirado. Atualize a fila."}';
+    end if;
   end if;
   r:=app_internal.rei_fila_antes_checkout(p_acao,p_dados-'contato');
   if r is null or r ? 'code' then return r; end if;
@@ -62,7 +91,10 @@ begin
       return r||ponto;
     end if;
   elsif p_acao in ('claim','renew') and p_dados @> '{"gerenteCheckout":true}' then
-    select declarado into ponto from app_internal.rei_checkout_contatos where pedido=(r->>'id')::uuid;
+    select c.declarado into ponto from app_internal.rei_checkout_contatos c
+      join app_internal.rei_catalogo_pedidos p on p.id=c.pedido
+      where p.id=(r->>'id')::uuid and p.estado='em_atendimento'
+        and p.token=(p_dados->>'claimToken')::uuid and p.expira_em>clock_timestamp();
     if found then return r||jsonb_build_object('comprador',ponto); end if;
   elsif p_acao='deliveryQuote' then
     select local_publico into ponto from app_internal.rei_checkout_retirada;
@@ -70,6 +102,6 @@ begin
   end if;
   return r;
 end $$;
-revoke all on function public.rei_catalogo_fila(text,jsonb) from public,anon,authenticated;
+revoke all on function public.rei_catalogo_fila(text,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.rei_catalogo_fila(text,jsonb) to service_role;
 commit;

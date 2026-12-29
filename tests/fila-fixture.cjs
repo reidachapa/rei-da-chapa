@@ -19,6 +19,9 @@ module.exports=async function preparar(db,criarManipulador,autenticacao) {
   const rpc = async (a,d={}) => (await db.query('select public.rei_catalogo_fila($1,$2) r',[a,JSON.stringify(d)])).rows[0].r;
   await rpc('setActive',{ativo:true});
   await rpc('setSelection',{ids:['suco'],revisao:(await rpc('selection')).revisao});
+  return conectar(criarManipulador,rpc,autenticacao);
+};
+function conectar(criarManipulador,rpc,autenticacao) {
   const handler = criarManipulador({url:'http://127.0.0.1:48484',servico:'test',publica:'test',origens:[],
     rede:async (u,o) => {
       if(new URL(u).hostname!=='127.0.0.1')throw Error('Somente local');
@@ -35,3 +38,4 @@ module.exports=async function preparar(db,criarManipulador,autenticacao) {
   }
   return {call,rpc};
 };
+module.exports.conectar=conectar;

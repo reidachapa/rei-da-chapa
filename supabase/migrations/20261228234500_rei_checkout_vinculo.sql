@@ -10,7 +10,9 @@ create table app_internal.rei_checkout_vinculos(
  cliente text not null, codigo text not null, gerente uuid not null,
  criado boolean not null, conferido_em timestamptz not null default clock_timestamp()
 );
-revoke all on app_internal.rei_checkout_vinculos from public,anon,authenticated;
+alter table app_internal.rei_checkout_vinculos enable row level security;
+revoke all on function app_internal.rei_numero_br(text) from public,anon,authenticated,service_role;
+revoke all on app_internal.rei_checkout_vinculos from public,anon,authenticated,service_role;
 
 -- Executado sob o bloqueio da linha de estado, junto da validação de posse.
 create function app_internal.rei_checkout_validar_vinculo() returns trigger
@@ -29,7 +31,7 @@ begin
     if not found then continue; end if;
     sessao:=app_internal.rei_pdv_sessao();
     if not coalesce(sessao @> '{"verificado":true,"perfil":"gerente"}',false)
-      or not (v ? 'catalogoReferencia') or not coalesce(v @> '{"conferencia":{"conferi":true,"compartilhado":false}}',false)
+      or nullif(v->>'catalogoPosse','') is null or not (v ? 'catalogoReferencia') or not coalesce(v @> '{"conferencia":{"conferi":true,"compartilhado":false}}',false)
       or app_internal.rei_numero_br(v#>>'{conferencia,remetente}') is distinct from c->>'telefone'
       or v->>'tipo' is distinct from (select entrega_cotada->>'modalidade' from app_internal.rei_catalogo_pedidos where id=(v->>'id')::uuid)
     then raise exception 'CONFERIR_REMETENTE' using errcode='23514'; end if;
@@ -62,4 +64,5 @@ revoke all on function app_internal.rei_checkout_validar_vinculo() from public,a
 create trigger rei_checkout_conferencia before update of dados on public.estado
  for each row when (new.id='atual' and old.dados#>'{porLoja,l1,pedidos}' is distinct from new.dados#>'{porLoja,l1,pedidos}')
  execute function app_internal.rei_checkout_validar_vinculo();
+update app_internal.rei_checkout_controle set ativo=true where unico;
 commit;

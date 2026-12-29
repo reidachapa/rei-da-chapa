@@ -50,6 +50,7 @@ test('tarifas na Edge e PostgreSQL com reserva, fila e repetição', { skip: !pr
   assert.equal((await call('catalog')).produtos[0].quantidadeDisponivel,70);
   await db.exec('reset role');
   await db.exec(await readFile(resolve(__dirname,'../supabase/migrations/20261228193000_rei_checkout_privado.sql'),'utf8'));
+  await db.exec(await readFile(resolve(__dirname,'../supabase/migrations/20261228234500_rei_checkout_vinculo.sql'),'utf8'));
   await db.exec('set role service_role');
   const local={endereco:'Rua Exemplo 10',maps:'https://www.google.com/maps/place/Teste'};
   assert.equal((await call('setPickup',{local},'atendente')).status,403);

@@ -175,7 +175,7 @@ export function criarManipulador(config: Config) {
       const { catalogo, versao, revisao } = await snapshot();
       try {
         const cotado = cotar(catalogo, itens, total);
-        return await banco('create', { id, assinatura, fonte, versao, revisao, ...cotado, ...entrega, ...checkout, ...recuperacao });
+        return await banco(entrada.action === 'checkout' ? 'createCheckout' : 'create', { id, assinatura, fonte, versao, revisao, ...cotado, ...entrega, ...checkout, ...recuperacao });
       } catch (erro) {
         if (erro instanceof Falha && erro.code === 'ESTOQUE_ALTERADO') {
           const repetido = await banco('replay', { id, assinatura });
@@ -269,7 +269,7 @@ export function criarManipulador(config: Config) {
         return json({ code: 'OPERACAO_INVALIDA', message: 'Operação desconhecida.' }, 400);
       }
       const perfil = await exigirSessao(requisicao, false);
-      if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id) }));
+      if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id), gerenteCheckout: perfil === 'gerente' && entrada.versaoCheckout === 1 }));
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
       const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken),
         ...(perfil === 'gerente' && entrada.versaoCheckout === 1 ? {gerenteCheckout:true} : {}),
