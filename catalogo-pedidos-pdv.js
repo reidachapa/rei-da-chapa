@@ -225,6 +225,45 @@
       return botaoAcao;
     }
 
+    let historico=null;
+    const abrirHistorico=criarBotao('Encerrados e expirados',()=>consultarEncerrados());
+    lista.before?.(abrirHistorico);
+    async function consultarEncerrados(antes) {
+      if (!pdv.disponivel() || !pdv.gerente?.()) return;
+      const pagina=historico={};
+      desenhar();
+      try {
+        const resposta=await requisitar('history',{antes});
+        if (!Array.isArray(resposta.pedidos)) throw Error();
+        pagina.pedidos=resposta.pedidos;
+        pagina.mais=resposta.mais;
+      } catch (_) { pagina.erro=true; }
+      if (pagina===historico) desenhar();
+    }
+
+    function mostrarEncerrados() {
+      const {pedidos,mais,erro}=historico;
+      lista.append(criarBotao('Voltar à fila',()=>{historico=null; desenhar(); return atualizarFila();}));
+      mensagem.textContent=erro?'Não foi possível consultar. Confira sua sessão de gerente.':
+        !pedidos?'Consultando…':pedidos.length?'Encerrados e expirados • horário de Brasília':'Nenhum pedido encerrado.';
+      if (!pedidos) return;
+      const data=v=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+      for (const p of pedidos) {
+        const card=doc.createElement('div');
+        card.className='catalogo-pedido-card';
+        card.style.overflowWrap='anywhere';
+        const titulo=doc.createElement('strong');
+        titulo.textContent=(rotuloReferenciaPublica({numero:p.numero,dataOperacional:p.dia})||p.referencia)+' · '+p.situacao;
+        const detalhe=doc.createElement('p');
+        detalhe.textContent='Entrada '+data(p.criadoEm);
+        if (p.autor) detalhe.textContent+=' · Descarte em '+data(p.descartadoEm)+' · Conta '+p.autor;
+        else if (p.situacao==='Encerrado') detalhe.textContent+=' · Autoria não registrada';
+        card.append(titulo,detalhe);
+        lista.append(card);
+      }
+      if (mais && pedidos.length) lista.append(criarBotao('Mais antigos',()=>consultarEncerrados(pedidos.at(-1).referencia)));
+    }
+
     function desenhar() {
       const disponivel = pdv.disponivel();
       botao.hidden = !disponivel;
@@ -239,7 +278,10 @@
       desenharCarrinho();
       lista.replaceChildren();
       mensagem.textContent = '';
+      if (!disponivel || !pdv.gerente?.()) historico=null;
+      abrirHistorico.hidden=!disponivel || !pdv.gerente?.() || !!historico;
       if (!disponivel) return;
+      if (historico) return mostrarEncerrados();
 
       mensagem.textContent = erroDaFila || erroAoConcluir || (!atendimento && !fila.length ? 'Nenhum pedido do cardápio na fila.' : '');
       if (atendimento) {
@@ -337,7 +379,12 @@
             }
           });
           descartar.className = 'btn-fantasma catalogo-pedido-descartar';
-          acoes.append(confirmar, descartar);
+          if (pedido.privado && !pdv.gerente?.()) acoes.textContent='Atendimento pelo gerente.';
+          else if (pedido.vencido) {
+            acoes.textContent='Expirado • reserva ainda na fila';
+            descartar.textContent='Liberar reserva pendente';
+            acoes.append(descartar);
+          } else acoes.append(confirmar, descartar);
           cartao.append(acoes);
         } else if (pdv.gerente?.() && pedido.claimExpiraEm) {
           cartao.append(criarBotao('Liberar atendimento', async () => {
@@ -553,6 +600,8 @@
     }
 
     function fechar() {
+      historico=null;
+      lista.replaceChildren();
       modal.classList.remove('aberto');
       botao.focus();
     }
@@ -565,7 +614,7 @@
       void atualizarFila();
     });
     doc.getElementById('btnFecharPedidosCatalogo').addEventListener('click', fechar);
-    doc.getElementById('btnAtualizarPedidosCatalogo').addEventListener('click', atualizarFila);
+    doc.getElementById('btnAtualizarPedidosCatalogo').addEventListener('click', () => { historico=null; desenhar(); return atualizarFila(); });
     modal.addEventListener('click', evento => { if (evento.target === modal) fechar(); });
     modal.addEventListener('keydown', evento => { if (evento.key === 'Escape') fechar(); });
     window.addEventListener('reiChapaDadosCarregados', () => {

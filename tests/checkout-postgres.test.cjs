@@ -27,7 +27,7 @@ test('duas conexões locais, contato privado, disputa, rollback e retomada', {sk
   await auth.instalar();
   await auth.testarPDV();
   await a.query('reset role');
-  for(const m of ['20261228193000_rei_checkout_privado','20261228234500_rei_checkout_vinculo']) await a.query(sql(m));
+  for(const m of ['20261214010000_rei_catalogo_referencia_diaria','20261228193000_rei_checkout_privado','20261228234500_rei_checkout_vinculo']) await a.query(sql(m));
   for(const role of ['anon','authenticated']){
     await a.query('set role '+role);
     for(const tabela of ['rei_checkout_contatos','rei_checkout_vinculos','rei_checkout_retirada']){
@@ -127,6 +127,9 @@ test('duas conexões locais, contato privado, disputa, rollback e retomada', {sk
 
   await a.query('set role service_role');
   assert.equal((await call('recoverCheckout',chaves)).estado,'encerrado');
+  const historico=await call('history',{},'gerente');
+  assert.ok(historico.pedidos.some(p=>p.situacao==='Confirmado'));
+  assert.doesNotMatch(JSON.stringify(historico),/João|987654321/);
   for(const acao of ['claim','renew']){
     const fechado=await call(acao,claim,'gerente');
     assert.doesNotMatch(JSON.stringify(fechado),/João|987654321|comprador/,'contato após confirmação');

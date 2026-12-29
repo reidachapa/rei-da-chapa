@@ -265,11 +265,25 @@ export function criarManipulador(config: Config) {
         }
         return json(await banco(acao, { id: uuid(entrada.id), claimExpiraEm: entrada.claimExpiraEm }));
       }
+      if (acao === 'history') {
+        await exigirSessao(requisicao,true);
+        const antes=entrada.antes;
+        if (antes !== undefined && (typeof antes !== 'string' || !/^[A-F0-9]{12}$/.test(antes)))
+          throw new Falha('Referência inválida.',400,'REFERENCIA_INVALIDA');
+        return json(await banco('history',{gerenteCheckout:true,antes}));
+      }
       if (acao !== 'discard' && acao !== 'list' && acao !== 'claim' && acao !== 'renew' && acao !== 'release' && acao !== 'complete') {
         return json({ code: 'OPERACAO_INVALIDA', message: 'Operação desconhecida.' }, 400);
       }
       const perfil = await exigirSessao(requisicao, false);
-      if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id), gerenteCheckout: perfil === 'gerente' && entrada.versaoCheckout === 1 }));
+      if (acao === 'discard') {
+        // O PostgREST já validou este mesmo Bearer em exigirSessao.
+        const parte=requisicao.headers.get('Authorization')!.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+        let autor;
+        try { autor=uuid(JSON.parse(atob(parte)).sub); }
+        catch { throw new Falha('Sessão inválida.',401,'ACESSO_NEGADO'); }
+        return json(await banco(acao,{id:uuid(entrada.id),autor,gerenteCheckout:perfil==='gerente' && entrada.versaoCheckout===1}));
+      }
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
       const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken),
         ...(perfil === 'gerente' && entrada.versaoCheckout === 1 ? {gerenteCheckout:true} : {}),

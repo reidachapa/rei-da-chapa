@@ -1,4 +1,11 @@
 begin;
+create table app_internal.rei_checkout_descartes(
+ pedido uuid primary key references app_internal.rei_catalogo_pedidos(id),
+ autor uuid not null, instante timestamptz not null default clock_timestamp()
+);
+alter table app_internal.rei_checkout_descartes enable row level security;
+revoke all on app_internal.rei_checkout_descartes from public,anon,authenticated,service_role;
+grant select,insert on app_internal.rei_checkout_descartes to service_role;
 create table app_internal.rei_checkout_contatos(
  pedido uuid primary key references app_internal.rei_catalogo_pedidos(id) on delete cascade,
  retomada text,
@@ -22,8 +29,31 @@ alter function public.rei_catalogo_fila(text,jsonb) rename to rei_fila_antes_che
 alter function public.rei_fila_antes_checkout(text,jsonb) set schema app_internal;
 create function public.rei_catalogo_fila(p_acao text,p_dados jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare r jsonb; ponto jsonb;
+declare r jsonb; ponto jsonb; anterior text;
 begin
+  if p_acao='history' then
+    if not coalesce(p_dados @> '{"gerenteCheckout":true}',false) then
+      return '{"status":403,"code":"ACESSO_NEGADO","message":"Acesso gerencial."}';
+    end if;
+    return (with pagina as (
+      select p.criado_em,p.referencia,p.data_operacional,p.numero_publico,d.autor,d.instante,
+        case when p.estado='entregue_ao_pdv' then 'Confirmado'
+             when d.pedido is not null then 'Descartado'
+             when p.estado='descartado' then 'Encerrado'
+             else 'Expirado' end situacao
+      from app_internal.rei_catalogo_pedidos p
+      left join app_internal.rei_checkout_descartes d on d.pedido=p.id
+      where (p.estado in ('descartado','entregue_ao_pdv')
+        or (p.estado='pendente' and p.criado_em+interval '60 minutes'<=now())
+        or (p.estado='em_atendimento' and p.expira_em<=now()))
+      and (p_dados->>'antes' is null or (p.criado_em,p.referencia) <
+        (select criado_em,referencia from app_internal.rei_catalogo_pedidos where referencia=p_dados->>'antes'))
+      order by p.criado_em desc,p.referencia desc limit 31
+    ) select jsonb_build_object('mais',(select count(*)>30 from pagina),
+      'pedidos',coalesce(jsonb_agg(jsonb_build_object('referencia',referencia,'numero',numero_publico,
+      'dia',data_operacional,'criadoEm',criado_em,'situacao',situacao,'autor',autor,'descartadoEm',instante)
+      order by criado_em desc,referencia desc),'[]')) from (select * from pagina order by criado_em desc,referencia desc limit 30) x);
+  end if;
   -- A fila anterior não reconhece createCheckout. Serializa a pausa com novas reservas.
   if p_acao='createCheckout' or (p_acao='create' and p_dados ? 'contato') then
     perform pg_advisory_xact_lock_shared(hashtextextended('rei:checkout:gate',0));
@@ -77,8 +107,26 @@ begin
       return '{"status":409,"code":"ATENDIMENTO_EXPIRADO","message":"Atendimento expirado. Atualize a fila."}';
     end if;
   end if;
+  if p_acao='discard' then
+    perform 1 from public.estado where id='atual' for share;
+    select estado into anterior from app_internal.rei_catalogo_pedidos where id=(p_dados->>'id')::uuid for update;
+    if p_dados->>'autor' is null then
+      return '{"status":403,"code":"ACESSO_NEGADO","message":"Atualize o caixa antes de descartar."}';
+    end if;
+  end if;
   r:=app_internal.rei_fila_antes_checkout(p_acao,p_dados-'contato');
   if r is null or r ? 'code' then return r; end if;
+  if p_acao='discard' and anterior in ('pendente','em_atendimento') and r @> '{"ok":true}' then
+    insert into app_internal.rei_checkout_descartes(pedido,autor)
+      values((p_dados->>'id')::uuid,(p_dados->>'autor')::uuid);
+  elsif p_acao='list' then
+    select coalesce(jsonb_agg(case when c.pedido is null then x else x || jsonb_build_object(
+      'privado',true,'vencido',case when p.estado='pendente' then p.criado_em+interval '60 minutes'<=now()
+        else p.expira_em<=now() end) end order by i),'[]') into r
+    from jsonb_array_elements(r) with ordinality a(x,i)
+    left join app_internal.rei_checkout_contatos c on c.pedido=(x->>'id')::uuid
+    left join app_internal.rei_catalogo_pedidos p on p.id=c.pedido;
+  end if;
   if p_acao='create' and p_dados ? 'contato' and r ? 'id' then
     insert into app_internal.rei_checkout_contatos(pedido,declarado,retomada)
       values((r->>'id')::uuid,p_dados->'contato',p_dados->>'retomada') on conflict(pedido) do nothing;

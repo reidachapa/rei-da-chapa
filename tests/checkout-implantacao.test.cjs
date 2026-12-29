@@ -52,6 +52,9 @@ test('transição local v13 → checkout → v13, com pedidos em andamento', {sk
   assert.equal((await antigo('create',dois)).status,200);
   assert.equal((await antigo('claim',token,'atendente')).status,200);
   assert.equal(await saldo(),70);
+  const legado=cesta();
+  assert.equal((await antigo('create',legado)).status,200);
+  assert.equal((await antigo('discard',{id:legado.requestId},'gerente')).status,200);
   const antes=await snapshot();
   const novo=compra();
   assert.notEqual((await antigo('checkout',novo)).status,200);
@@ -103,7 +106,7 @@ test('transição local v13 → checkout → v13, com pedidos em andamento', {sk
   for(const papel of ['anon','authenticated']){
     const tabelas=await consultar(`select relrowsecurity rls,has_table_privilege('${papel}',oid,'select,insert,update,delete') acesso
       from pg_class where relnamespace='app_internal'::regnamespace and relkind='r' and relname like 'rei_checkout_%'`);
-    assert.equal(tabelas.length,4);
+    assert.equal(tabelas.length,5);
     assert.ok(tabelas.every(t=>t.rls&&!t.acesso));
   }
   assert.equal((await call('discard',{id:novo.requestId,versaoCheckout:1},'atendente')).status,403);
@@ -118,7 +121,7 @@ test('transição local v13 → checkout → v13, com pedidos em andamento', {sk
     }else{
       const reservado=await saldo();
       for(let i=0;i<2;i++){
-        assert.equal((await call("discard",{id,versaoCheckout:1},"gerente")).status,200);
+        assert.equal((await call("discard",{id,versaoCheckout:1,autor:randomUUID()},"gerente")).status,200);
         assert.equal(await saldo(),reservado+1);
       }
       assert.equal((await b.query("select estado from app_internal.rei_catalogo_pedidos where id=$1",[id])).rows[0].estado,'descartado');
@@ -128,6 +131,18 @@ test('transição local v13 → checkout → v13, com pedidos em andamento', {sk
     assert.ok(!resposta.pedido?.comprador,expirar?"expirado":"descartado");
     assert.equal((await b.query("select 1 from app_internal.rei_checkout_contatos where pedido=$1",[id])).rowCount,1);
   }
+  for(const papel of ['','atendente','alheio','expirado'])
+    assert.ok((await call('history',{gerenteCheckout:true},papel)).status>=400);
+  const historico=await call('history',{},'gerente');
+  assert.equal(historico.status,200);
+  assert.ok(historico.pedidos.some(p=>p.situacao==='Encerrado' && p.autor===null));
+  assert.ok(historico.pedidos.some(p=>p.situacao==='Expirado'));
+  assert.equal(historico.pedidos.filter(p=>p.autor===auth.contas.gerente).length,1);
+  assert.doesNotMatch(JSON.stringify(historico),/comprador|Bia|telefone|contato|endereco|token/i);
+  assert.equal((await consultar('select * from app_internal.rei_checkout_descartes')).length,1);
+  await assert.rejects(a.query('update app_internal.rei_checkout_descartes set instante=now()'),{code:'42501'});
+  const pagina=await call('history',{antes:historico.pedidos[0].referencia},'gerente');
+  assert.deepEqual(pagina.pedidos,historico.pedidos.slice(1));
   const ativo=compra(), chave={...posse(ativo),versaoCheckout:1};
   assert.equal((await call('checkout',ativo)).status,200);
   assert.equal((await call('claim',chave,'gerente')).status,200);
