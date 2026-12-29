@@ -122,6 +122,7 @@
     const referencia = doc.getElementById('referenciaPedidoCatalogo');
     const limpar = doc.getElementById('btnLimpar');
     const bloqueios = window.navigator.locks;
+    let comprador = null;
     let atendimentoEmMemoria = null;
     let atendimento = lerAtendimento();
     let fila = [];
@@ -184,7 +185,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${acesso}` },
           body: JSON.stringify({ action, ...dados,
-            ...(pdv.versaoCombo===1 && ["claim","renew","complete"].includes(action) ? {versaoCombo:1} : {}), ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1 } : {}) }),
+            ...(pdv.versaoCombo===1 && ["claim","renew","complete"].includes(action) ? {versaoCombo:1} : {}), ...(['claim', 'renew'].includes(action) ? { versaoMontagem: 1, versaoFardo: 1, ...(pdv.versaoCheckout===1 && pdv.gerente?.() ? {versaoCheckout:1} : {}) } : {}) }),
           cache: 'no-store',
           signal: controle.signal
         });
@@ -195,7 +196,7 @@
         clearTimeout(prazo);
       }
       if (!resposta.ok) {
-        const mensagem = resposta.status === 401 ? 'Sua sessão expirou. Entre novamente no PDV.'
+        const mensagem = resultado.code === 'CONFERIR_REMETENTE' ? 'Abra este pedido como gerente no caixa atualizado.' : resposta.status === 401 ? 'Sua sessão expirou. Entre novamente no PDV.'
           : resposta.status === 403 ? 'Sua sessão do PDV não tem permissão para acessar esta fila.'
           : resultado.message || 'O serviço de pedidos do cardápio está indisponível.';
         const erro = new Error(mensagem);
@@ -371,6 +372,7 @@
     }
 
     function desanexar() {
+      comprador = null;
       if (anexado) {
         anexado = false;
         pdv.usarCarrinho(carrinhoCompartilhado);
@@ -419,6 +421,7 @@
           : null;
         guardar({ ...atendimento, entrega, referencia: recebido.referencia, referenciaPublica: recebido.referenciaPublica, etapa: 'conferir', carrinho: itens });
         if (!anexado) carrinhoCompartilhado = pdv.carrinho();
+        comprador = recebido.comprador || null;
         anexado = true;
         pdv.usarCarrinho({ ...itens });
         fechar();
@@ -480,8 +483,12 @@
             throw new Error('A cesta com combo mudou. Devolva à fila e abra novamente para conferir.');
           }
         }
+        if (pedido?.comprador && (!pdv.gerente?.() || !comprador ||
+            pedido.comprador.telefone !== comprador.telefone || pedido.comprador.nome !== comprador.nome)) {
+          throw new Error('Retome o pedido como gerente e confira o remetente.');
+        }
         if (!pedido?.provaPosse) throw new Error('A fila não confirmou a posse deste pedido.');
-        return { id: atendimento.id, referencia: atendimento.referencia, referenciaPublica: pedido.referenciaPublica, provaPosse: pedido.provaPosse };
+        return { ...(pedido.comprador ? {exigeConferencia:true} : {}), id: atendimento.id, referencia: atendimento.referencia, referenciaPublica: pedido.referenciaPublica, provaPosse: pedido.provaPosse };
       } catch (erro) {
         if (erro.code === 'JA_REGISTRADO' || erro.code === 'PEDIDO_EM_ATENDIMENTO' || erro.status === 404) {
           encerrar();
@@ -577,6 +584,7 @@
     desenhar();
 
     return {
+      comprador: () => anexado && pdv.gerente?.() ? comprador : null,
       entrega: () => anexado ? atendimento?.entrega : null,
       taxaRascunho: () => anexado ? atendimento?.taxaRascunho : null,
       guardarTaxa: centavos => {

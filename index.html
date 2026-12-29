@@ -1485,6 +1485,14 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
         <button type="button" class="btn-primario" id="btnAlternarLinkCatalogo" hidden></button>
         <button type="button" class="btn-fantasma" id="btnAtualizarLinkCatalogo" hidden>Atualizar situação</button>
       </div>
+      <fieldset id="configRetirada">
+        <legend>Retirada • localização pública da loja</legend>
+        <label>Endereço da loja<input id="retiradaEndereco" maxlength="180"></label>
+        <label>Link do Google Maps<input type="url" id="retiradaMaps" maxlength="450"></label>
+        <button class="btn-primario" type="button" id="salvarRetirada">Salvar localização</button>
+        <span id="estadoRetirada" role="status"></span>
+      </fieldset>
+      <button class="btn-fantasma" type="button" id="verTarifas">Tarifas de entrega no Motoboy</button>
       <p id="mensagemLinkCatalogo" role="status"></p>
     </section>
     <section id="painelHorariosCatalogo" class="painel-interno catalogo-aba-painel" role="tabpanel" aria-labelledby="abaHorariosCatalogo" tabindex="0" hidden>
@@ -1655,6 +1663,16 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
       </div>
     </div>
     
+    <fieldset id="conferirComprador" hidden style="min-width:0;border:1px solid var(--gold-2);border-radius:10px;padding:12px">
+      <legend>Conferir comprador • WhatsApp</legend>
+      <p id="destinoPedido" style="overflow-wrap:anywhere"></p>
+      <label class="campo">Número do remetente com DDD<input id="remetentePedido" type="tel" maxlength="24" autocomplete="off"></label>
+      <label class="campo">Este número é compartilhado?
+        <select id="usoTelefone"><option value="">Verifique com o comprador</option><option value="sim">Sim ou não sei</option><option value="nao">Não</option></select>
+      </label>
+      <p id="parecerFicha" role="status" style="overflow-wrap:anywhere"></p>
+      <label><input style="width:auto" type="checkbox" id="aceitarFicha" disabled> <span id="acaoFicha">Conferi o remetente</span></label>
+    </fieldset>
     <div class="campo">
       <label>👤 Nome do cliente</label>
       <div class="autocomplete-wrap">
@@ -3133,9 +3151,9 @@ function selecionarCliente(id){
   $('#clienteSelecionadoInfo').style.display='block';
   $('#clienteSelecionadoInfo').innerHTML=`✅ <b>${pad(c.numero)} — ${esc(c.nome)}</b>`;
   $('#autocompleteLista').classList.remove('aberto');
-}function criarClienteRapido(nome){const c={id:uid(),numero:proximoNumeroCliente,nome,telefone:'',endereco:'',numero:'',bairro:'',instagram:'',referencia:'',placa:'',enderecos:[],dataCadastro:new Date().toISOString()};clientes.push(c);proximoNumeroCliente++;salvar();selecionarCliente(c.id);toast(`✅ Cliente ${pad(c.numero)} criado`);renderClientes()}
+}function criarClienteRapido(nome){const c={id:uid(),numero:proximoNumeroCliente,nome,telefone:'',endereco:'',endNumero:'',bairro:'',instagram:'',referencia:'',placa:'',enderecos:[],dataCadastro:new Date().toISOString()};clientes.push(c);proximoNumeroCliente++;salvar();selecionarCliente(c.id);toast(`✅ Cliente ${pad(c.numero)} criado`);renderClientes()}
 $('#inpCliente').addEventListener('input',e=>{clienteSelecionadoId=null;$('#clienteSelecionadoInfo').style.display='none';prepararNovoEnderecoCheckout();renderAutocomplete(e.target.value)});
-$('#inpCliente').addEventListener('focus',e=>{if(e.target.value)renderAutocomplete(e.target.value)});
+$('#inpCliente').addEventListener('focus',e=>{if(!e.target.readOnly&&e.target.value)renderAutocomplete(e.target.value)});
 document.addEventListener('click',e=>{if(!e.target.closest('.autocomplete-wrap'))$('#autocompleteLista').classList.remove('aberto')});
 
 function calcularTotalCarrinho(){const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0);let total=0;chaves.forEach(k=>{const it=getItemCarrinho(k);if(it)total+=precoVendaUnitarioCarrinho(it).total*carrinho[k]});return total}
@@ -3217,13 +3235,26 @@ function limparIdTentativaCheckout(){try{window.__appMemoryStorage.removeItem(ch
 async function reservarNumeroPedidoCompartilhado(requestId){if(!window.__authPermitido||!supa)throw new Error('O app ainda não confirmou a conexão com o servidor. O carrinho foi mantido.');const{data,error}=await supa.rpc('reservar_numero_pedido',{p_loja_id:String(lojaAtivaId||''),p_request_id:String(requestId||'')});if(error)throw error;const reserva=Array.isArray(data)?data[0]:data;const numero=Number(reserva&&reserva.numero_geral),numeroDia=Number(reserva&&reserva.numero_dia),dataRef=String(reserva&&reserva.data_comercial||'');if(!Number.isSafeInteger(numero)||numero<1||!Number.isSafeInteger(numeroDia)||numeroDia<1||!/^\d{4}-\d{2}-\d{2}$/.test(dataRef))throw new Error('O servidor não retornou uma numeração válida. Tente confirmar de novo; o mesmo número reservado será reutilizado.');return{numero:numero,numeroDia:numeroDia,dataRef:dataRef}}
 function aplicarBaixaEstoqueCheckout(chaves){const movimentos=[];function registrar(tipo,id,obj,campos,mutacao){if(!obj)return;const antes={};campos.forEach(function(campo){const valor=obj[campo];antes[campo]=campo==='estoqueEstimado'&&(valor===null||valor===undefined||valor==='')?null:Number.isFinite(Number(valor))?Number(valor):0});mutacao();campos.forEach(function(campo){const atual=obj[campo],depois=campo==='estoqueEstimado'&&(atual===null||atual===undefined||atual==='')?null:Number.isFinite(Number(atual))?Number(atual):0;if(antes[campo]!==null&&depois!==null&&Math.abs(depois-antes[campo])>1e-9)movimentos.push(Object.assign({tipo:tipo,id:String(id),campo:campo,delta:depois-antes[campo]},tipo==='ingrediente'?{contagemEstoqueId:obj.contagemEstoqueId||null}:{}))})}chaves.forEach(function(chave){const it=getItemCarrinho(chave);if(!it)return;const q=Number(carrinho[chave])||0;if(it.produto.isIng){const ing=ingredientes.find(function(x){return String(x.id)===String(it.produto.ingredienteId)});registrar('ingrediente',it.produto.ingredienteId,ing,['estoque','estoqueEstimado','pesoVendidoDesdeContagem'],function(){if(ing)consumirSaldoIngrediente(ing,q)})}else if(it.paoId){const pao=getPao(it.paoId);registrar('pao',it.paoId,pao,['estoque'],function(){if(pao)pao.estoque-=q})}else if(!ehRefeicao(it.produto)||usaLoteRefeicao(it.produto))registrar('produto',it.produto.id,it.produto,['estoque'],function(){it.produto.estoque-=q});for(const ingId in it.ings){const ing=getIng(ingId);registrar('ingrediente',ingId,ing,['estoque','estoqueEstimado','pesoVendidoDesdeContagem'],function(){if(ing)consumirSaldoIngrediente(ing,(it.ings[ingId]||0)*q)})}});return movimentos}
 function reaplicarMovimentosEstoqueCheckout(movimentos,fator){const multiplicador=Number.isFinite(Number(fator))?Number(fator):1;(movimentos||[]).forEach(function(m){let obj=null;if(m.tipo==='produto')obj=produtos.find(function(x){return String(x.id)===String(m.id)});else if(m.tipo==='pao')obj=paes.find(function(x){return String(x.id)===String(m.id)});else if(m.tipo==='ingrediente')obj=ingredientes.find(function(x){return String(x.id)===String(m.id)});if(!obj||!m.campo||!Number.isFinite(Number(m.delta)))return;if(m.tipo==='ingrediente'&&Object.prototype.hasOwnProperty.call(m,'contagemEstoqueId')&&String(m.contagemEstoqueId||'')!==String(obj.contagemEstoqueId||''))return;if(m.campo==='estoqueEstimado'&&(obj[m.campo]===null||obj[m.campo]===undefined||obj[m.campo]===''))return;obj[m.campo]=(Number(obj[m.campo])||0)+(Number(m.delta)*multiplicador)})}
-function incluirClienteCheckoutRecuperado(cliente,pedido){if(!cliente)return;let atual=clientes.find(function(c){return String(c.id)===String(cliente.id)})||clientes.find(function(c){return String(c.nome||'').trim().toLocaleLowerCase('pt-BR')===String(cliente.nome||'').trim().toLocaleLowerCase('pt-BR')});if(!atual){atual=clonarDadosEstado(cliente);clientes.push(atual)}else{['telefone','instagram','placa'].forEach(function(campo){if(!atual[campo]&&cliente[campo])atual[campo]=cliente[campo]});if(!Array.isArray(atual.enderecos))atual.enderecos=[];(cliente.enderecos||[]).forEach(function(end){const existe=atual.enderecos.some(function(x){return String(x.id)===String(end.id)||(String(x.rua||'').trim().toLocaleLowerCase('pt-BR')===String(end.rua||'').trim().toLocaleLowerCase('pt-BR')&&String(x.numero||'')===String(end.numero||'')&&String(x.bairro||'').trim().toLocaleLowerCase('pt-BR')===String(end.bairro||'').trim().toLocaleLowerCase('pt-BR'))});if(!existe)atual.enderecos.push(clonarDadosEstado(end))})}if(pedido){pedido.clienteId=atual.id;pedido.clienteNumero=atual.numero;pedido.cliente=atual.nome}proximoNumeroCliente=Math.max(Number(proximoNumeroCliente)||1,(Number(atual.numero)||0)+1)}
+function incluirClienteCheckoutRecuperado(cliente,pedido){if(!cliente)return;
+if(pedido?.conferencia){
+  const fichas=clientes.filter(c=>numeroComprador(c.telefone)===numeroComprador(cliente.telefone));
+  if(pedido.conferencia.acao==='criar'&&!fichas.length&&!clientes.some(c=>c.id===cliente.id||String(c.numero)===String(cliente.numero))){
+    clientes.push(clonarDadosEstado(cliente));proximoNumeroCliente=Math.max(proximoNumeroCliente,Number(cliente.numero)+1);
+  }else if(pedido.conferencia.acao==='criar'||fichas.length!==1||fichas[0].id!==cliente.id||fichas[0].numero!==cliente.numero||fichas[0].nome!==cliente.nome)
+    throw new Error('Revise a ficha antes de recuperar o pedido.');
+  return;
+}
+let atual=clientes.find(function(c){return String(c.id)===String(cliente.id)})||clientes.find(function(c){return String(c.nome||'').trim().toLocaleLowerCase('pt-BR')===String(cliente.nome||'').trim().toLocaleLowerCase('pt-BR')});if(!atual){atual=clonarDadosEstado(cliente);clientes.push(atual)}else{['telefone','instagram','placa'].forEach(function(campo){if(!atual[campo]&&cliente[campo])atual[campo]=cliente[campo]});if(!Array.isArray(atual.enderecos))atual.enderecos=[];(cliente.enderecos||[]).forEach(function(end){const existe=atual.enderecos.some(function(x){return String(x.id)===String(end.id)||(String(x.rua||'').trim().toLocaleLowerCase('pt-BR')===String(end.rua||'').trim().toLocaleLowerCase('pt-BR')&&String(x.numero||'')===String(end.numero||'')&&String(x.bairro||'').trim().toLocaleLowerCase('pt-BR')===String(end.bairro||'').trim().toLocaleLowerCase('pt-BR'))});if(!existe)atual.enderecos.push(clonarDadosEstado(end))})}if(pedido){pedido.clienteId=atual.id;pedido.clienteNumero=atual.numero;pedido.cliente=atual.nome}proximoNumeroCliente=Math.max(Number(proximoNumeroCliente)||1,(Number(atual.numero)||0)+1)}
 function mostrarAvisoCheckoutPendente(texto){let aviso=document.getElementById('avisoCheckoutPendente');if(!aviso){aviso=document.createElement('div');aviso.id='avisoCheckoutPendente';aviso.style.cssText='margin:8px 0;padding:9px 11px;border:1px solid rgba(240,200,98,.5);border-radius:9px;background:rgba(212,162,60,.1);color:#f0c862;font-size:11px;line-height:1.45;font-weight:700';const total=document.getElementById('modalTotal');if(total&&total.parentNode)total.parentNode.insertBefore(aviso,total)}aviso.textContent=texto;aviso.style.display='block'}
 async function reconciliarCheckoutCatalogo(erro){
   const pendente=checkoutPedidoPendente;
-  if(!pendente?.pedido.catalogoReferencia||erro?.message!=='CATALOGO_POSSE_ENCERRADA')return false;
+  if(!pendente?.pedido.catalogoReferencia||!['CATALOGO_POSSE_ENCERRADA','REVISAR_FICHA','CONFERIR_REMETENTE'].includes(erro?.message))return false;
   const registro=lerCheckoutPendenteLocal(lojaAtivaId);
   if(!registro||registro.requestId!==pendente.pedido.id)return false;
+  if(registro.pedido.conferencia?.acao==='criar' && registro.cliente){
+    clientes=clientes.filter(c=>c.id!==registro.cliente.id);
+    if(proximoNumeroCliente===registro.cliente.numero+1)proximoNumeroCliente=registro.proximoAnterior||proximoNumeroCliente;
+  }
   pedidos=pedidos.filter(p=>String(p.id)!==String(registro.requestId));
   reaplicarMovimentosEstoqueCheckout(registro.movimentosEstoque,-1);
   checkoutPedidoPendente=null;
@@ -3236,10 +3267,61 @@ async function reconciliarCheckoutCatalogo(erro){
   toast(atualizado?.ok?'O atendimento deste aparelho terminou. Confira o pedido na fila ou nas vendas.':'O atendimento deste aparelho terminou. Atualize o PDV para conferir o pedido.');
   return true;
 }
-async function restaurarCheckoutPendenteLocal(){if(!window.__authPermitido||!lojaAtivaId)return;const registro=lerCheckoutPendenteLocal(lojaAtivaId);if(!registro||String(registro.lojaId)!==String(lojaAtivaId))return;if((pedidos||[]).concat(historico||[]).some(function(p){return String(p.id)===String(registro.requestId)})){limparIdTentativaCheckout();toast('✅ O pedido #'+numeroPedidoExibicao(registro.pedido)+' já foi confirmado no servidor.');return}try{const pedido=clonarDadosEstado(registro.pedido),carrinhoAtual=clonarDadosEstado(carrinho||{});incluirClienteCheckoutRecuperado(registro.cliente,pedido);reaplicarMovimentosEstoqueCheckout(registro.movimentosEstoque);if(registro.carrinhoAntes&&dadosIguais(carrinhoAtual,registro.carrinhoAntes))carrinho={};if(!(pedidos||[]).some(function(p){return String(p.id)===String(pedido.id)}))pedidos.push(pedido);contadores=contadores||{geral:0,diario:0,dataRef:''};contadores.geral=Math.max(Number(contadores.geral)||0,Number(pedido.numero)||0);if(registro.dataComercial&&(!contadores.dataRef||registro.dataComercial>contadores.dataRef)){contadores.dataRef=registro.dataComercial;contadores.diario=Number(pedido.numeroDia)||0}else if(registro.dataComercial===contadores.dataRef)contadores.diario=Math.max(Number(contadores.diario)||0,Number(pedido.numeroDia)||0);checkoutRequestId=String(registro.requestId);checkoutRequestLojaId=String(registro.lojaId);checkoutPedidoPendente={pedido:pedido,todosBebida:!!registro.todosBebida};travarCamposCheckout(true);document.getElementById('modalTotal').textContent=moeda(pedido.total||0);mostrarAvisoCheckoutPendente('Pedido #'+numeroPedidoExibicao(pedido)+' recuperado deste aparelho. Confirme “Tentar salvar” para concluir a gravação.');document.getElementById('modalFinalizar').classList.add('aberto');const botao=document.getElementById('btnConfirmarPedido');botao.textContent='↻ Tentar salvar';toast('⚠️ Encontrei um pedido que ficou aguardando salvamento. Ele foi recuperado.');const resultado=await salvar();if(resultado&&resultado.ok)concluirCheckoutSalvo(checkoutPedidoPendente);else if(!await reconciliarCheckoutCatalogo(resultado?.error))toast('⚠️ O Supabase não confirmou o pedido. Ele não foi salvo; confira a conexão e tente novamente antes de fechar esta tela.')}catch(e){console.error('Falha ao recuperar pedido pendente:',e);mostrarAvisoCheckoutPendente('O Supabase não confirmou o pedido. Ele não foi salvo; confira a conexão e tente novamente nesta tela antes de fechar o app.');document.getElementById('modalFinalizar').classList.add('aberto');toast('⚠️ O Supabase não confirmou o pedido; ele não foi salvo. Confira a conexão antes de tentar novamente.')}}
+async function restaurarCheckoutPendenteLocal(){if(!window.__authPermitido||!lojaAtivaId)return;const registro=lerCheckoutPendenteLocal(lojaAtivaId);if(!registro||String(registro.lojaId)!==String(lojaAtivaId))return;if(registro.pedido?.conferencia&&!souGerente())return;if((pedidos||[]).concat(historico||[]).some(function(p){return String(p.id)===String(registro.requestId)})){limparIdTentativaCheckout();toast('✅ O pedido #'+numeroPedidoExibicao(registro.pedido)+' já foi confirmado no servidor.');return}try{const pedido=clonarDadosEstado(registro.pedido),carrinhoAtual=clonarDadosEstado(carrinho||{});incluirClienteCheckoutRecuperado(registro.cliente,pedido);reaplicarMovimentosEstoqueCheckout(registro.movimentosEstoque);if(registro.carrinhoAntes&&dadosIguais(carrinhoAtual,registro.carrinhoAntes))carrinho={};if(!(pedidos||[]).some(function(p){return String(p.id)===String(pedido.id)}))pedidos.push(pedido);contadores=contadores||{geral:0,diario:0,dataRef:''};contadores.geral=Math.max(Number(contadores.geral)||0,Number(pedido.numero)||0);if(registro.dataComercial&&(!contadores.dataRef||registro.dataComercial>contadores.dataRef)){contadores.dataRef=registro.dataComercial;contadores.diario=Number(pedido.numeroDia)||0}else if(registro.dataComercial===contadores.dataRef)contadores.diario=Math.max(Number(contadores.diario)||0,Number(pedido.numeroDia)||0);checkoutRequestId=String(registro.requestId);checkoutRequestLojaId=String(registro.lojaId);checkoutPedidoPendente={pedido:pedido,todosBebida:!!registro.todosBebida};travarCamposCheckout(true);document.getElementById('modalTotal').textContent=moeda(pedido.total||0);mostrarAvisoCheckoutPendente('Pedido #'+numeroPedidoExibicao(pedido)+' recuperado deste aparelho. Confirme “Tentar salvar” para concluir a gravação.');document.getElementById('modalFinalizar').classList.add('aberto');const botao=document.getElementById('btnConfirmarPedido');botao.textContent='↻ Tentar salvar';toast('⚠️ Encontrei um pedido que ficou aguardando salvamento. Ele foi recuperado.');const resultado=await salvar();if(resultado&&resultado.ok)concluirCheckoutSalvo(checkoutPedidoPendente);else if(!await reconciliarCheckoutCatalogo(resultado?.error))toast('⚠️ O Supabase não confirmou o pedido. Ele não foi salvo; confira a conexão e tente novamente antes de fechar esta tela.')}catch(e){console.error('Falha ao recuperar pedido pendente:',e);mostrarAvisoCheckoutPendente('O Supabase não confirmou o pedido. Ele não foi salvo; confira a conexão e tente novamente nesta tela antes de fechar o app.');document.getElementById('modalFinalizar').classList.add('aberto');toast('⚠️ O Supabase não confirmou o pedido; ele não foi salvo. Confira a conexão antes de tentar novamente.')}}
 function travarCamposCheckout(travar){$$('#modalFinalizar input,#modalFinalizar select,#modalFinalizar textarea,#modalFinalizar button:not(#btnConfirmarPedido):not(#btnFecharModal)').forEach(function(el){el.disabled=!!travar})}
-function concluirCheckoutSalvo(pendente){const pedido=pendente.pedido,todosBebida=pendente.todosBebida;window.catalogoPedidosPDV?.finalizar(pedido.id);travarCamposCheckout(false);limparIdTentativaCheckout();checkoutPedidoPendente=null;const avisoPendente=document.getElementById('avisoCheckoutPendente');if(avisoPendente)avisoPendente.style.display='none';renderTudo();$('#modalFinalizar').classList.remove('aberto');toast(todosBebida?`🥤 Pedido #${pedido.numeroDia} já está PRONTO (só bebida) — ${pedido.pago?'PAGO':'A RECEBER'}`:`👑 Pedido #${pedido.numeroDia} enviado — ${pedido.pago?'PAGO':'A RECEBER'}`);if(window.Notificacoes)window.Notificacoes.novoPedido(pedido).catch(e=>console.warn('Aviso de novo pedido:',e));document.querySelector('.tab[data-tab="pedidos"]').click();if(window.__autoPrint&&window.__autoPrint())setTimeout(()=>{try{window.imprimirPedido(pedido.id)}catch(e){console.warn(e)}} ,500);if(todosBebida){setTimeout(()=>{const pp=pedidos.find(x=>String(x.id)===String(pedido.id));if(pp&&pp.status==='recebido'){pp.status='pronto';pp.log.push({status:'pronto',data:new Date().toISOString()});salvar();renderTudo();toast('🥤 Pedido #'+numeroPedidoExibicao(pp)+' — só bebida, já está PRONTO!');if(window.Notificacoes)Notificacoes.pedidoPronto(pp);avisarClientePedidoPronto(pp)}},2500)}}
-function abrirModalFinalizar(){if($('#modalFinalizar').classList.contains('aberto'))return;const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0);if(!chaves.length)return;tipoSelecionado='retirada';pgtoSelecionado='pix';pagamentosAtuais={pix:0,dinheiro:0,debito:0,credito:0};$('#inpDescontoPedido').value='';$('#inpJurosPedido').value='';$$('#pgtoMultiplo .pgto-input').forEach(inp=>{inp.value='';delete inp.dataset.autoPreenchido});$$('#pgtoMultiplo .pgto-linha').forEach(l=>l.classList.remove('ativo'));if($('#campoTroco'))$('#campoTroco').style.display='none';if($('#inpTroco'))$('#inpTroco').value='';$('#modalFinalizar').dataset.totalCalculado='0';$$('#opcoesTipo .opcao').forEach(b=>b.classList.toggle('sel',b.dataset.tipo==='retirada'));$('#campoEndereco').style.display='none';$('#campoTaxa').style.display='none';$('#inpTaxaEntrega').value=TAXA_ENTREGA_PADRAO.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});['#inpCliente','#inpTelefone','#inpRua','#inpObs','#inpInstagram','#inpPlaca','#inpReferencia'].forEach(s=>{const el=$(s);if(el)el.value=''});if($('#inpNumero'))$('#inpNumero').value='';if($('#inpBairro'))$('#inpBairro').value='';clienteSelecionadoId=null;prepararNovoEnderecoCheckout();$('#clienteSelecionadoInfo').style.display='none';$('#autocompleteLista').classList.remove('aberto');abrirEntregaCatalogo();atualizarTotalModal();$('#modalFinalizar').classList.add('aberto')}
+function concluirCheckoutSalvo(pendente){const pedido=pendente.pedido,todosBebida=pendente.todosBebida;delete pedido.conferencia;window.catalogoPedidosPDV?.finalizar(pedido.id);travarCamposCheckout(false);limparIdTentativaCheckout();checkoutPedidoPendente=null;const avisoPendente=document.getElementById('avisoCheckoutPendente');if(avisoPendente)avisoPendente.style.display='none';renderTudo();$('#modalFinalizar').classList.remove('aberto');toast(todosBebida?`🥤 Pedido #${pedido.numeroDia} já está PRONTO (só bebida) — ${pedido.pago?'PAGO':'A RECEBER'}`:`👑 Pedido #${pedido.numeroDia} enviado — ${pedido.pago?'PAGO':'A RECEBER'}`);if(window.Notificacoes)window.Notificacoes.novoPedido(pedido).catch(e=>console.warn('Aviso de novo pedido:',e));document.querySelector('.tab[data-tab="pedidos"]').click();if(window.__autoPrint&&window.__autoPrint())setTimeout(()=>{try{window.imprimirPedido(pedido.id)}catch(e){console.warn(e)}} ,500);if(todosBebida){setTimeout(()=>{const pp=pedidos.find(x=>String(x.id)===String(pedido.id));if(pp&&pp.status==='recebido'){pp.status='pronto';pp.log.push({status:'pronto',data:new Date().toISOString()});salvar();renderTudo();toast('🥤 Pedido #'+numeroPedidoExibicao(pp)+' — só bebida, já está PRONTO!');if(window.Notificacoes)Notificacoes.pedidoPronto(pp);avisarClientePedidoPronto(pp)}},2500)}}
+function numeroComprador(valor){
+  const n=String(valor||'').replace(/\D/g,'');
+  return n.length===10||n.length===11?'55'+n:n;
+}
+function avaliarFicha(){
+  const c=window.catalogoPedidosPDV?.comprador?.();
+  if(!c)return null;
+  const remetente=$('#remetentePedido').value.trim();
+  if(!/^\+?[0-9 ().-]{10,24}$/.test(remetente)||numeroComprador(remetente)!==c.telefone)
+    return {erro:'Confira o número na conversa do WhatsApp. Se divergir, revise com o comprador.'};
+  const candidatas=clientes.filter(x=>numeroComprador(x.telefone)===c.telefone);
+  const ficha=candidatas[0];
+  if($('#usoTelefone').value!=='nao'||candidatas.length>1||ficha?.compartilhado)
+    return {erro:'Telefone compartilhado ou sem confirmação. Deixe em revisão.'};
+  if(ficha&&(!ficha.id||!ficha.numero||clientes.some(x=>x!==ficha&&(String(x.id)===String(ficha.id)||String(x.numero)===String(ficha.numero)))))
+    return {erro:'Confira o código da ficha antes de continuar.'};
+  return {c,ficha,decisao:{remetente,conferi:true,compartilhado:false,...(ficha?
+    {acao:'vincular',clienteId:ficha.id,mesmaPessoa:true}:{acao:'criar'})}};
+}
+function atualizarConferencia(){
+  const a=avaliarFicha(),aceite=$('#aceitarFicha');
+  aceite.checked=false;aceite.disabled=!a||!!a.erro;
+  aceite.dataset.ficha=JSON.stringify([a?.ficha?.id,a?.ficha?.nome,a?.ficha?.numero,a?.decisao]);
+  $('#parecerFicha').textContent=a?.erro||(a?.ficha?'Ficha #'+a.ficha.numero+' • '+a.ficha.nome+' • dados preservados':'Nenhuma ficha com esse telefone.');
+  $('#acaoFicha').textContent=aceite.disabled?'Conferi o remetente':a.ficha?'Conferi o remetente e é a mesma pessoa. Vincular a esta ficha.':'Conferi o remetente e confirmo criar a ficha do comprador.';
+}
+function abrirConferencia(){
+  const c=window.catalogoPedidosPDV?.comprador?.();
+  $('#conferirComprador').hidden=!c;
+  $('#conferirComprador').style.display=c?'block':'none';
+  $('#inpCliente').readOnly=$('#inpTelefone').readOnly=!!c;
+  $('#remetentePedido').value=$('#usoTelefone').value='';
+  $('#destinoPedido').textContent=c?.recebedor?'Receberá o presente: '+c.recebedor:'';
+  if(c){
+    $('#inpCliente').value=c.nome;
+    $('#inpTelefone').value=c.telefone;
+    if(c.endereco)$('#inpRua').value=c.endereco;
+  }
+  atualizarConferencia();
+}
+$('#remetentePedido').addEventListener('input',atualizarConferencia);
+$('#usoTelefone').addEventListener('change',atualizarConferencia);
+function confirmarFicha(){
+  const a=avaliarFicha(),aceite=$('#aceitarFicha');
+  if(!a)return null;
+  if(a.erro||!aceite.checked||aceite.dataset.ficha!==JSON.stringify([a.ficha?.id,a.ficha?.nome,a.ficha?.numero,a.decisao])){
+    atualizarConferencia();
+    throw new Error(a.erro||'Confira o remetente e confirme a ficha do comprador.');
+  }
+  return a;
+}
+function abrirModalFinalizar(){if($('#modalFinalizar').classList.contains('aberto'))return;const chaves=Object.keys(carrinho).filter(k=>carrinho[k]>0);if(!chaves.length)return;tipoSelecionado='retirada';pgtoSelecionado='pix';pagamentosAtuais={pix:0,dinheiro:0,debito:0,credito:0};$('#inpDescontoPedido').value='';$('#inpJurosPedido').value='';$$('#pgtoMultiplo .pgto-input').forEach(inp=>{inp.value='';delete inp.dataset.autoPreenchido});$$('#pgtoMultiplo .pgto-linha').forEach(l=>l.classList.remove('ativo'));if($('#campoTroco'))$('#campoTroco').style.display='none';if($('#inpTroco'))$('#inpTroco').value='';$('#modalFinalizar').dataset.totalCalculado='0';$$('#opcoesTipo .opcao').forEach(b=>b.classList.toggle('sel',b.dataset.tipo==='retirada'));$('#campoEndereco').style.display='none';$('#campoTaxa').style.display='none';$('#inpTaxaEntrega').value=TAXA_ENTREGA_PADRAO.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});['#inpCliente','#inpTelefone','#inpRua','#inpObs','#inpInstagram','#inpPlaca','#inpReferencia'].forEach(s=>{const el=$(s);if(el)el.value=''});if($('#inpNumero'))$('#inpNumero').value='';if($('#inpBairro'))$('#inpBairro').value='';clienteSelecionadoId=null;prepararNovoEnderecoCheckout();$('#clienteSelecionadoInfo').style.display='none';$('#autocompleteLista').classList.remove('aberto');abrirEntregaCatalogo();abrirConferencia();atualizarTotalModal();$('#modalFinalizar').classList.add('aberto')}
 function atualizarResumoPgto(){const totalFinal=valoresModalPedido().total;let soma=0;pagamentosAtuais={pix:0,dinheiro:0,debito:0,credito:0};$$('#pgtoMultiplo .pgto-input').forEach(inp=>{const v=lerMoeda(inp.value);pagamentosAtuais[inp.dataset.pgto]=v;soma+=v});const resumo=$('#pgtoResumo');if(!resumo)return;const dif=totalFinal-soma;const campoTroco=$('#campoTroco');const inpTroco=$('#inpTroco');if(Math.abs(dif)<0.01){resumo.style.color='var(--green)';resumo.style.borderColor='rgba(63,185,114,.4)';resumo.style.background='rgba(63,185,114,.08)';resumo.textContent='✅ Total pago: '+moeda(soma);if(campoTroco)campoTroco.style.display='none';if(inpTroco)inpTroco.value=''}else if(dif>0){resumo.style.color='#ffb703';resumo.style.borderColor='rgba(255,183,3,.4)';resumo.style.background='rgba(255,183,3,.08)';resumo.textContent='⚠️ Falta '+moeda(dif)+' de '+moeda(totalFinal);if(campoTroco)campoTroco.style.display='none';if(inpTroco)inpTroco.value=''}else{resumo.style.color='var(--green)';resumo.style.borderColor='rgba(63,185,114,.5)';resumo.style.background='rgba(63,185,114,.12)';resumo.textContent='💚 Troco: '+moeda(-dif)+' — Total '+moeda(totalFinal);if(campoTroco)campoTroco.style.display='flex';if(inpTroco)inpTroco.value=(-dif).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}$$('#pgtoMultiplo .pgto-linha').forEach(l=>{const m=l.dataset.pgto;l.classList.toggle('ativo',(pagamentosAtuais[m]||0)>0)})}
 let checkoutPago=true;
 const atualizarResumoPgtoBase=atualizarResumoPgto;
@@ -3315,7 +3397,9 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
       if(somaPags>fechamento.total+0.009&&!confirm('⚠️ Valor pago ('+moeda(somaPags)+') é maior que o total ('+moeda(fechamento.total)+').\n\nContinuar mesmo assim?'))return;
     }
 
+    const conferencia=confirmarFicha();
     const pedidoCatalogo=await window.catalogoPedidosPDV?.prepararCheckout();
+    if(!!pedidoCatalogo?.exigeConferencia!==!!conferencia)throw new Error('Retome o pedido para conferir o remetente.');
     const requestId=pedidoCatalogo?.id||obterIdTentativaCheckout();
     const reservaNumero=await reservarNumeroPedidoCompartilhado(requestId);
     contadores.geral=Math.max(Number(contadores.geral)||0,reservaNumero.numero);
@@ -3324,7 +3408,16 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
 
     const clientesAntesCheckout=clonarDadosEstado(clientes),proximoClienteAntesCheckout=proximoNumeroCliente,carrinhoAntesCheckout=clonarDadosEstado(carrinho);
     let clienteFinal=null;
-    if(clienteSelecionadoId){
+    if(conferencia){
+      if(JSON.stringify(confirmarFicha())!==JSON.stringify(conferencia))throw new Error('Confira a ficha novamente.');
+      clienteFinal=conferencia.ficha;
+      if(!clienteFinal){
+        const codigo=Math.max(1,Number(proximoNumeroCliente)||1,...clientes.map(c=>(Number(c.numero)||0)+1));
+        clienteFinal={id:crypto.randomUUID(),numero:codigo,codigoCliente:codigo,nome:conferencia.c.nome,
+          telefone:conferencia.c.telefone,enderecos:[],dataCadastro:new Date().toISOString()};
+        clientes.push(clienteFinal);proximoNumeroCliente=codigo+1;
+      }
+    }else if(clienteSelecionadoId){
       clienteFinal=clientes.find(c=>c.id===clienteSelecionadoId);
       if(clienteFinal){
         if(telefone)clienteFinal.telefone=telefone;
@@ -3344,7 +3437,7 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
       }
     }
     const selEnderecoFinal=$('#inpEnderecoSelect');
-    if(tipoSelecionado==='entrega'&&clienteFinal&&selEnderecoFinal&&selEnderecoFinal.value==='novo'){
+    if(!conferencia&&tipoSelecionado==='entrega'&&clienteFinal&&selEnderecoFinal&&selEnderecoFinal.value==='novo'){
       if(!Array.isArray(clienteFinal.enderecos))clienteFinal.enderecos=[];
       const compararEndereco=v=>String(v||'').trim().toLocaleLowerCase('pt-BR');
       const existente=enderecosDoCliente(clienteFinal).find(e=>compararEndereco(e.rua)===compararEndereco(endereco)&&compararEndereco(e.numero)===compararEndereco(endNum)&&compararEndereco(e.bairro)===compararEndereco(endBai));
@@ -3396,6 +3489,13 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
       log:[{status:statusInicial,data:new Date().toISOString()}],finalizadoEm:null
     };
 
+    if(conferencia){
+      novoPedido.conferencia=conferencia.decisao;
+      if(conferencia.c.recebedor){
+        novoPedido.recebedor=conferencia.c.recebedor;
+        novoPedido.obs=('Recebedor: '+novoPedido.recebedor+' '+novoPedido.obs).trim();
+      }
+    }
     if(pedidoCatalogo && registroEntrega)novoPedido.catalogoEntrega=registroEntrega;
     if(pedidoCatalogo){novoPedido.catalogoReferencia=pedidoCatalogo.referencia;novoPedido.catalogoPosse=pedidoCatalogo.provaPosse;if(pedidoCatalogo.referenciaPublica)novoPedido.catalogoReferenciaPublica=pedidoCatalogo.referenciaPublica;}
     const movimentosEstoque=aplicarBaixaEstoqueCheckout(chaves);
@@ -3403,7 +3503,7 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
     pedidos.push(novoPedido);
     carrinho={};
     checkoutPedidoPendente={pedido:novoPedido,todosBebida:todosBebida};
-    const registroCheckout={versao:1,lojaId:String(lojaAtivaId),requestId:String(requestId),pedido:clonarDadosEstado(novoPedido),todosBebida:todosBebida,dataComercial:reservaNumero.dataRef,movimentosEstoque:movimentosEstoque,carrinhoAntes:carrinhoAntesCheckout,cliente:clienteFinal?clonarDadosEstado(clienteFinal):null};
+    const registroCheckout={versao:1,proximoAnterior:proximoClienteAntesCheckout,lojaId:String(lojaAtivaId),requestId:String(requestId),pedido:clonarDadosEstado(novoPedido),todosBebida:todosBebida,dataComercial:reservaNumero.dataRef,movimentosEstoque:movimentosEstoque,carrinhoAntes:carrinhoAntesCheckout,cliente:clienteFinal?clonarDadosEstado(clienteFinal):null};
     if(!gravarCheckoutPendenteLocal(registroCheckout)){pedidos=pedidos.filter(function(p){return String(p.id)!==String(novoPedido.id)});reaplicarMovimentosEstoqueCheckout(movimentosEstoque,-1);clientes=clientesAntesCheckout;proximoNumeroCliente=proximoClienteAntesCheckout;carrinho=carrinhoAntesCheckout;checkoutPedidoPendente=null;travarCamposCheckout(false);mostrarAvisoCheckoutPendente('O pedido não foi salvo no Supabase. Confira a conexão e confirme novamente antes de fechar esta tela.');toast('⚠️ Não enviei o pedido: o carrinho foi restaurado com segurança.');return}
     travarCamposCheckout(true);
     mostrarAvisoCheckoutPendente('Salvando o pedido no servidor… mantenha esta tela aberta até a confirmação.');
@@ -3411,7 +3511,7 @@ $('#btnConfirmarPedido').addEventListener('click',async()=>{
     if(!resultadoSalvar||!resultadoSalvar.ok){if(await reconciliarCheckoutCatalogo(resultadoSalvar?.error))return;toast('⚠️ O pedido ainda não foi confirmado no Supabase. Confira a conexão; não abra outro checkout para não gerar um pedido duplicado.');return}
     concluirCheckoutSalvo(checkoutPedidoPendente);
   }catch(err){
-    console.error('Erro ao confirmar pedido:',err);
+    console.error('Falha na confirmação do pedido.');
     if(checkoutPedidoPendente)toast('⚠️ O pedido não foi confirmado no Supabase. Confira a conexão e tente salvar novamente nesta tela.');
     else alert('❌ Erro ao confirmar pedido:\n\n'+err.message);
   }finally{
@@ -3497,6 +3597,7 @@ $('#listaClientes').addEventListener('click',async e=>{
     editandoClienteId=c.id;
     $('#formClienteTitulo').textContent=`✏️ ${pad(c.numero)} — ${c.nome}`;
     $('#clCodigo').value=c.numero;
+    $('#clCodigo').readOnly=!!c.codigoCliente;
     $('#clNome').value=c.nome;
     $('#clTelefone').value=c.telefone||'';
     $('#clInstagram').value=c.instagram||'';
@@ -3525,6 +3626,7 @@ function resetarFormCliente(){
   editandoClienteId = null;
   $('#formClienteTitulo').textContent = '➕ Novo cliente';
   $('#formCliente').reset();
+  $('#clCodigo').readOnly=false;
   $('#clCodigo').placeholder = 'automático (' + pad(proxNumCliente()) + ')';
   $('#btnCancelarCliente').style.display = 'none';
   enderecosFormCliente = [{ id: uid(), rua: '', numero: '', bairro: '', referencia: '' }];
@@ -3593,7 +3695,7 @@ $('#formCliente').addEventListener('submit', e => {
     const c = clientes.find(x => x.id === editandoClienteId);
     if(c){
       Object.assign(c, dados);
-      if(codDig > 0 && codDig !== c.numero) {
+      if(!c.codigoCliente && codDig > 0 && codDig !== c.numero) {
         c.numero = codDig;
         pedidos.concat(historico).forEach(o => { if(o.clienteId === c.id) o.clienteNumero = codDig });
       }
@@ -6182,13 +6284,18 @@ async function subirParaServidor(operacaoVendaManual = null){
             const parametros={
               p_base:versaoBase,p_atualizado_em:agora,p_dados:dados,p_alteracoes:alteracoes
             };
-            if(alteracoes.some(venda=>venda.dados===null)){
+            if(dados.porLoja?.l1?.pedidos?.some(p=>p.conferencia && p.catalogoReferencia)){
+              if(!souGerente() || !window.pdvAuth?.gerenteAtivo())throw new Error('Entre novamente como gerente para conferir o pedido.');
+              gravacao=await window.pdvAuth.gravarEstadoComVendasComoGerente(parametros);
+            }else if(alteracoes.some(venda=>venda.dados===null)){
               if(!souGerente()||!window.pdvAuth?.gravarEstadoComVendasComoGerente){
                 throw new Error('Entre novamente como gerente para excluir vendas.');
               }
               gravacao=await window.pdvAuth.gravarEstadoComVendasComoGerente(parametros);
             }else gravacao=await supa.rpc('rei_estado_salvar_com_vendas',parametros);
           }else{
+            if(dadosGravados.porLoja?.l1?.pedidos?.some(p=>p.conferencia && p.catalogoReferencia))
+              throw new Error('Atualize o histórico antes de confirmar o pedido do catálogo.');
             gravacao=await supa.from('estado').update({dados:dadosGravados,atualizado_em:agora}).eq('id','atual').eq('atualizado_em',versaoBase).select('id');
           }
           const {data,error}=gravacao;
@@ -7400,7 +7507,7 @@ function recalcContadores(){
 
 /* ===== N° DO CLIENTE EDITAVEL + CONTAGEM POR CLIENTE ===== */
 function proxNumCliente(){var m=0;(clientes||[]).forEach(function(c){if(c.numero>m)m=c.numero});return m+1}
-function clienteDoPedido(p){if(!p)return null;var c=p.clienteId?clientes.find(function(x){return x.id===p.clienteId}):null;if(!c&&p.cliente&&p.cliente!=='Balcão')c=clientes.find(function(x){return (x.nome||'').toLowerCase()===String(p.cliente).toLowerCase()});return c||null}
+function clienteDoPedido(p){if(!p)return null;var c=p.clienteId?clientes.find(function(x){return x.id===p.clienteId}):null;if(!c&&!p.catalogoReferencia&&p.cliente&&p.cliente!=='Balcão')c=clientes.find(function(x){return (x.nome||'').toLowerCase()===String(p.cliente).toLowerCase()});return c||null}
 function contagemCliente(c){var mes=mesAtual();var g=0,m=0,gastoGeral=0,gastoMensal=0;(historico||[]).forEach(function(p){if(!p||!(p.status==='finalizado'||p.finalizadoEm))return;var meu=p.clienteId?p.clienteId===c.id:((p.cliente||'').toLowerCase()===(c.nome||'').toLowerCase());if(!meu)return;g++;var valor=Number(p.total);if(!isFinite(valor))valor=Number(p.subtotal);if(!isFinite(valor))valor=0;gastoGeral+=valor;var d=new Date(p.finalizadoEm||p.data);if(!isNaN(d)&&d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')===mes){m++;gastoMensal+=valor}});return{geral:g,mensal:m,gastoGeral:gastoGeral,gastoMensal:gastoMensal}}
 function fichaDados(p){var c=clienteDoPedido(p);if(!c)return{numero:'---',geral:'---',mensal:'---'};var k=contagemCliente(c);return{numero:pad(c.numero),geral:fmt3(k.geral+1),mensal:fmt3(k.mensal+1)}}
 try{var _cc=document.getElementById('clCodigo');if(_cc)_cc.placeholder='automático ('+pad(proxNumCliente())+')'}catch(e){}
@@ -14549,14 +14656,14 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
 <script src="print-queue.js?v=pedido-dia1"></script>
 <script src="purchase-payables-app.js"></script>
 <script src="supabase-usage.js?v=2"></script>
-<script src="catalogo-pedidos-pdv.js?v=combos2"></script>
+<script src="catalogo-pedidos-pdv.js?v=checkout2"></script>
 <script src="cardapio/aviso.js"></script>
 <script src="tarifas-entrega-pdv.js"></script>
-<script src="catalogo-config-pdv.js?v=combos1"></script>
+<script src="catalogo-config-pdv.js?v=checkout1"></script>
 <script>
   window.catalogoPedidosPDV=window.CatalogoPedidosPDV?.iniciarPDV({
     endpoint:SUPABASE_URL+'/functions/v1/rei-catalogo-pedidos',
-    token:()=>window.pdvAuth?.token(),
+    token:()=>souGerente() && window.pdvAuth?.gerenteAtivo() ? window.pdvAuth.tokenGerente() : window.pdvAuth?.token(),
     gerente:()=>window.pdvAuth?.gerenteAtivo() && souGerente(),
     disponivel:()=>window.__authPermitido&&window.pdvAuth?.sessaoAtiva()&&lojaAtivaId==='l1'&&(role==='atendente'||role==='gerente'),
     checkoutEmCurso:()=>checkoutFinalizando||!!checkoutPedidoPendente||$('#modalFinalizar').classList.contains('aberto'),
@@ -14568,7 +14675,7 @@ html.nota-compra-aberta #modalDespesa,html.nota-compra-aberta #modalDespesa .mod
     buscarProduto:id=>produtos.find(produto=>String(produto.id)===String(id)),
     buscarIngrediente:getIng,
     lerItem:getItemCarrinho,
-    versaoCombo:1,
+    versaoCombo:1, versaoCheckout:1,
     totalCarrinho:calcularTotalCarrinho,
     aviso:toast,
     moeda,

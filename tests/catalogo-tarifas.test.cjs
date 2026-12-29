@@ -10,36 +10,7 @@ test('tarifas na Edge e PostgreSQL com reserva, fila e repetição', { skip: !pr
   const { criarManipulador } = await import('../supabase/functions/rei-catalogo-pedidos/index.ts');
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
-    create table public.estado(id text primary key, dados jsonb, atualizado_em timestamptz default now(),rei_historico_revisao bigint);
-    grant select,update on public.estado to service_role;`);
-  await db.query("insert into public.estado(id,dados) values('atual',$1)",[JSON.stringify({porLoja:{l1:{
-    produtos:[{id:'suco',nome:'Suco',categoria:'Suco',preco:5,estoque:72}],paes:[],ingredientes:[]
-  }}})]);
-  await db.exec("create function public.rei_pdv_sessao() returns jsonb language sql as $$select '{}'::jsonb$$");
-  for (const nome of ['20261203163250_rei_catalogo_pedidos','20261204071304_rei_catalogo_selecao',
-    '20261205192527_rei_catalogo_aviso','20261205203000_rei_catalogo_reservas','20261205203500_rei_catalogo_selecao_saldo',
-    '20261206001000_rei_catalogo_horarios','20261206114000_rei_catalogo_atendimento','20261213042000_rei_tarifas_entrega']) {
-    if (nome.includes('reservas')) await db.exec('create table app_internal.rei_vendas_historico(loja_id text,pedido_id text,dados jsonb); grant select on app_internal.rei_vendas_historico to service_role');
-    await db.exec(await readFile(resolve(__dirname,'../supabase/migrations',nome+'.sql'),'utf8'));
-  }
-  await db.exec("update public.rei_catalogo_aviso set inicio=to_char((now() at time zone 'America/Sao_Paulo')-interval '1 hour','HH24:MI'), fim=to_char((now() at time zone 'America/Sao_Paulo')+interval '1 hour','HH24:MI')");
-  await db.exec('set role service_role');
-  const rpc = async (a,d={}) => (await db.query('select public.rei_catalogo_fila($1,$2) r',[a,JSON.stringify(d)])).rows[0].r;
-  await rpc('setActive',{ativo:true});
-  await rpc('setSelection',{ids:['suco'],revisao:(await rpc('selection')).revisao});
-  const handler = criarManipulador({url:'https://test.local',servico:'test',publica:'test',origens:[],
-    rede:async (u,o) => {
-      if (u.endsWith('/rei_pdv_sessao')) return Response.json({verificado:true,perfil:o.headers.Authorization.includes('gerente')?'gerente':'atendente'});
-      const {p_acao,p_dados}=JSON.parse(o.body);
-      return Response.json(await rpc(p_acao,p_dados));
-    }});
-  async function call(action,props={},perfil='') {
-    const r=await handler(new Request('https://test.local',{method:'POST',headers:{
-      'Content-Type':'application/json',...(perfil?{Authorization:'Bearer '+perfil+'.teste.local'}:{})},
-      body:JSON.stringify({action,...props})}));
-    return {status:r.status,...await r.json()};
-  }
+  const {call,rpc}=await require('./fila-fixture.cjs')(db,criarManipulador);
   assert.equal((await call('deliverySettings',{},'atendente')).status,403);
   assert.equal((await call('setDeliverySettings',{},'atendente')).status,403);
   const cfg=await call('deliverySettings',{},'gerente');
@@ -77,10 +48,37 @@ test('tarifas na Edge e PostgreSQL com reserva, fila e repetição', { skip: !pr
   const claim=await call('claim',{id:p.requestId,claimToken:randomUUID()},'atendente');
   assert.equal(claim.pedido.taxaEntrega,599);
   assert.equal((await call('catalog')).produtos[0].quantidadeDisponivel,70);
+  await db.exec('reset role');
+  await db.exec(await readFile(resolve(__dirname,'../supabase/migrations/20261228193000_rei_checkout_privado.sql'),'utf8'));
+  await db.exec('set role service_role');
+  const local={endereco:'Rua Exemplo 10',maps:'https://www.google.com/maps/place/Teste'};
+  assert.equal((await call('setPickup',{local},'atendente')).status,403);
+  await call('setPickup',{local},'gerente');
+  assert.deepEqual((await call('deliveryQuote')).retirada,local);
+  const contato={nome:'João Pinto',telefone:'(11) 98765-4321'};
+  const cesta={...pedido('entrega',999),contato:{...contato,endereco:'Rua Teste 1',recebedor:'Ana'},
+    itens:[{produtoId:'suco',quantidade:6,adicionais:[]}],totalEsperado:3000};
+  await gravar(diaTodo(1499),(await call('deliverySettings',{},'gerente')).revisao);
+  assert.equal((await call('checkout',cesta)).code,'TARIFA_ALTERADA');
+  assert.equal((await call('catalog')).produtos[0].quantidadeDisponivel,70);
+  const contatos=async()=> (await db.query('select declarado from app_internal.rei_checkout_contatos')).rows;
+  assert.deepEqual(await contatos(),[]);
+  cesta.taxaEntregaEsperada=1499;
+  const recibo=await call('checkout',cesta);
+  assert.equal(recibo.pedido.totalComEntrega,4499);
+  assert.deepEqual(await call('checkout',cesta),recibo);
+  assert.doesNotMatch(JSON.stringify(recibo),/João|98765|Rua Teste|Ana/);
+  assert.deepEqual(await contatos(),[{declarado:{...cesta.contato,telefone:'5511987654321'}}]);
+  assert.equal((await call('catalog')).produtos[0].quantidadeDisponivel,64);
+  const buscar={...pedido('retirada',0),contato};
+  const retirada=await call('checkout',buscar);
+  assert.deepEqual(retirada.pedido.retirada,local);
+  await call('setPickup',{local:{...local,endereco:'Rua Mudou 20'}},'gerente');
+  assert.deepEqual(await call('checkout',buscar),retirada);
   await db.exec("reset role; update public.rei_catalogo_aviso set horarios_semanais=array_fill('fechado'::text,array[7]); set role service_role");
   assert.equal((await call('create',pedido('retirada',0))).code,'FORA_DO_HORARIO');
   await rpc('setActive',{ativo:false});
   assert.equal((await call('create',pedido('retirada',0))).code,'CATALOGO_PAUSADO');
-  assert.equal((await call('catalog')).produtos[0].quantidadeDisponivel,70);
+  assert.equal((await call('catalog')).produtos[0].quantidadeDisponivel,63);
   assert.equal((await call('create',p)).pedido.taxaEntrega,599);
 });

@@ -25,7 +25,7 @@
   let quantidadeAberta = 1; // Rascunho de produtos personalizáveis.
   let editouDireto = false;
   let fardoAberto;
-  let pedidoId = null;
+  let tentativa = null;
   let preparando = false;
   let catalogoDisponivel = false;
   let estadoAtendimento;
@@ -33,7 +33,7 @@
   let estadoComAviso;
   let validadeAtendimento;
   let taxaEntrega = null;
-  let modalidade = 'retirada';
+  let modalidade = '', pontoRetirada;
   let relogioAtendimento;
   let consultaCatalogo = 0;
   let consultandoCardapio = false;
@@ -60,6 +60,7 @@
     }
     if (consulta !== consultaCatalogo || !catalogoDisponivel) return;
     consultandoTarifa = false;
+    pontoRetirada = cotacao?.retirada;
     taxaEntrega = cotacao?.configurada && Number.isSafeInteger(cotacao.taxaEntrega) && cotacao.taxaEntrega >= 0
       ? cotacao.taxaEntrega : null;
     preservarPosicaoNaSacola(renderizarCarrinho);
@@ -353,12 +354,22 @@
     const estadoSacola = porId('cartEstado');
     estadoSacola.hidden = confirmou || catalogoDisponivel || simulacao;
     estadoSacola.textContent = porId('avisoAtendimento').textContent;
-    const taxa = modalidade === 'retirada' ? 0 : taxaEntrega;
-    porId('orderMode').disabled = preparando;
+    const taxa = modalidade === 'entrega' ? taxaEntrega : 0;
+    porId('comprador').disabled = porId('cancelCheckout').disabled = preparando || !!tentativa;
+    porId('dadosEntrega').hidden = modalidade !== 'entrega';
+    porId('dadosEntrega').disabled = preparando || !!tentativa || modalidade !== 'entrega';
+    porId('checkoutSubtotal').textContent = moeda(valor);
+    porId('pickupInfo').hidden = modalidade !== 'retirada';
+    porId('pickupAddress').textContent = pontoRetirada?.endereco || 'Confirme o endereço com a loja.';
+    const maps = porId('pickupMaps');
+    maps.hidden = !/^https:\/\//.test(pontoRetirada?.maps);
+    if (!maps.hidden) maps.href = pontoRetirada.maps;
+    else maps.removeAttribute('href');
+    porId('orderMode').disabled = preparando || !!tentativa;
     porId('deliveryMode').disabled = taxaEntrega === null;
     porId('deliveryStatus').textContent = taxaEntrega === null ? 'Entrega indisponível no momento.' : '';
-    porId('deliveryFee').textContent = taxa === null ? 'Indisponível' : moeda(taxa);
-    porId('orderTotal').textContent = taxa === null ? '—' : moeda(valor + taxa);
+    porId('deliveryFee').textContent = !modalidade ? '—' : taxa === null ? 'Indisponível' : moeda(taxa);
+    porId('orderTotal').textContent = !modalidade ? '—' : taxa === null ? '—' : moeda(valor + taxa);
     porId('cartSubtotal').textContent = moeda(valor);
     porId('cartCount').textContent = quantidade;
     porId('mobileCartPrice').textContent = catalogoDisponivel ? (taxa === null ? '—' : moeda(valor + taxa)) : moeda(valor);
@@ -366,7 +377,11 @@
     porId('mobileCart').setAttribute('aria-label', simulacao ? 'Ver simulação' : 'Ver meu pedido');
     porId('mobileCartCount').textContent = quantidade;
     porId('mobileCart').hidden = quantidade === 0;
-    porId('sendOrder').disabled = preparando || consultandoCardapio || (modalidade === 'entrega' && consultandoTarifa) || taxa === null ||
+    porId('confirmCheckout').disabled = !modalidade || preparando || consultandoCardapio ||
+      (modalidade === 'entrega' && consultandoTarifa) || taxa === null || !catalogoDisponivel || !quantidade || estoqueInsuficiente();
+    porId('confirmCheckout').textContent = tentativa && !preparando ? 'Retomar o mesmo pedido' : 'Continuar no WhatsApp';
+    if (tentativa) porId('confirmCheckout').disabled = preparando;
+    porId('sendOrder').disabled = preparando || consultandoCardapio ||
       !catalogoDisponivel || quantidade === 0 || estoqueInsuficiente();
     porId('sendOrder').firstChild.textContent = preparando ? 'Enviando… ' : 'Enviar pedido ';
     porId('heroPedido').hidden = !catalogoDisponivel;
@@ -588,12 +603,11 @@
 
   function textoFeedback(mensagem) {
     const feedback = porId('sendFeedback');
-    feedback.textContent = mensagem;
+    porId('checkoutFeedback').textContent = feedback.textContent = mensagem;
     feedback.hidden = !mensagem;
   }
 
   function pedidoAlterado() {
-    pedidoId = null;
     porId('receipt').hidden = true;
     textoFeedback(estoqueInsuficiente() ? 'Reduza a quantidade dos itens que ultrapassam a disponibilidade.' : '');
   }
@@ -611,7 +625,7 @@
         signal: controle.signal,
       });
       const corpo = await resposta.json();
-      if (!resposta.ok) throw Object.assign(new Error(texto(corpo.message)), { code: corpo.code });
+      if (!resposta.ok) throw Object.assign(new Error(texto(corpo.message)), { code: corpo.code, status: resposta.status });
       return corpo;
     } finally {
       clearTimeout(timeout);
@@ -689,8 +703,12 @@
     if (!cardapioCarregado && (Number.isFinite(retorno) || !['#cart', '#cartTitle'].includes(location.hash))) {
       atualizar();
       if (cardapioCarregado && Number.isFinite(retorno)) {
-        window.scrollTo({ top: retorno, behavior: 'instant' });
-        retorno = undefined;
+        // Interrompe a animação nativa da âncora depois do layout da grade.
+        requestAnimationFrame(() => {
+          if (!Number.isFinite(retorno)) return;
+          window.scrollTo({ top: retorno, behavior: 'instant' });
+          retorno = undefined;
+        });
       }
       return;
     }
@@ -829,7 +847,7 @@
   }
 
   function revalidarAtendimento() {
-    if (consultandoCardapio) return;
+    if (consultandoCardapio || preparando || tentativa) return;
     carregarCardapio();
   }
 
@@ -839,7 +857,11 @@
     return '#' + ref.numero + ' · ' + ref.dataOperacional.split('-').reverse().join('/');
   }
 
-  function linkWhatsApp(pedido) {
+  function linkWhatsApp(pedido, contato) {
+    if (pedido?.modalidade !== modalidade || pedido.subtotalItens !== pedido.total ||
+        !Number.isSafeInteger(pedido.taxaEntrega) || pedido.taxaEntrega < 0 ||
+        (modalidade === 'retirada' && pedido.taxaEntrega !== 0) ||
+        pedido.totalComEntrega !== pedido.subtotalItens + pedido.taxaEntrega) throw new Error('Confira o recibo');
     if (!pedido || !/^[a-z0-9-]{3,32}$/i.test(pedido.referencia) ||
         !Number.isSafeInteger(pedido.total) || !Array.isArray(pedido.itens)) {
       throw new Error('Resposta de pedido inválida');
@@ -862,19 +884,112 @@
         ' — ' + moeda(unitario * linha.quantidade);
     });
     const mensagem = ['Olá! Fiz o pedido ' + referenciaDoPedido(pedido) + ' pelo cardápio da Rei da Chapa.',
-      '', ...linhas, '', 'Total dos itens: ' + moeda(pedido.total), '',
+      'Comprador: ' + contato.nome + ' • ' + contato.telefone,
+      ...(modalidade === 'entrega'
+        ? ['Entrega: ' + contato.endereco, 'Recebedor: ' + (contato.recebedor || contato.nome)]
+        : ['Retirada: ' + (pedido.retirada?.endereco || 'confirmar endereço com a loja'), pedido.retirada?.maps || '']),
+      '', ...linhas, '', 'Subtotal: ' + moeda(pedido.subtotalItens),
+      'Taxa de entrega: ' + moeda(pedido.taxaEntrega), 'Total: ' + moeda(pedido.totalComEntrega), '',
       'Podemos continuar o atendimento por aqui?'].join('\n');
     return 'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent(mensagem);
   }
 
+  // Persistir só dois UUIDs aleatórios. Nunca guardar o formulário ou o recibo.
+  const chaveLocal = 'rei.checkout.v1';
+  let referenciaAtiva = null;
+  function lerTentativa() {
+    const gravado = localStorage.getItem(chaveLocal);
+    if (!gravado) return null;
+    const { requestId, chaveRetomada } = JSON.parse(gravado);
+    const formato = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+    if (!formato.test(requestId) || !formato.test(chaveRetomada)) throw new Error('Tentativa inválida');
+    return { requestId, chaveRetomada };
+  }
+
+  function avisoRetomada(texto, repetir = false) {
+    porId('retomadaPedido').hidden = false;
+    porId('resumoRetomada').textContent = texto;
+    porId('consultarRetomada').hidden = !repetir;
+    porId('novaSacola').hidden = repetir;
+    porId('continuarConversa').hidden = true;
+    porId('continuarConversa').removeAttribute('href');
+  }
+
+  async function consultarTentativa(chaves) {
+    const anterior = await api('recoverCheckout', chaves);
+    if (lerTentativa()?.requestId !== chaves.requestId) throw new Error('A tentativa mudou');
+    if (anterior.estado === 'ausente') {
+      porId('retomadaPedido').hidden = true;
+      return false;
+    }
+    if (anterior.estado === 'recebido') {
+      if (!/^[a-z0-9-]{3,32}$/i.test(anterior.referencia) ||
+          !['retirada','entrega'].includes(anterior.modalidade) ||
+          ![anterior.subtotalItens, anterior.taxaEntrega, anterior.totalComEntrega].every(Number.isSafeInteger) ||
+          anterior.totalComEntrega !== anterior.subtotalItens + anterior.taxaEntrega) throw new Error('Recibo inválido');
+      const ref = referenciaDoPedido(anterior);
+      avisoRetomada('Pedido ' + ref + ' já recebido. Se já enviou a mensagem, aguarde a loja.');
+      const msg = ['Olá! Quero continuar o pedido ' + ref + '.', anterior.modalidade === 'entrega' ? 'Entrega' : 'Retirada',
+        'Subtotal: ' + moeda(anterior.subtotalItens), 'Taxa de entrega: ' + moeda(anterior.taxaEntrega),
+        'Total: ' + moeda(anterior.totalComEntrega)].join('\n');
+      porId('continuarConversa').href = 'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent(msg);
+      porId('continuarConversa').hidden = false;
+    } else if (['encerrado','expirado'].includes(anterior.estado)) {
+      avisoRetomada('O prazo para retomar terminou ou o pedido foi encerrado. Confira com a loja antes de fazer outro.');
+    } else throw new Error('Situação desconhecida');
+    referenciaAtiva = chaves.requestId;
+    return true;
+  }
+
+  async function recuperarPedido() {
+    if (preparando || tentativa) return;
+    try {
+      const chaves = lerTentativa();
+      if (!chaves) { porId('retomadaPedido').hidden = true; return; }
+      await consultarTentativa(chaves);
+    } catch {
+      avisoRetomada('Não foi possível verificar o pedido anterior. Confira a conexão antes de continuar.', true);
+    }
+  }
+
+  async function iniciarTentativa() {
+    if (!navigator.locks) throw new Error('Sem exclusão entre abas');
+    return navigator.locks.request(chaveLocal, async () => {
+      const pendente = lerTentativa();
+      if (pendente) return await consultarTentativa(pendente) ? null : pendente;
+      const nova = {requestId: crypto.randomUUID(), chaveRetomada: crypto.randomUUID()};
+      localStorage.setItem(chaveLocal, JSON.stringify(nova));
+      if (lerTentativa()?.requestId !== nova.requestId) throw new Error('Sem armazenamento');
+      return nova;
+    });
+  }
+  porId('consultarRetomada').onclick = recuperarPedido;
+  porId('novaSacola').onclick = async () => {
+    if (preparando || tentativa || !navigator.locks ||
+        !confirm('O pedido anterior não será cancelado. Deseja iniciar outro pedido?')) return;
+    await navigator.locks.request(chaveLocal, () => {
+      if (referenciaAtiva && lerTentativa()?.requestId === referenciaAtiva) {
+        localStorage.removeItem(chaveLocal);
+        porId('receipt').hidden = porId('retomadaPedido').hidden = true;
+        porId('receiptWhatsapp').removeAttribute('href');
+        referenciaAtiva = null;
+        renderizarCarrinho();
+      }
+    });
+    await recuperarPedido();
+  };
+  window.addEventListener('storage', e => { if (e.key === chaveLocal) recuperarPedido(); });
+  window.addEventListener('pageshow', recuperarPedido);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recuperarPedido(); });
+
   async function enviarPedido() {
-    if (preparando || consultandoCardapio || (modalidade === 'entrega' && (consultandoTarifa || taxaEntrega === null)) ||
-        !catalogoDisponivel || !carrinho.size || estoqueInsuficiente()) return;
-    if (validadeAtendimento !== undefined && Date.now() >= validadeAtendimento) {
+    if (preparando || !tentativa && (consultandoCardapio || (modalidade === 'entrega' && (consultandoTarifa || taxaEntrega === null)) ||
+        !catalogoDisponivel || !carrinho.size || estoqueInsuficiente())) return;
+    if (!tentativa && validadeAtendimento !== undefined && Date.now() >= validadeAtendimento) {
       revalidarAtendimento();
       return;
     }
-    pedidoId ||= crypto.randomUUID();
+
     preparando = true;
     textoFeedback('');
     renderizarCarrinho();
@@ -885,24 +1000,51 @@
     } catch {}
     try {
       const linhas = Array.from(carrinho.values());
-      const { pedido } = await api('create', {
-        requestId: pedidoId,
-        modalidade, taxaEntregaEsperada: modalidade === 'entrega' ? taxaEntrega : 0,
-        totalEsperado: totais(linhas).valor,
-        itens: linhas.map(linha => ({
-          produtoId: linha.produto.id,
-          quantidade: linha.quantidade,
-          adicionais: linha.adicionais.map(adicional => String(adicional.id)),
-          reducoes: linha.reducoes,
-          fardo: linha.fardo,
-        })),
-      });
-      const link = linkWhatsApp(pedido);
+      const telefone = porId('buyerPhone').value.trim();
+      const contato = { nome: porId('buyerName').value.trim(), telefone };
+      if (modalidade === 'entrega') {
+        contato.endereco = porId('destination').value.trim();
+        const outro = porId('recipient').value.trim();
+        if (outro) contato.recebedor = outro;
+      }
+      if (!tentativa) {
+        const chaves = await iniciarTentativa();
+        if (!chaves) {
+          janela?.close();
+          porId('checkout').close();
+          porId('retomadaPedido').scrollIntoView({block:'center'});
+          return;
+        }
+        tentativa = {
+          contato, ...chaves,
+          modalidade, taxaEntregaEsperada: modalidade === 'entrega' ? taxaEntrega : 0,
+          totalEsperado: totais(linhas).valor,
+          itens: linhas.map(linha => ({
+            produtoId: linha.produto.id,
+            quantidade: linha.quantidade,
+            adicionais: linha.adicionais.map(adicional => String(adicional.id)),
+            reducoes: linha.reducoes,
+            fardo: linha.fardo,
+          })),
+        };
+      }
+      if (lerTentativa()?.requestId !== tentativa.requestId) {
+        tentativa = null;
+        janela?.close();
+        textoFeedback('A tentativa mudou em outra aba. Reabra o cardápio antes de continuar.');
+        return;
+      }
+      const { pedido } = await api('checkout', tentativa);
+      const link = linkWhatsApp(pedido, tentativa.contato);
+      referenciaAtiva = tentativa.requestId;
+      tentativa = null;
+      porId('checkout').close();
+      porId('checkoutForm').reset();
+      modalidade = '';
       porId('receiptRef').textContent = pedido.referenciaPublica ? 'Pedido ' + referenciaDoPedido(pedido) : pedido.referencia;
       porId('receiptWhatsapp').href = link;
       porId('receipt').hidden = false;
       carrinho.clear();
-      pedidoId = null;
       try {
         if (janela && !janela.closed) janela.location.replace(link);
       } catch {
@@ -911,31 +1053,40 @@
       await carregarCardapio();
     } catch (erro) {
       janela?.close();
-      if (erro.code === 'CATALOGO_PAUSADO' || erro.code === 'FORA_DO_HORARIO') {
+      if (!tentativa) {
+        textoFeedback('Não foi possível proteger a tentativa. Confira a conexão e permita armazenamento neste navegador.');
+        return;
+      }
+      if (!erro.status || erro.status >= 500) {
+        textoFeedback('Resposta não recebida. Retome o mesmo pedido quando a conexão voltar.');
+        return;
+      }
+      tentativa = null;
+      if (erro.code === 'REQUISICAO_CONFLITANTE' || erro.code === 'RETOMADA_ENCERRADA') {
+        porId('checkout').close();
+        avisoRetomada('Esta tentativa já foi usada. Confira o pedido anterior antes de continuar.', true);
+        porId('retomadaPedido').scrollIntoView({block:'center'});
+      } else if (erro.code === 'CATALOGO_PAUSADO' || erro.code === 'FORA_DO_HORARIO') {
         mostrarAtendimento({ estado: erro.code === 'CATALOGO_PAUSADO' ? 'pausado' : 'fechado' });
         textoFeedback(porId('avisoAtendimento').textContent);
         await carregarCardapio();
       } else if (erro.code === 'ESTOQUE_ALTERADO' || erro.code === 'CATALOGO_ALTERADO' || erro.code === 'CATALOGO_DESATUALIZADO') {
-        pedidoId = null;
         catalogoDisponivel = false;
         await carregarCardapio();
         textoFeedback(erro.code === 'ESTOQUE_ALTERADO' || estoqueInsuficiente() ? 'A quantidade disponível mudou. Confira sua sacola.'
           : 'O cardápio mudou. Confira de novo os itens e os preços da sua sacola.');
       } else if (erro.code === 'FARDO_ALTERADO') {
-        pedidoId = null;
         await carregarCardapio();
         textoFeedback('O tamanho do fardo mudou. Escolha o fardo novamente.');
       } else if (erro.code === 'TARIFA_ALTERADA') {
-        pedidoId = null;
         await atualizarTarifa();
         textoFeedback(taxaEntrega === null ? 'Entrega indisponível. Escolha retirada para continuar.' :
-          'A taxa de entrega mudou. Confira o novo total e envie novamente para confirmar.');
+          'A taxa mudou. Novo total ' + porId('orderTotal').textContent + '. Toque novamente para confirmar.');
       } else if (erro.code === 'PEDIDO_DESCARTADO') {
-        pedidoId = null;
         await carregarCardapio();
         textoFeedback('Este pedido foi encerrado. Confira a sacola antes de enviar novamente.');
       } else {
-        textoFeedback(erro.code === 'LIMITE_PEDIDOS' && erro.message
+        textoFeedback(['DADOS_INVALIDOS','LIMITE_PEDIDOS'].includes(erro.code) && erro.message
           ? erro.message
           : 'Não consegui confirmar o envio. Toque em Enviar pedido para tentar de novo.');
       }
@@ -1007,7 +1158,16 @@
     pedidoAlterado();
     renderizarCarrinho();
   });
-  porId('sendOrder').addEventListener('click', enviarPedido);
+  porId('sendOrder').addEventListener('click', () => {
+    renderizarCarrinho();
+    porId('checkout').showModal();
+  });
+  porId('cancelCheckout').addEventListener('click', () => porId('checkout').close());
+  porId('checkout').addEventListener('cancel', e => { if (preparando || tentativa) e.preventDefault(); });
+  porId('checkoutForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (modalidade) enviarPedido();
+  });
   porId('retryMenu').addEventListener('click', carregarCardapio);
   porId('cartVerificarAtendimento').addEventListener('click', revalidarAtendimento);
   porId('mobileCart').addEventListener('click', () =>

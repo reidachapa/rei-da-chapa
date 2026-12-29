@@ -6,7 +6,7 @@ const {randomUUID}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const modulo=process.env.REI_PGLITE_MODULE;
 
-for(const mista of [false,true]) test('Estorno de combos + avulso'+(mista?' + hambúrguer com proteína e embalagem':''), {skip:!modulo}, async t=>{
+for(const [mista,virada] of [[false,false],[true,false],[true,true]]) test((virada?'Virada de competência • ':'')+'Estorno de combos + avulso'+(mista?' + hambúrguer com proteína e embalagem':''), {skip:!modulo}, async t=>{
   const {PGlite}=await import(pathToFileURL(modulo).href);
   const db=new PGlite();
   t.after(()=>db.close());
@@ -30,9 +30,9 @@ for(const mista of [false,true]) test('Estorno de combos + avulso'+(mista?' + ha
     '20261206114000_rei_catalogo_atendimento','20261205203000_rei_catalogo_reservas','20261205203500_rei_catalogo_selecao_saldo',
     '20261213052000_rei_catalogo_montagens','20261213060000_rei_catalogo_fardos',
     '20261213042000_rei_tarifas_entrega','20261214010000_rei_catalogo_referencia_diaria',
-    '20261215010000_rei_uso_empresa','20261223000000_rei_combos']) await migrar(nome);
+    '20261215010000_rei_uso_empresa','20261223000000_rei_combos','20261228193000_rei_checkout_privado','20261228234500_rei_checkout_vinculo']) await migrar(nome);
   const centavos=mista?4102:2102,valor=centavos/100;
-  const data=await one("select to_char(now() at time zone 'America/Sao_Paulo','YYYY-MM-DD') r")+'T12:00:00-03:00';
+  const data=virada?'2026-12-31T23:55:00-03:00':await one("select to_char(now() at time zone 'America/Sao_Paulo','YYYY-MM-DD') r")+'T12:00:00-03:00';
   const loja={pedidos:[],produtos:['Gelo','Guaraná','Água'].map((nome,i)=>({
     id:'p'+i,nome,unidade:'un',preco:5,custo:2,estoque:10,categoria:'Bebida'}))};
   if(mista){
@@ -49,25 +49,26 @@ for(const mista of [false,true]) test('Estorno de combos + avulso'+(mista?' + ha
   await fila('setActive',{ativo:true});
   await fila('setSelection',{ids:loja.produtos.map(p=>p.id),revisao:(await fila('selection')).revisao});
   const {criarManipulador}=await import('../supabase/functions/rei-catalogo-pedidos/index.ts');
-  const handler=criarManipulador({url:'https://loja.example',servico:'teste',publica:'teste',origens:[],
+  const handler=criarManipulador({url:'http://127.0.0.1:48484',servico:'teste',publica:'teste',origens:[],
     rede:async(url,opts)=>{
       if(url.endsWith('rei_pdv_sessao'))return Response.json({perfil:'gerente',verificado:true});
       const {p_acao,p_dados}=JSON.parse(opts.body);
       return Response.json(await fila(p_acao,p_dados));
     }});
   async function chamar(action,params){
-    const result=await handler(new Request('https://loja.example',{method:'POST',headers:{
+    const result=await handler(new Request('http://127.0.0.1:48484',{method:'POST',headers:{
       'Content-Type':'application/json',Authorization:'Bearer sessao.gerente.teste'},body:JSON.stringify({action,...params})}));
     const json=await result.json();
     assert.ok(result.ok,JSON.stringify(json));
     return json;
   }
   const combo=await chamar('saveCombo',{combo:{nome:'Dupla',ativo:true,preco:801,partes:[{id:'p0',q:1},{id:'p1',q:1}]}});
-  const id=randomUUID(),token={id,claimToken:randomUUID(),versaoCombo:1,versaoMontagem:1};
-  await chamar('create',{requestId:id,totalEsperado:centavos,itens:[
+  const id=randomUUID(),token={id,claimToken:randomUUID(),versaoCombo:1,versaoMontagem:1,versaoCheckout:1};
+  await chamar(mista?'checkout':'create',{...(mista?{modalidade:'retirada',taxaEntregaEsperada:0,
+    contato:{nome:'Ana Exemplo',telefone:'11987654321'}}:{}),requestId:id,totalEsperado:centavos,itens:[
     {produtoId:'combo_'+combo.versao,quantidade:2,adicionais:[]},
     {produtoId:'p1',quantidade:1,adicionais:[]},...(mista?[{produtoId:'burger',quantidade:1,adicionais:[],reducoes:{}}]:[])]});
-  const antigo=await fila('claim',{id,claimToken:randomUUID(),versaoMontagem:1});
+  const antigo=await fila('claim',{id,claimToken:randomUUID(),versaoMontagem:1,gerenteCheckout:true});
   assert.equal(antigo.code,'PDV_DESATUALIZADO');
   const {pedido}=await chamar('claim',token);
   const linhas=pedido.itens;
@@ -104,9 +105,19 @@ for(const mista of [false,true]) test('Estorno de combos + avulso'+(mista?' + ha
   assert.deepEqual(loja.produtos.map(p=>p.estoque),mista?[8,7,10,undefined]:[8,7,10]);
   Object.assign(venda,{id,numero:777,catalogoReferencia:pedido.referencia,catalogoPosse:pedido.provaPosse,
     data,pago:true,pagamentos:{dinheiro:valor},total:valor,saldoDevido:0,status:'pronto'});
+  if(mista){
+    const cliente={...pedido.comprador,id:randomUUID(),numero:1,codigoCliente:1,enderecos:[]};
+    loja.clientes=[cliente];loja.proximoNumeroCliente=2;
+    Object.assign(venda,{tipo:'retirada',cliente:cliente.nome,clienteId:cliente.id,clienteNumero:1,
+      conferencia:{acao:'criar',remetente:cliente.telefone,conferi:true,compartilhado:false}});
+  }
   loja.pedidos.push(venda);
   const salvar=alteracoes=>one("select public.rei_estado_salvar_com_vendas(atualizado_em,clock_timestamp(),$1,$2) r from public.estado where id='atual'",estado(),JSON.stringify(alteracoes));
   await salvar([]);
+  if(mista){
+    assert.equal(await one('select count(*)::int r from app_internal.rei_checkout_vinculos'),1);
+    delete venda.conferencia;
+  }
   await chamar('complete',token);
   loja.pedidos=[];
   venda.status='finalizado';
@@ -125,6 +136,25 @@ for(const mista of [false,true]) test('Estorno de combos + avulso'+(mista?' + ha
     return require('../monthly-cash.js').calcular({historico,despesas:[],compras:[]},data.slice(0,7),require('../order-adjustments.js').valorDevido).recebido;
   };
   assert.equal(await caixa(),centavos);
+  if(virada){
+    const depois='2027-01-01T00:05:00-03:00';
+    assert.equal(await one('select app_internal.rei_catalogo_dia_operacional($1)=app_internal.rei_catalogo_dia_operacional($2) r',data,depois),true);
+    // Relógio injetado só na cópia descartável. A condição de competência permanece intacta.
+    await db.exec((await sql('20261228010000_rei_estorno_combo')).replaceAll('clock_timestamp()',"'"+depois+"'::timestamptz"));
+    const foto=async()=>one(`select jsonb_build_array(
+      (select jsonb_agg(e) from public.estado e),
+      (select jsonb_agg(h) from app_internal.rei_vendas_historico h),
+      (select jsonb_agg(a) from app_internal.rei_estornos_combo a),
+      (select jsonb_agg(v) from app_internal.rei_checkout_vinculos v)) r`);
+    const antes=await foto();
+    const rev=await one("select rei_historico_revisao r from public.estado where id='atual'");
+    await db.exec('set role authenticated');
+    await assert.rejects(()=>one('select public.rei_estornar_combo($1,$2,true) r',id,rev),/outra competência/);
+    await db.exec('reset role');
+    assert.deepEqual(await foto(),antes);
+    assert.equal(await caixa(),centavos);
+    return;
+  }
   await migrar('20261228010000_rei_estorno_combo');
   const saldo=()=>one("select dados#>'{porLoja,l1,produtos}' r from public.estado where id='atual'");
   const revisao=await one("select rei_historico_revisao r from public.estado where id='atual'");

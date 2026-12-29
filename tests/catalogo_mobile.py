@@ -4,27 +4,46 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
-URL = 'https://conveniencia-rei-da-chapa.pages.dev/'
+URL = 'http://127.0.0.1:43829/'
 ROOT = Path('cardapio')
 def browser(pw, engine):
     kind = getattr(pw, engine)
     path = os.getenv(engine.upper()+'_BIN') or kind.executable_path
     return kind.launch(executable_path=path)
 
-def page_for(b, width=390, height=844, state='aberto', notice=False, fee=None):
-    p = b.new_page(viewport={'width':width,'height':height},is_mobile=True,
+def page_for(b, width=390, height=844, state='aberto', notice=False, fee=None, contexto=None):
+    p = contexto.new_page() if contexto else b.new_page(viewport={'width':width,'height':height},is_mobile=True,
                    has_touch=True,service_workers='block',locale='pt-BR')
-    p.set_default_timeout(4000)
+    # WebKit não carrega nem a navegação interceptada com set_offline.
+    if b.browser_type.name=='chromium': p.context.set_offline(True)
+    p.context.route('**/*',lambda r:r.abort())
+    p.add_init_script('window.open=()=>null')
+    p.set_default_timeout(6000)
     requests = []
     errors = []
     p.on('pageerror',lambda e: errors.append(str(e)))
     def route(r):
         req = r.request
         path = urlsplit(req.url).path
+        if not req.url.startswith(URL): return r.abort()
+        if path=='/aviso.js':
+            import re
+            js=re.sub(r"const endpoint = .*?;", "const endpoint = location.origin+'/rei_catalogo_aviso';", (ROOT/'aviso.js').read_text())
+            js=re.sub(r"const publica = .*?;", "const publica = 'teste';", js)
+            return r.fulfill(body=js,content_type='application/javascript')
         if req.url.startswith(URL):
             file = ROOT/(path.strip('/') or 'index.html')
             if file.is_file():
-                if file.suffix=='.mp4': requests.append('vídeo')
+                if file.suffix=='.mp4':
+                    requests.append('vídeo')
+                    data=file.read_bytes()
+                    headers={'Accept-Ranges':'bytes','Content-Type':'video/mp4'}
+                    if 'range' in req.headers:
+                        start,end=req.headers['range'].split('=')[1].split('-')
+                        start,end=int(start or 0),min(int(end or len(data)-1),len(data)-1)
+                        headers['Content-Range']=f'bytes {start}-{end}/{len(data)}'
+                        return r.fulfill(status=206,body=data[start:end+1],headers=headers)
+                    return r.fulfill(body=data,headers=headers)
                 return r.fulfill(path=file)
         if path.endswith('/rei_catalogo_aviso'):
             return r.fulfill(json=[dict(ativo=notice,texto='Aviso fictício',dias=127,inicio='18:00',fim='23:30')])
@@ -60,6 +79,8 @@ def test_recebimento(pw,engine):
     p.locator('[aria-label="Adicionar Suco de uva"]').first.click()
     p.locator('[aria-label="Adicionar Biscoito"]').first.click()
     p.click('#mobileCart')
+    p.click('#sendOrder')
+    assert not p.locator('[name=orderMode]:checked').count()
     p.check('#deliveryMode')
     assert '3,00' in p.inner_text('#deliveryFee') and '14,00' in p.inner_text('#orderTotal')
     p.check('[name=orderMode][value=retirada]')
@@ -82,10 +103,10 @@ def test_mobile(pw,engine,w,h):
     assert p.locator('#passosTutorial li').count()==5
     steps=p.locator("#passosTutorial li").all_inner_texts()
     assert all(s in steps[2] for s in ("Como deseja receber?", "Retirada", "Entrega"))
-    assert "Enviar pedido" in steps[3] and "Enviar no WhatsApp" in steps[4]
-    assert '25 s' in p.inner_text('#verTutorial')
+    assert "Enviar pedido" in steps[1] and "Continuar no WhatsApp" in steps[3] and "Enviar no WhatsApp" in steps[4]
+    assert '30 s' in p.inner_text('#verTutorial')
     p.click('#pularTutorial')
-    p.wait_for_function("localStorage.getItem('rei.tutorialPedido')==='1'")
+    p.wait_for_function("localStorage.getItem('rei.tutorialPedido')==='2'")
     assert p.evaluate('scrollY')==0 and 'vídeo' not in req
     assert p.locator('#recadoLoja').inner_text()=='Aviso fictício'
     assert '18h às 23h30' in p.locator('#verHorario').inner_text()
@@ -105,9 +126,10 @@ def test_mobile(pw,engine,w,h):
     p.click('#verTutorial')
     p.wait_for_timeout(900)
     print(engine,'reprodução',p.evaluate('[videoTutorial.currentTime,videoTutorial.readyState,videoTutorial.error?.message]'),flush=True)
-    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error && Math.abs(videoTutorial.duration-25)<.1')
+    assert p.evaluate('videoTutorial.currentTime>0 && !videoTutorial.error && Math.abs(videoTutorial.duration-30)<.1')
     assert p.locator('#pularTutorial').is_visible()
-    p.wait_for_function("pularTutorial.textContent==='Continuar'",timeout=32000)
+    p.evaluate('videoTutorial.currentTime=videoTutorial.duration-1')
+    p.wait_for_function("pularTutorial.textContent==='Continuar'",timeout=38000)
     p.click('#pularTutorial')
     assert p.locator('#cartCount').inner_text().startswith('1')
     assert not errors and 'create' not in req, (errors,req)
@@ -121,8 +143,10 @@ def test_mobile(pw,engine,w,h):
         assert 'vídeo' not in calls and 'create' not in calls and not errs
         p2.close()
     p3,_,_=page_for(b,w,h)
-    p3.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1');localStorage.setItem('rei.tutorialPedido','1')")
-    assert load(p3,URL+'#cart')[0]>1000
+    p3.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1');localStorage.setItem('rei.tutorialPedido','2')")
+    load(p3,URL+'#cart')
+    p3.wait_for_function('window.scrollY>1000')
+    p3.wait_for_timeout(500)
     p3.evaluate("scrollTo({top:1200,behavior:'instant'})")
     p3.wait_for_timeout(100)
     p3.goto(URL+'privacidade.html')
@@ -144,7 +168,7 @@ def test_mobile(pw,engine,w,h):
 def test_quantidade(pw,engine,w,h):
     b=browser(pw,engine)
     p,req,errors=page_for(b,w,h)
-    p.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1');localStorage.setItem('rei.tutorialPedido','1')")
+    p.add_init_script("localStorage.setItem('rei.cienciaPrivacidade','1');localStorage.setItem('rei.tutorialPedido','2')")
     load(p)
     card=p.locator('[data-produto-id="0"]')
     def abrir(i,n):
@@ -173,7 +197,7 @@ def test_quantidade(pw,engine,w,h):
     p.check('#detailFormatoUnidade')
     assert p.inner_text('#detailQuantity')=='2' and p.is_disabled('#detailPlus')
     fechar()
-    assert '40,00' in p.inner_text('#orderTotal')
+    assert '40,00' in p.inner_text('#cartSubtotal')
     abrir(0,2)
     p.check('#detailFormato [value=fardo]')
     assert p.inner_text('#detailQuantity')=='1'
@@ -191,14 +215,14 @@ def test_quantidade(pw,engine,w,h):
     p.check('#detailAddons input')
     p.click('#detailPlus')
     p.click('#addToCart')
-    assert '29,00' in p.inner_text('#orderTotal')
+    assert '29,00' in p.inner_text('#cartSubtotal')
     assert 'create' not in req and not errors, (req,errors)
     print(engine,w,'quantidades OK',flush=True)
     b.close()
 
 if __name__=='__main__':
     with sync_playwright() as pw:
-        for args in [('chromium',412,915),('webkit',390,844)]:
+        for args in [('chromium',320,568),('webkit',390,844)]:
             test_recebimento(pw,args[0])
             test_quantidade(pw,*args)
             test_mobile(pw,*args)

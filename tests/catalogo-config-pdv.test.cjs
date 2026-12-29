@@ -46,7 +46,9 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
     return aba;
   });
   elemento('modalLinkCatalogo').querySelectorAll = () => abas;
+  let abriuMotoboy = false;
   const window = {
+    abrirModalMotoboy() { abriuMotoboy = true; },
     localStorage: { getItem: key => local.get(key), setItem: (key, v) => local.set(key, v), removeItem: key => local.delete(key) },
     setTimeout, clearTimeout,
     fetch: async (_url, requisicao) => {
@@ -72,7 +74,7 @@ function interfaceGerente({ configuracao = { ativo: false, url }, falharCopia = 
   const busca = campoBusca.filhos[0].filhos[0];
   const [salvar, recarregar] = acoes.filhos;
   return {
-    elemento, abas, chamadas, copias, local, lista, contador, mensagem, salvar, recarregar, categorias: campoBusca.filhos[1],
+    motoboy: () => abriuMotoboy, elemento, abas, chamadas, copias, local, lista, contador, mensagem, salvar, recarregar, categorias: campoBusca.filhos[1],
     mudarPapel: novo => { gerente = novo; api.desenhar(); },
     trocarSessao: token => { sessao = token; },
     mudarRemoto: (ids, revisao) => { selecao = { ...selecao, ids, revisao }; },
@@ -127,7 +129,7 @@ test('ativar, pausar e copiar confirma situação no servidor com a sessão atua
   assert.equal(ui.elemento('statusLinkCatalogo').textContent, 'Catálogo pausado');
   assert.match(ui.elemento('mensagemLinkCatalogo').textContent, /pedidos já recebidos continuam na fila/);
   assert.deepEqual(ui.chamadas.filter(c => c.corpo.action !== 'selection').map(c => c.corpo), [
-    { action: 'settings' }, { action: 'setActive', ativo: true }, { action: 'setActive', ativo: false }
+    { action: 'deliveryQuote' }, { action: 'settings' }, { action: 'setActive', ativo: true }, { action: 'setActive', ativo: false }
   ]);
   assert(ui.chamadas.filter(c => c.corpo.action === 'setActive').every(c => c.acesso === 'Bearer sessao-renovada'));
   ui.mudarPapel(false);
@@ -144,7 +146,7 @@ test('sem endereço aprovado a tela não mostra link, não copia e não tenta at
   await ui.elemento('btnAlternarLinkCatalogo').click();
   await ui.elemento('btnCopiarLinkCatalogo').click();
   assert.equal(ui.copias.length, 0);
-  assert.deepEqual(ui.chamadas.map(c => c.corpo.action), ['settings', 'selection']);
+  assert.deepEqual(ui.chamadas.map(c => c.corpo.action), ['deliveryQuote', 'settings', 'selection']);
 });
 
 test('sessão ausente evita requisições, sessão expirada orienta voltar ao PDV e a cópia pode ser manual', async () => {
@@ -267,4 +269,17 @@ test('Tudo e Marcados após salvar e recarregar mais de 103 candidatos com repos
     assert.equal(ui.campo('p128').checked,false);
   }
   assert.equal(ui.chamadas.filter(x=>x.corpo.action==='setSelection').length,1);
+});
+
+test('gerente salva localização e abre as tarifas já existentes do Motoboy', async () => {
+  const ui = interfaceGerente();
+  await ui.entrar();
+  const local = {endereco:'Rua Exemplo 10', maps:'https://www.google.com/maps/place/Teste'};
+  ui.elemento('retiradaEndereco').value = local.endereco;
+  ui.elemento('retiradaMaps').value = local.maps;
+  await ui.elemento('salvarRetirada').click();
+  assert.deepEqual(ui.chamadas.at(-1).corpo, {action:'setPickup', local});
+  await ui.elemento('verTarifas').click();
+  assert.equal(ui.motoboy(), true);
+  assert.equal(ui.elemento('modalLinkCatalogo').classList.contains('aberto'), false);
 });

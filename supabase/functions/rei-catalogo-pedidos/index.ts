@@ -1,3 +1,4 @@
+import { contatoCheckout, localRetirada } from './checkout.ts';
 import { incluirCombos, validarOferta, Falha, MAXIMO_TOTAL_CENTAVOS, cotar, lerCatalogo, lerItens, objeto, secaoPublica, uuid } from './catalogo.ts';
 import type { Registro } from './catalogo.ts';
 
@@ -94,6 +95,7 @@ export function criarManipulador(config: Config) {
     if (gerente && sessao.perfil !== 'gerente') {
       throw new Falha('Apenas o gerente pode configurar o cardápio.', 403, 'ACESSO_NEGADO');
     }
+    return sessao.perfil;
   }
 
   async function banco(acao: string, dados: Registro) {
@@ -157,7 +159,10 @@ export function criarManipulador(config: Config) {
     if (entrada.modalidade !== undefined && !['retirada','entrega'].includes(String(entrada.modalidade))) {
       throw new Falha('Escolha entrega ou retirada.', 400, 'MODALIDADE_INVALIDA');
     }
-    const assinatura = await hash(JSON.stringify({ itens, total, ...entrega }));
+    const checkout=entrada.action==='checkout' ? {contato:contatoCheckout(entrada.contato,entrada.modalidade)} : {};
+    const recuperacao = entrada.action==='checkout' && entrada.chaveRetomada !== undefined
+      ? {retomada:await hash(uuid(entrada.chaveRetomada))} : {};
+    const assinatura = await hash(JSON.stringify({ itens, total, ...entrega, ...checkout, ...recuperacao }));
     const existente = await banco('replay', { id, assinatura });
     if (existente) return existente;
 
@@ -170,7 +175,7 @@ export function criarManipulador(config: Config) {
       const { catalogo, versao, revisao } = await snapshot();
       try {
         const cotado = cotar(catalogo, itens, total);
-        return await banco('create', { id, assinatura, fonte, versao, revisao, ...cotado, ...entrega });
+        return await banco('create', { id, assinatura, fonte, versao, revisao, ...cotado, ...entrega, ...checkout, ...recuperacao });
       } catch (erro) {
         if (erro instanceof Falha && erro.code === 'ESTOQUE_ALTERADO') {
           const repetido = await banco('replay', { id, assinatura });
@@ -201,6 +206,9 @@ export function criarManipulador(config: Config) {
     try {
       const entrada = await lerCorpo(requisicao);
       const acao = entrada.action;
+      if (acao === 'recoverCheckout') {
+        return json(await banco(acao,{id:uuid(entrada.requestId),retomada:await hash(uuid(entrada.chaveRetomada))}));
+      }
       if (acao === 'deliveryQuote') return json(await banco(acao, {}));
       if (acao === 'deliverySettings' || acao === 'setDeliverySettings') {
         await exigirSessao(requisicao, true);
@@ -212,7 +220,11 @@ export function criarManipulador(config: Config) {
         produtos.sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
         return json({ loja: 'Rei da Chapa', whatsapp: WHATSAPP, produtos, atendimento });
       }
-      if (acao === 'create') {
+      if (acao === 'setPickup') {
+        await exigirSessao(requisicao,true);
+        return json(await banco(acao,localRetirada(entrada.local)));
+      }
+      if (acao === 'create' || acao === 'checkout') {
         return json({ pedido: await receberPedido(entrada, requisicao) });
       }
       if (acao === 'combos' || acao === 'saveCombo') {
@@ -256,10 +268,11 @@ export function criarManipulador(config: Config) {
       if (acao !== 'discard' && acao !== 'list' && acao !== 'claim' && acao !== 'renew' && acao !== 'release' && acao !== 'complete') {
         return json({ code: 'OPERACAO_INVALIDA', message: 'Operação desconhecida.' }, 400);
       }
-      await exigirSessao(requisicao, false);
+      const perfil = await exigirSessao(requisicao, false);
       if (acao === 'discard') return json(await banco(acao, { id: uuid(entrada.id) }));
       if (acao === 'list') return json({ pedidos: await banco(acao, {}) });
       const resultado = await banco(acao, { id: uuid(entrada.id), claimToken: uuid(entrada.claimToken),
+        ...(perfil === 'gerente' && entrada.versaoCheckout === 1 ? {gerenteCheckout:true} : {}),
         ...(entrada.versaoMontagem === 1 ? { versaoMontagem: 1 } : {}),
         ...(entrada.versaoCombo === 1 ? { versaoCombo: 1 } : {}),
         ...(entrada.versaoFardo === 1 ? { versaoFardo: 1 } : {}) });

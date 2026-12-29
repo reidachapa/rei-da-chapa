@@ -1,0 +1,75 @@
+begin;
+create table app_internal.rei_checkout_contatos(
+ pedido uuid primary key references app_internal.rei_catalogo_pedidos(id) on delete cascade,
+ retomada text,
+ declarado jsonb not null check(jsonb_typeof(declarado)='object' and octet_length(declarado::text)<=2048),
+ criado_em timestamptz not null default now()
+);
+create table app_internal.rei_checkout_retirada(
+ unico boolean primary key default true check(unico), local_publico jsonb not null
+);
+revoke all on app_internal.rei_checkout_contatos,app_internal.rei_checkout_retirada from public,anon,authenticated;
+grant select,insert on app_internal.rei_checkout_contatos to service_role;
+grant select,insert,update on app_internal.rei_checkout_retirada to service_role;
+alter function public.rei_catalogo_fila(text,jsonb) rename to rei_fila_antes_checkout;
+alter function public.rei_fila_antes_checkout(text,jsonb) set schema app_internal;
+create function public.rei_catalogo_fila(p_acao text,p_dados jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare r jsonb; ponto jsonb;
+begin
+  if p_acao='recoverCheckout' then
+    -- Projeção mínima, sem dados de contato, itens ou token de posse.
+    select case
+      when p.estado in ('descartado','entregue_ao_pdv') then '{"estado":"encerrado"}'::jsonb
+      when c.criado_em + interval '60 minutes' <= clock_timestamp() then '{"estado":"expirado"}'::jsonb
+      else jsonb_build_object('estado','recebido','referencia',p.referencia,
+        'referenciaPublica',app_internal.rei_catalogo_recibo(p,false)->'referenciaPublica',
+        'modalidade',p.entrega_cotada->'modalidade','subtotalItens',p.entrega_cotada->'subtotalItens',
+        'taxaEntrega',p.entrega_cotada->'taxaEntrega','totalComEntrega',p.entrega_cotada->'totalComEntrega')
+      end into r
+    from app_internal.rei_checkout_contatos c join app_internal.rei_catalogo_pedidos p on p.id=c.pedido
+    where c.pedido=(p_dados->>'id')::uuid and c.retomada=p_dados->>'retomada';
+    return coalesce(r,'{"estado":"ausente"}'::jsonb);
+  end if;
+  if p_acao in ('replay','create') and exists(
+    select from app_internal.rei_checkout_contatos c join app_internal.rei_catalogo_pedidos p on p.id=c.pedido
+    where c.pedido=(p_dados->>'id')::uuid and c.retomada is not null
+      and (c.criado_em + interval '60 minutes' <= clock_timestamp() or p.estado in ('descartado','entregue_ao_pdv'))
+  ) then
+    return '{"code":"RETOMADA_ENCERRADA","status":409,"message":"Confira com a loja antes de repetir o pedido."}';
+  end if;
+  if p_acao='setPickup' then
+    ponto:=jsonb_build_object('endereco',p_dados->>'endereco','maps',p_dados->>'maps');
+    insert into app_internal.rei_checkout_retirada(local_publico) values(ponto)
+      on conflict(unico) do update set local_publico=excluded.local_publico;
+    return ponto;
+  end if;
+  if p_acao in ('claim','renew') and exists(select from app_internal.rei_checkout_contatos where pedido=(p_dados->>'id')::uuid)
+     and not (p_dados @> '{"gerenteCheckout":true}') then
+    return '{"code":"CONFERIR_REMETENTE","status":403,"message":"Abra este pedido no caixa atualizado como gerente."}';
+  end if;
+  r:=app_internal.rei_fila_antes_checkout(p_acao,p_dados-'contato');
+  if r is null or r ? 'code' then return r; end if;
+  if p_acao='create' and p_dados ? 'contato' and r ? 'id' then
+    insert into app_internal.rei_checkout_contatos(pedido,declarado,retomada)
+      values((r->>'id')::uuid,p_dados->'contato',p_dados->>'retomada') on conflict(pedido) do nothing;
+    if r->>'modalidade'='retirada' then
+      select local_publico into ponto from app_internal.rei_checkout_retirada;
+      update app_internal.rei_catalogo_pedidos
+        set entrega_cotada=entrega_cotada||jsonb_build_object('retirada',ponto)
+        where id=(r->>'id')::uuid and not (entrega_cotada ? 'retirada');
+      select entrega_cotada into ponto from app_internal.rei_catalogo_pedidos where id=(r->>'id')::uuid;
+      return r||ponto;
+    end if;
+  elsif p_acao in ('claim','renew') and p_dados @> '{"gerenteCheckout":true}' then
+    select declarado into ponto from app_internal.rei_checkout_contatos where pedido=(r->>'id')::uuid;
+    if found then return r||jsonb_build_object('comprador',ponto); end if;
+  elsif p_acao='deliveryQuote' then
+    select local_publico into ponto from app_internal.rei_checkout_retirada;
+    return r||jsonb_build_object('retirada',ponto);
+  end if;
+  return r;
+end $$;
+revoke all on function public.rei_catalogo_fila(text,jsonb) from public,anon,authenticated;
+grant execute on function public.rei_catalogo_fila(text,jsonb) to service_role;
+commit;

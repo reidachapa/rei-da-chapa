@@ -12,12 +12,12 @@ function source(name, end) {
 }
 const currency = source('lerMoeda', '\nfunction lerQuantidade');
 const pricing = source('calcularTotalCarrinho', '\nfunction chaveTentativaCheckout');
-const opening = source('abrirModalFinalizar', '\nfunction atualizarResumoPgto');
+const opening = source('numeroComprador', '\nfunction atualizarResumoPgto');
 const paymentSummary = source('atualizarResumoPgto', '\nlet checkoutPago');
 const fillPayment = source('preencherPagamentoAoSelecionar', "\n$$('#pgtoMultiplo .pgto-linha')");
 function element(dataset={}) {
   const classes = new Set();
-  return { value:'', dataset, textContent:'', style:{}, setAttribute(){},
+  return { value:'', dataset, textContent:'', style:{}, addEventListener(){},setAttribute(){},
     classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k),toggle(k,force){if(force)classes.add(k);else classes.delete(k)}} };
 }
 function app(cart={produto:2},catalogoPedidosPDV) {
@@ -35,7 +35,7 @@ function app(cart={produto:2},catalogoPedidosPDV) {
   const deps={$, $$, cart, AjustesPedido, catalogoPedidosPDV};
   const functions=new Function('deps', `
     var $=deps.$,$$=deps.$$,carrinho=deps.cart,window={AjustesPedido:deps.AjustesPedido,catalogoPedidosPDV:deps.catalogoPedidosPDV,pdvAuth:{operadorId:()=>"operador-teste"}};
-    var document={querySelectorAll:deps.$$};
+    var document={querySelectorAll:deps.$$}, clientes=deps.catalogoPedidosPDV?.fichas||[];
     var tipoSelecionado='entrega',pgtoSelecionado='pix',pagamentosAtuais={},clienteSelecionadoId=null,TAXA_ENTREGA_PADRAO=5;
     function getItemCarrinho(){return {produto:{preco:20},ings:{}}}
     function precoExtraItem(){return 0}
@@ -46,7 +46,7 @@ function app(cart={produto:2},catalogoPedidosPDV) {
     ${opening}
     ${paymentSummary}
     ${fillPayment}
-    return {registroEntregaCatalogo,abrirModalFinalizar,valoresModalPedido,atualizarTotalModal,preencherPagamentoAoSelecionar,tipo(tipo){tipoSelecionado=tipo}};
+    return {confirmarFicha,atualizarConferencia,registroEntregaCatalogo,abrirModalFinalizar,valoresModalPedido,atualizarTotalModal,preencherPagamentoAoSelecionar,tipo(tipo){tipoSelecionado=tipo}};
   `)(deps);
   return {functions,nodes,$,payments,types};
 }
@@ -128,4 +128,23 @@ test('checkout preserva a tarifa do envio e exige aviso a cada aumento',()=>{
   assert.deepEqual(registrar(),{...original,taxaFinalCentavos:600,operadorId:'operador-teste',clienteAvisado:true});
   assert.deepEqual(registrar(),registrar());
   assert.equal(original.taxaOriginalCentavos,499);
+});
+
+test('PDV confere o remetente e preserva a ficha, separando o presente',()=>{
+  const ficha={nome:'João Pinto',telefone:'(11) 98765-4321',numero:9,id:'orig'};
+  const h=app({p:1},{fichas:[ficha],entrega:()=>null,comprador:()=>({
+    telefone:'5511987654321',nome:'João Pnto',recebedor:'Ana',endereco:'Rua Dez'})});
+  h.functions.abrirModalFinalizar();
+  assert.equal(h.$('#inpCliente').value,'João Pnto');
+  assert.equal(h.$('#inpRua').value,'Rua Dez');
+  assert.match(h.$('#destinoPedido').textContent,/Ana/);
+  assert.throws(()=>h.functions.confirmarFicha());
+  h.$('#remetentePedido').value='11987654321';
+  h.$('#usoTelefone').value='nao';
+  h.functions.atualizarConferencia();
+  assert.throws(()=>h.functions.confirmarFicha());
+  h.$('#aceitarFicha').checked=true;
+  assert.equal(h.functions.confirmarFicha().decisao.clienteId,'orig');
+  h.$('#usoTelefone').value='sim';
+  assert.throws(()=>h.functions.confirmarFicha());
 });

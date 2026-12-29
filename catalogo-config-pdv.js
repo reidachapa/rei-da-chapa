@@ -516,6 +516,32 @@
       obter('btnMaisMenu').focus();
     }
 
+    async function configurarRetirada(salvar) {
+      const grupo = obter('configRetirada');
+      if (!grupo || grupo.disabled || !disponivel()) return;
+      grupo.disabled = true;
+      const endereco = obter('retiradaEndereco'), maps = obter('retiradaMaps');
+      const estado = obter('estadoRetirada');
+      estado.textContent = salvar ? 'Salvando…' : 'Consultando…';
+      try {
+        const local = salvar
+          ? await api('setPickup', {local:{endereco:endereco.value, maps:maps.value}})
+          : (await api('deliveryQuote', {})).retirada;
+        endereco.value = local?.endereco || '';
+        maps.value = local?.maps || '';
+        estado.textContent = salvar ? 'Localização salva.' : '';
+      } catch {
+        estado.textContent = salvar ? 'Não foi possível salvar. Confira o endereço e o link do Maps.' : 'Não foi possível consultar a localização.';
+      } finally {
+        grupo.disabled = false;
+      }
+    }
+    obter('salvarRetirada')?.addEventListener('click', () => configurarRetirada(true));
+    obter('verTarifas')?.addEventListener('click', () => {
+      if (!disponivel()) return;
+      fechar();
+      root.abrirModalMotoboy();
+    });
     entrada.addEventListener('click', () => {
       if (!disponivel()) return;
       obter('modalMaisMenu').classList.remove('aberto');
@@ -524,7 +550,7 @@
       selecionarAba(0);
       modal.classList.add('aberto');
       obter('tituloLinkCatalogo').focus();
-      return Promise.all([requisitar('settings'), consultarSelecao(), editarAviso()]);
+      return Promise.all([configurarRetirada(false), requisitar('settings'), consultarSelecao(), editarAviso()]);
     });
     atualizar.addEventListener('click', () => requisitar('settings'));
     alternar.addEventListener('click', () => {
