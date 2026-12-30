@@ -422,6 +422,7 @@ button.product-photo { display: block; padding: 0; border-width: 0 0 1px; }
 .product-stepper button { min-height: 44px; min-width: 38px; padding-inline: .25rem; }
 
 .montagem-ingrediente { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.detail-addons .montagem-ingrediente + .montagem-ingrediente { border-block-start: 1px solid var(--line); }
 .montagem-ingrediente .stepper button { min-width: 44px; min-height: 44px; }
 
 #detailFormato { margin: .5rem 0; padding: .25rem .65rem; }
