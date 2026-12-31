@@ -1487,8 +1487,8 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
       </div>
       <fieldset id="configRetirada">
         <legend>Retirada • localização pública da loja</legend>
-        <label>Endereço da loja<input id="retiradaEndereco" maxlength="180"></label>
-        <label>Link do Google Maps<input type="url" id="retiradaMaps" maxlength="450"></label>
+        <label class="campo">Endereço da loja<input id="retiradaEndereco" maxlength="180"></label>
+        <label class="campo">Link do Google Maps<input type="url" id="retiradaMaps" maxlength="450"></label>
         <button class="btn-primario" type="button" id="salvarRetirada">Salvar localização</button>
         <span id="estadoRetirada" role="status"></span>
       </fieldset>
@@ -1539,6 +1539,16 @@ main, .vendas-wrap, .estoque-wrap, .clientes-wrap {
   #modalLinkCatalogo>.modal-box{max-height:min(92dvh,calc(100dvh - 24px))}
   #modalLinkCatalogo .catalogo-aba-painel{min-height:0;overflow:auto}
   .catalogo-abas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #modalLinkCatalogo{color-scheme:dark;accent-color:var(--gold-2)}
+  #configRetirada{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--iron-5);border-radius:12px}
+  #configRetirada legend{max-width:100%;padding:0 6px;font-weight:800;color:var(--gold-2)}
+  #configRetirada .campo{min-width:0;margin-bottom:12px;font-size:13px;color:var(--txt)}
+  #configRetirada input{min-width:0;font-size:16px}
+  #configRetirada button{width:100%}
+  #estadoRetirada:not(:empty){display:block;margin-top:8px;font-size:13px;color:var(--gold-2)}
+  #modalLinkCatalogo :is(input,select,textarea):focus-visible{outline:2px solid var(--gold-2);outline-offset:-2px}
+  #modalLinkCatalogo :is(input,select,textarea):disabled{opacity:1;color:var(--muted);-webkit-text-fill-color:var(--muted);cursor:not-allowed}
+  #listaSelecaoCatalogo .catalogo-produto-selecao + .catalogo-produto-selecao{border-block-start:1px solid var(--iron-5)}
   #painelCombos{color-scheme:dark;accent-color:var(--gold-2)}
   #painelCombos :is(input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-height:44px;padding:9px 10px;border-radius:10px;border:1px solid #847355;background:#161618;color:var(--txt);font:inherit;font-size:16px}
   #painelCombos option{background:#202023;color:var(--txt)}
